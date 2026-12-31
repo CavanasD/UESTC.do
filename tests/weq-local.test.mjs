@@ -40,7 +40,9 @@ test('本机 WeQ 只读选群、跨页补读，去重、跳过撤回和未选群
   q.select([{ ...groups[0], course: '数据结构' }], 7)
   assert.equal(await q.poll(), 2)
   assert.equal(db.all().length, 2)
-  assert.ok(db.all().every((t) => t.course === '数据结构' && t.state === 'inbox' && !t.alarms.length))
+  assert.ok(
+    db.all().every((t) => t.course === '数据结构' && t.state === 'inbox' && !t.alarms.length),
+  )
   assert.equal(db.all().filter((t) => t.change).length, 1)
   assert.equal(await q.poll(), 0)
   assert.equal(state.calls.filter((c) => c.name === 'get_messages').length, 3)
@@ -81,4 +83,21 @@ test('缺失时间不阻止同页消息，某群异常不阻止其他关注群',
   assert.equal(q.state().progress['10001'].skipped, true)
   assert.equal(q.state().progress['10001'].failed, false)
   assert.equal(db.all().length, 2)
+})
+test('独立桌面连接无需私有组件，拒绝不安全的系统存储', async (t) => {
+  const { q, state, db } = await fixture(t)
+  q.bridge = { status: () => ({ ready: false }) }
+  assert.equal(q.available('desktop'), true)
+  assert.equal(q.available('notices'), false)
+  const port = db.get('weq').port
+  q.disconnect()
+  const groups = await q.pair(port, sample)
+  q.select([groups[0]], 30)
+  await q.poll()
+  assert.equal(db.all().length, 3)
+  const count = state.calls.length
+  q.vault = { ...vault, getSelectedStorageBackend: () => 'basic_text' }
+  await assert.rejects(q.directory(), /密钥存储/)
+  await assert.rejects(q.pair(port, sample), /密钥存储/)
+  assert.equal(state.calls.length, count)
 })

@@ -19,6 +19,7 @@ export function QQ({
   const credential = useRef<HTMLInputElement>(null)
   const [days, setDays] = useState(30),
     [port, setPort] = useState('48765')
+  const mac = s.platform === 'darwin'
   const desktop = q.mode === 'desktop'
   const courses = [
     ...new Set(s.tasks.filter((t) => t.source === '成电教务' && t.course).map((t) => t.course)),
@@ -51,9 +52,11 @@ export function QQ({
           <MessageCircle />
           QQ 群消息
           <i />
-          <span className={'badge ' + (s.bridge.ready ? 'green' : 'red')}>
-            {s.bridge.ready ? '原生组件就绪' : '组件不可用'}
-          </span>
+          {mac && !desktop && (
+            <span className={'badge ' + (s.bridge.ready ? 'green' : 'red')}>
+              {s.bridge.ready ? '原生组件就绪' : '组件不可用'}
+            </span>
+          )}
         </h2>
         <p>只同步勾选的群，识别出的作业、考试和改期通知先进入收件箱。</p>
         {q.connected && (
@@ -125,12 +128,12 @@ export function QQ({
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="仅在本机保存，使用系统钥匙串加密"
+                placeholder="仅在本机保存，使用系统密钥存储加密"
               />
             </label>
             <button
               className="primary"
-              disabled={busy || !s.bridge.ready}
+              disabled={busy}
               onClick={() =>
                 job(async () => {
                   const input = credential.current
@@ -148,7 +151,7 @@ export function QQ({
           </div>
         </div>
       )}
-      {(!q.mode || q.mode === 'file' || desktop) && (
+      {(desktop || (mac && (!q.mode || q.mode === 'file'))) && (
         <div className="panel">
           <h2>
             <Database />
@@ -157,7 +160,7 @@ export function QQ({
             {!rows && (
               <button
                 className="plain"
-                disabled={busy || !s.bridge.ready}
+                disabled={busy || (!desktop && !s.bridge.ready)}
                 onClick={() =>
                   job(async () => {
                     const list = await run(q.connected ? 'directory' : 'localQQ')
@@ -295,7 +298,7 @@ export function QQ({
           )}
         </div>
       )}
-      {(!q.mode || q.mode === 'notices') && (
+      {mac && (!q.mode || q.mode === 'notices') && (
         <div className="panel">
           <h2>
             <Bell />

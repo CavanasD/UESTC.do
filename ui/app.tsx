@@ -130,7 +130,12 @@ function Editor({
     if (!v.id && v.kind === '课程' && every)
       await run('repeat', { data: v, count, every }, '已添加 ' + count + ' 次课')
     else if (target) await run('merge', { id: v.id, target, data: v }, '已更新原待办并重新排期')
-    else await run('save', { data: v, accept: inbox, source: v.source }, inbox ? '已加入日程' : '已保存')
+    else
+      await run(
+        'save',
+        { data: v, accept: inbox, source: v.source },
+        inbox ? '已加入日程' : '已保存',
+      )
     close()
   }
   return (
@@ -162,7 +167,8 @@ function Editor({
         )}
         {chosen && (
           <p className="hint">
-            将保留原标题和提醒偏好。原时间为 {chosen.due.replace('T', ' ') || '未设置'}，请确认新时间。
+            将保留原标题和提醒偏好。原时间为 {chosen.due.replace('T', ' ') || '未设置'}
+            ，请确认新时间。
           </p>
         )}
         {!chosen && (
@@ -197,7 +203,9 @@ function Editor({
             <input
               type="date"
               value={dayOf(v)}
-              onChange={(e) => patch({ due: e.target.value ? e.target.value + v.due.slice(10) : '' })}
+              onChange={(e) =>
+                patch({ due: e.target.value ? e.target.value + v.due.slice(10) : '' })
+              }
             />
           </label>
           <label>
@@ -206,7 +214,9 @@ function Editor({
               type="time"
               value={v.due.slice(11)}
               onChange={(e) =>
-                patch({ due: e.target.value ? (dayOf(v) || date()) + 'T' + e.target.value : dayOf(v) })
+                patch({
+                  due: e.target.value ? (dayOf(v) || date()) + 'T' + e.target.value : dayOf(v),
+                })
               }
             />
           </label>
@@ -456,13 +466,17 @@ function App() {
       ].filter(Boolean),
     ),
   ]
-  const nextClass = open.find((t) => ['考试', '课程'].includes(t.kind) && t.due && stamp(t.due) >= now)
+  const nextClass = open.find(
+    (t) => ['考试', '课程'].includes(t.kind) && t.due && stamp(t.due) >= now,
+  )
   const newItem = (kind = '待办') =>
     setEdit(draft(['今天', '日历'].includes(page) ? d : today, kind, course))
   const num = { 今天: todayOpen.length, 收件箱: inbox.length, 全部待办: open.length }
   const navigation = Object.keys(labels)
   const weekStart = shift(d, 1 - dow(d))
-  const semester = s.semester ? Math.floor((stamp(weekStart) - stamp(s.semester)) / 604800000) + 1 : 0
+  const semester = s.semester
+    ? Math.floor((stamp(weekStart) - stamp(s.semester)) / 604800000) + 1
+    : 0
   async function action(id: string, op: string, msg?: string) {
     await run('action', { id, op }, msg)
   }
@@ -478,13 +492,19 @@ function App() {
         {ended ? (
           <Clock3 />
         ) : review ? (
-          <span className={'badge ' + (t.change ? 'amber' : 'green')}>{t.change ? '变更' : t.kind}</span>
+          <span className={'badge ' + (t.change ? 'amber' : 'green')}>
+            {t.change ? '变更' : t.kind}
+          </span>
         ) : (
           <button
             className={'circle ' + color[t.kind]}
             aria-label={finished ? '恢复' : '完成'}
             onClick={() =>
-              action(t.id, finished ? 'open' : 'done', finished ? '已恢复' : '已完成，后续提醒已取消')
+              action(
+                t.id,
+                finished ? 'open' : 'done',
+                finished ? '已恢复' : '已完成，后续提醒已取消',
+              )
             }
           >
             <Check />
@@ -505,14 +525,17 @@ function App() {
         </button>
         {!review && (
           <span
-            className={'badge ' + (ended ? 'gray' : t.examType === '期中考试' ? 'amber' : color[t.kind])}
+            className={
+              'badge ' + (ended ? 'gray' : t.examType === '期中考试' ? 'amber' : color[t.kind])
+            }
           >
             {t.examType?.replace(/考试$/, '') || t.kind}
           </span>
         )}
         <button className={'time ' + (late && !finished ? 'late' : '')} onClick={() => setEdit(t)}>
-          {(page === '今天' && dayOf(t) === d && t.due.length > 10 ? '' : dayLabel(dayOf(t)) + ' ') +
-            t.due.slice(11)}
+          {(page === '今天' && dayOf(t) === d && t.due.length > 10
+            ? ''
+            : dayLabel(dayOf(t)) + ' ') + t.due.slice(11)}
           {showRange ? '–' + t.examEnd.slice(11) : ''}
         </button>
         {t.link && (
@@ -608,9 +631,12 @@ function App() {
   const filtered = (filter === '已完成' ? done : open).filter(
     (t) => (filter === '已完成' || filter === '进行中' || t.kind === filter) && matches(t),
   )
-  const exams = tasks.filter((t) => t.kind === '考试' && t.state !== 'inbox' && matches(t)).sort(byTime)
+  const exams = tasks
+    .filter((t) => t.kind === '考试' && t.state !== 'inbox' && matches(t))
+    .sort(byTime)
   const thisTerm = (t: Task) => !s.semester || !t.examTerm || t.examTerm === s.semester
-  const byExamType = (type: string) => exams.filter((t) => thisTerm(t) && (!type || t.examType === type))
+  const byExamType = (type: string) =>
+    exams.filter((t) => thisTerm(t) && (!type || t.examType === type))
   const finals = byExamType('期末考试')
   const examList = byExamType(examFilter)
   const otherTerms = exams.filter((t) => !thisTerm(t) && (!examFilter || t.examType === examFilter))
@@ -635,7 +661,7 @@ function App() {
         </div>
         <button className="primary wide" onClick={() => newItem()}>
           <Plus /> 新建待办 <i />
-          <kbd>⌘ N</kbd>
+          <kbd>{s.platform === 'darwin' ? '⌘ N' : 'Ctrl N'}</kbd>
         </button>
         <nav>
           {navigation.map((p) => {
@@ -713,7 +739,10 @@ function App() {
                   title="搜索全部待办"
                   onClick={() => {
                     go('全部待办')
-                    setTimeout(() => document.querySelector<HTMLInputElement>('#search')?.focus(), 0)
+                    setTimeout(
+                      () => document.querySelector<HTMLInputElement>('#search')?.focus(),
+                      0,
+                    )
                   }}
                 >
                   <Search />
@@ -733,12 +762,19 @@ function App() {
           {page === '今天' &&
             !s.demo &&
             s.weq.connected &&
-            (!s.bridge.ready || s.weq.error || s.weq.missing.length > 0) && (
+            ((s.weq.mode !== 'desktop' && !s.bridge.ready) ||
+              s.weq.error ||
+              s.weq.missing.length > 0) && (
               <button
                 className="tip"
-                onClick={() => go('数据源', s.bridge.ready ? 'QQ 群聊' : '提醒与更新')}
+                onClick={() =>
+                  go(
+                    '数据源',
+                    s.weq.mode === 'desktop' || s.bridge.ready ? 'QQ 群聊' : '提醒与更新',
+                  )
+                }
               >
-                {!s.bridge.ready
+                {s.weq.mode !== 'desktop' && !s.bridge.ready
                   ? 'WeQ 组件不可用，查看更新'
                   : s.weq.error || '部分群聊可能缺少消息，请核对'}{' '}
                 <ChevronRight />
@@ -762,8 +798,11 @@ function App() {
                 )}
                 {!list.length &&
                   !finished.length &&
-                  empty('这一天还没有安排', '手动添加一件事，或从群通知中提取待办。', '粘贴通知', () =>
-                    setPaste(true),
+                  empty(
+                    '这一天还没有安排',
+                    '手动添加一件事，或从群通知中提取待办。',
+                    '粘贴通知',
+                    () => setPaste(true),
                   )}
                 {section('已完成', finished)}
               </div>
@@ -901,7 +940,9 @@ function App() {
                         >
                           <span>{type || '全部考试'}</span>
                           <strong>{entries.length} 场</strong>
-                          <small>待考 {entries.filter((t) => status(t) === '待考').length} 场</small>
+                          <small>
+                            待考 {entries.filter((t) => status(t) === '待考').length} 场
+                          </small>
                         </button>
                       )
                     })}

@@ -69,13 +69,16 @@ export function Sources({
                   )}
                 </h2>
                 <p>
-                  在 eams.uestc.edu.cn/eams 的原生窗口完成学校统一身份认证。登录有效期间，启动、唤醒及每
-                  15 分钟自动检查。时间明确的安排直接加入日历，信息不全的事项进入收件箱。
+                  在 eams.uestc.edu.cn/eams
+                  的独立窗口完成学校统一身份认证。登录有效期间，启动、唤醒及每 15
+                  分钟自动检查。时间明确的安排直接加入日历，信息不全的事项进入收件箱。
                 </p>
                 <div className="syncrow">
                   {['课表', '选课', '考试', '成绩'].map((k) => (
                     <span
-                      className={'badge ' + (!ac.expired && ac.found?.includes(k) ? 'green' : 'gray')}
+                      className={
+                        'badge ' + (!ac.expired && ac.found?.includes(k) ? 'green' : 'gray')
+                      }
                       key={k}
                     >
                       {k} ·{' '}
@@ -119,7 +122,8 @@ export function Sources({
                       type="date"
                       value={s.semester}
                       onChange={(e) => {
-                        if (e.target.value && dow(e.target.value) !== 1) return message('请选择周一')
+                        if (e.target.value && dow(e.target.value) !== 1)
+                          return message('请选择周一')
                         run('semester', e.target.value)
                       }}
                     />
@@ -163,7 +167,9 @@ export function Sources({
                       </label>
                     </>
                   ) : (
-                    <p>订阅教务处「学生事务公告」。首次仅导入最新 5 条，之后新增的公告进入收件箱。</p>
+                    <p>
+                      订阅教务处「学生事务公告」。首次仅导入最新 5 条，之后新增的公告进入收件箱。
+                    </p>
                   )}
                   {s.feedErrors[name] && <p className="error">{s.feedErrors[name]}</p>}
                   <footer>
@@ -256,59 +262,64 @@ export function Sources({
                   </button>
                 </h2>
                 <p>
-                  编辑事项时可多选提前时间。关闭窗口后保留菜单栏进程，完全退出或关机期间暂停通知。下次启动时会合并补发仍有效的提醒。
+                  编辑事项时可多选提前时间。关闭窗口后保持后台运行，完全退出或关机期间暂停通知。下次启动时会合并补发仍有效的提醒。
                 </p>
               </div>
-              <div className="panel">
-                <h2>
-                  <CloudDownload />
-                  WeQ 原生组件
-                  <i />
-                  <span className={'badge ' + (b.ready ? 'green' : 'red')}>
-                    {b.ready ? '有效' : b.expires ? '已过期' : '未安装'}
-                  </span>
-                </h2>
-                <p>
-                  每版自构建起有效 30 天。启动及每 6 小时检查一次，验证签名后自动安装新版。组件到期只暂停
-                  QQ 新消息。
-                </p>
-                <div className="sub">
-                  到期时间　{b.expires ? fmt(b.expires * 1000) : '—'}
-                  <i />
-                  最近检查　{fmt(b.checked)}
+              {s.platform === 'darwin' && (
+                <div className="panel">
+                  <h2>
+                    <CloudDownload />
+                    WeQ 原生组件
+                    <i />
+                    <span className={'badge ' + (b.ready ? 'green' : 'red')}>
+                      {b.ready ? '有效' : b.expires ? '已过期' : '未安装'}
+                    </span>
+                  </h2>
+                  <p>
+                    每版自构建起有效 30 天。启动及每 6
+                    小时检查一次，验证签名后自动安装新版。组件到期将暂停读取 QQ
+                    通知和本地消息库。本机 WeQ 连接可独立运行。
+                  </p>
+                  <div className="sub">
+                    到期时间　{b.expires ? fmt(b.expires * 1000) : '—'}
+                    <i />
+                    最近检查　{fmt(b.checked)}
+                  </div>
+                  <label>
+                    私有更新目录
+                    <input
+                      type="url"
+                      value={url}
+                      onChange={(e) => u(e.target.value)}
+                      placeholder="https://…/releases/"
+                    />
+                  </label>
+                  <p>
+                    {s.updateUrl
+                      ? '已启用远程和本地更新'
+                      : '当前仅检查本地签名包，未配置远程发布地址。'}
+                  </p>
+                  {b.error && <p className="error">{b.error}</p>}
+                  <footer>
+                    <button className="plain" onClick={() => run('updatesFolder')}>
+                      打开本地更新目录
+                    </button>
+                    <i />
+                    <button
+                      className="primary"
+                      disabled={busy}
+                      onClick={() =>
+                        job(async () => {
+                          const status = await run('update', url.trim())
+                          if (!status.error) message('检查完成')
+                        })
+                      }
+                    >
+                      {busy ? '正在检查…' : '保存并检查更新'}
+                    </button>
+                  </footer>
                 </div>
-                <label>
-                  私有更新目录
-                  <input
-                    type="url"
-                    value={url}
-                    onChange={(e) => u(e.target.value)}
-                    placeholder="https://…/releases/"
-                  />
-                </label>
-                <p>
-                  {s.updateUrl ? '已启用远程和本地更新' : '当前仅检查本地签名包，未配置远程发布地址。'}
-                </p>
-                {b.error && <p className="error">{b.error}</p>}
-                <footer>
-                  <button className="plain" onClick={() => run('updatesFolder')}>
-                    打开本地更新目录
-                  </button>
-                  <i />
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() =>
-                      job(async () => {
-                        const status = await run('update', url.trim())
-                        if (!status.error) message('检查完成')
-                      })
-                    }
-                  >
-                    {busy ? '正在检查…' : '保存并检查更新'}
-                  </button>
-                </footer>
-              </div>
+              )}
             </>
           )}
         </>

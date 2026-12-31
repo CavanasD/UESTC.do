@@ -20,6 +20,7 @@ export type Task = {
 }
 export type Group = { id: string; name: string; course?: string }
 export type AppState = {
+  platform: 'darwin' | 'linux' | 'win32'
   demo: boolean
   tasks: Task[]
   weq: {
