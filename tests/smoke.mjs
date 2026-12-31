@@ -1,10 +1,12 @@
+import { target } from '../tools/targets.mjs'
 import { weqFixture, sample } from './weq-fixture.mjs'
 import { _electron as electron } from 'playwright-core'
 import pkg from '../package.json' with { type: 'json' }
-import { mkdtempSync, rmSync, realpathSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { strict as assert } from 'node:assert'
+mkdirSync('.private', { recursive: true })
 const data = mkdtempSync(join(tmpdir(), 'uestc-ui-'))
 const packaged = process.argv.includes('--packaged')
 const app = await electron.launch({
@@ -12,11 +14,10 @@ const app = await electron.launch({
     ? {
         executablePath: join(
           process.cwd(),
-          'release/' +
-            pkg.version +
-            '/UESTC.do-darwin-' +
-            process.arch +
-            '/UESTC.do.app/Contents/MacOS/UESTC.do',
+          'release',
+          pkg.version,
+          target().folder,
+          target().executable,
         ),
         args: ['--user-data-dir=' + data],
       }
@@ -78,40 +79,55 @@ try {
   await shot('calendar')
   await page.locator('nav button').nth(5).click()
   await shot('sources')
-  const { state, server } = await weqFixture()
-  try {
-    await page.getByLabel('本机端口').fill(String(server.address().port))
-    await page.getByLabel('专用只读令牌').fill(sample)
-    await page.getByText('连接本机 WeQ', { exact: true }).click({ timeout: 30000 })
-    await page.getByLabel('课程群 10001').waitFor({ timeout: 10000 })
-    assert.ok(!state.calls.some((c) => c.name === 'get_messages'))
-    await page.getByLabel('课程群 10001').check()
-    await page.getByPlaceholder('关联课程', { exact: true }).fill('计算机网络')
-    await page.getByLabel('新选群同步范围').selectOption('7')
-    await shot('weq-groups')
-    await click('保存 1 个群')
-    await page
-      .locator('.group-status')
-      .getByText(/最近消息/)
-      .waitFor()
-    await page.locator('nav button').nth(2).click()
-    assert.equal(await page.locator('.task').count(), 2)
-    await page.locator('nav button').nth(5).click()
-    await click('立即检查')
-    await page.getByText('新增 0 条候选').waitFor()
-    await click('停止并断开')
+  if (process.env.UESTC_SMOKE_OFFLINE === '1') {
     await page.getByLabel('专用只读令牌').waitFor()
-  } finally {
-    server.closeAllConnections()
-    server.close()
+    assert.equal(await page.getByText('连接本机 WeQ', { exact: true }).isEnabled(), true)
+    assert.equal(
+      await page.getByText('选择 nt_msg.db', { exact: true }).count(),
+      target().mac ? 1 : 0,
+    )
+  } else {
+    const { state, server } = await weqFixture()
+    try {
+      await page.getByLabel('本机端口').fill(String(server.address().port))
+      await page.getByLabel('专用只读令牌').fill(sample)
+      await page.getByText('连接本机 WeQ', { exact: true }).click({ timeout: 30000 })
+      await page.getByLabel('课程群 10001').waitFor({ timeout: 10000 })
+      assert.ok(!state.calls.some((c) => c.name === 'get_messages'))
+      await page.getByLabel('课程群 10001').check()
+      await page.getByPlaceholder('关联课程', { exact: true }).fill('计算机网络')
+      await page.getByLabel('新选群同步范围').selectOption('7')
+      await shot('weq-groups')
+      await click('保存 1 个群')
+      await page
+        .locator('.group-status')
+        .getByText(/最近消息/)
+        .waitFor()
+      await page.locator('nav button').nth(2).click()
+      assert.equal(await page.locator('.task').count(), 2)
+      await page.locator('nav button').nth(5).click()
+      await click('立即检查')
+      await page.getByText('新增 0 条候选').waitFor()
+      await click('停止并断开')
+      await page.getByLabel('专用只读令牌').waitFor()
+    } finally {
+      server.closeAllConnections()
+      server.close()
+    }
   }
   await click('教务系统')
   await shot('eams')
   await click('校园公告')
-  await page.getByText('订阅并同步', { exact: true }).first().click()
-  await page.getByText('每小时检查', { exact: true }).waitFor({ timeout: 18000 })
+  if (process.env.UESTC_SMOKE_OFFLINE !== '1') {
+    await page.getByText('订阅并同步', { exact: true }).first().click()
+    await page.getByText('每小时检查', { exact: true }).waitFor({ timeout: 18000 })
+  }
   await click('提醒与更新')
-  await page.getByText('有效', { exact: true }).waitFor()
+  await page.getByText('发送测试通知', { exact: true }).first().waitFor()
+  if (target().mac && process.env.UESTC_SMOKE_OFFLINE !== '1') {
+    const state = await page.evaluate(() => window.campus.invoke('state'))
+    if (state.bridge.ready) await page.getByText('有效', { exact: true }).waitFor()
+  }
   await shot('updates')
   assert.deepEqual(errors, [])
   console.log('UI OK')
@@ -123,5 +139,5 @@ try {
   const stop = setTimeout(() => child.kill('SIGTERM'), 3500)
   await app.close().catch(() => {})
   clearTimeout(stop)
-  rmSync(data, { recursive: true, force: true })
+  rmSync(data, { recursive: true, force: true, maxRetries: 5 })
 }

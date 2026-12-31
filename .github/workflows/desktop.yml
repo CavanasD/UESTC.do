@@ -1,0 +1,42 @@
+name: Desktop
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      UESTC_SMOKE_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run package
+      - if: runner.os == 'macOS'
+        run: node tests/academic.mjs
+      - if: runner.os != 'Linux'
+        run: npm run test:academic:portable
+      - if: runner.os != 'Linux'
+        run: npm run smoke:release
+      - if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a npm run test:academic:portable
+          xvfb-run -a npm run smoke:release

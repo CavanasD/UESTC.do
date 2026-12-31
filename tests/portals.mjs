@@ -19,7 +19,7 @@ try {
     if (i === 59) throw Error('未到达学校认证页')
     await new Promise((resolve) => setTimeout(resolve, 250))
   }
-  console.log('WebKit 统一身份认证页面已打开，未登录')
+  console.log('学校统一身份认证页面已打开，未登录')
   await page.evaluate(() => window.campus.invoke('clear', '成电教务'))
   for (const name of ['学习通', '雨课堂', '中国大学 MOOC']) {
     const opened = app.waitForEvent('window')
