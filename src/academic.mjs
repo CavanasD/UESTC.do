@@ -1,0 +1,407 @@
+import { activityRows } from './timetable.mjs'
+import { readTables, applyAcademic, applyElections, semesterStart } from './eams.mjs'
+import { examTypes } from './exams.mjs'
+import { gradeChanges } from './sources.mjs'
+import { setTimeout as delay } from 'node:timers/promises'
+const modules = {
+  课表: ['我的课表', '学生课表', '我的课程表', '个人课表', '学生个人课表', '课表查询'],
+  选课: [
+    '选课',
+    '选课时间安排',
+    '选课安排',
+    '选课时间表',
+    '我的选课日志',
+    '我的选课',
+    '选课结果',
+    '选课信息查询',
+    '已选课程',
+  ],
+  考试: ['我的考试', '考试安排', '个人考试安排', '考试查询', '学生考试安排', '考试信息查询'],
+  成绩: ['我的成绩', '成绩查询', '学期成绩', '学生成绩查询', '课程成绩查询', '历年成绩'],
+}
+const manage = ['课程管理', '我的课程', '学生服务', '考试管理', '成绩管理']
+export const queries = {
+  ...modules,
+  menu: manage,
+  tables: null,
+  ...Object.fromEntries(examTypes.map((exam) => [exam, { exam }])),
+}
+// Runs in an isolated world on the school's own teaching pages only.
+function collect(labels, document, activityRows) {
+  const location = document.location
+  if (
+    location.origin !== 'https://eams.uestc.edu.cn' ||
+    !/^\/eams(?:\/|$)/.test(location.pathname) ||
+    document.querySelector('input[type=password]')
+  )
+    return null
+  const clean = (s) => (s || '').replace(/\s+/g, '').trim()
+  const select = document.querySelector('select[name="examType.id"]')
+  const options = select ? Array.from(select.options).filter((o) => !o.disabled) : []
+  if (labels?.exam) {
+    const option = options.find((o) => clean(o.textContent) === labels.exam)
+    if (!option || !select.getClientRects().length) return false
+    if (!option.selected) {
+      // The query changes immediately but EAMS swaps the old table asynchronously.
+      document.__uestcPreviousExamRow = document.querySelector('#examTableFrame table tr')
+      select.selectedIndex = option.index
+      select.dispatchEvent(new document.defaultView.Event('change', { bubbles: true }))
+    }
+    return true
+  }
+  if (labels) {
+    const candidates = Array.from(
+      document.querySelectorAll(
+        'a, [role=menuitem], [role=tab], [onclick], .menu-item, button[type=button]',
+      ),
+    )
+    function card(e, label) {
+      if (!['点击进入', '进入', '查看'].includes(clean(e.innerText))) return false
+      let box = e.parentElement
+      for (let i = 0; i < 4 && box; i++, box = box.parentElement) {
+        const links = box.querySelectorAll('a,button,[role=menuitem]')
+        if (links.length > 1) break
+        if (
+          Array.from(
+            box.querySelectorAll('h1,h2,h3,h4,h5,h6,th,strong,b,.title,.panel-heading,div,span'),
+          ).some((n) => clean(n.innerText) === label)
+        )
+          return true
+      }
+      return false
+    }
+    for (const label of labels) {
+      const target = candidates.find(
+        (e) =>
+          ([
+            clean(e.innerText),
+            clean(e.getAttribute('title')),
+            clean(e.getAttribute('mytitle')),
+          ].includes(label) ||
+            card(e, label)) &&
+          (label !== '选课' ||
+            (e.matches('a.childMenu') &&
+              new URL(e.href, document.baseURI).pathname === '/eams/stdElectCourse.action')) &&
+          e.getClientRects().length > 0 &&
+          !e.hasAttribute('download') &&
+          !e.closest('form') &&
+          !/删除|退课|提交|保存|报名|选中|注销|dropCourse|addCourse|logout|delete|save|submit|withdraw/i.test(
+            (e.getAttribute('href') || '') + (e.getAttribute('onclick') || ''),
+          ),
+      )
+      if (!target) continue
+      const href = target.getAttribute('href')
+      if (href && !/^(?:javascript:|#)/i.test(href)) {
+        const url = new URL(href, document.baseURI)
+        if (url.origin !== location.origin || !url.pathname.startsWith('/eams/')) continue
+      }
+      target.click()
+      return true
+    }
+    return false
+  }
+  const tables = []
+  const closed = /未到选课|选课尚未开始|当前没有开放的选课|不在选课时间|选课已结束/.test(
+    clean(document.body?.innerText),
+  )
+  const grid = activityRows(
+    Array.from(document.scripts)
+      .filter((s) => !s.src && s.textContent.includes('new TaskActivity'))
+      .slice(0, 6)
+      .map((s) => s.textContent.slice(0, 500000)),
+  )
+  if (grid.length > 1) tables.push(grid)
+  for (const el of Array.from(document.querySelectorAll('table')).slice(0, 80)) {
+    if (!el.getClientRects().length) continue
+    const rows = Array.from(el.rows)
+      .slice(0, 520)
+      .map((r) =>
+        Array.from(r.cells)
+          .slice(0, 40)
+          .map((c) => c.innerText.trim().slice(0, 260)),
+      )
+    if (
+      rows.some((row) =>
+        row.some((cell) => /^(课程名(称)?|考试科目|课程中文名|选课轮次|选课阶段)$/.test(clean(cell))),
+      )
+    )
+      tables.push(rows)
+    // Flatten a weekly grid when cells explicitly include a week range.
+    const head = rows.findIndex(
+      (row) => row.filter((c) => /^(?:星期|周)[一二三四五六日天]$/.test(clean(c))).length >= 5,
+    )
+    if (head < 0 || grid.length > 1) continue
+    const flat = [['课程名称', '上课时间', '上课地点']]
+    const heading = Array.from(el.rows[head].cells).flatMap((c) =>
+      Array(Math.min(c.colSpan, 40)).fill(clean(c.innerText)),
+    )
+    const occupied = []
+    for (const row of Array.from(el.rows).slice(head + 1, head + 25)) {
+      const fields = Array.from(row.cells)
+      const no = fields
+        .slice(0, 3)
+        .map((c) => clean(c.innerText))
+        .find((s) => /^(?:第)?(?:[1-9]|1[01]|[一二三四五六七八九十]|十一)节?$/.test(s))
+      if (!no) continue
+      const num = no.replace(/第|节/g, '')
+      const period =
+        Number(num) ||
+        ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一'].indexOf(num)
+      let pos = 0
+      for (const cell of fields) {
+        while (occupied[pos] > 0) pos++
+        const label = heading[pos] || ''
+        for (let x = 0; x < cell.colSpan; x++) occupied[pos + x] = cell.rowSpan
+        pos += cell.colSpan
+        if (!/^(?:星期|周)[一二三四五六日天]$/.test(label)) continue
+        const lines = cell.innerText
+          .split(/\n+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+        const span = clean(lines.join(' ')).match(
+          /\d{1,2}(?:[-~至—]\d{1,2})?(?:[,，、]\d{1,2}(?:[-~至—]\d{1,2})?)*[单双]?周(?:[（(][单双][)）])?/g,
+        )
+        if (!lines[0] || span?.length !== 1) continue
+        const course = lines[0].split(/[(（]/)[0].trim()
+        if (course.length < 2 || course.length > 50) continue
+        const room = lines.slice(1).find((s) => /楼|教室|实验室/.test(s)) || ''
+        flat.push([course, span[0] + ' ' + label + ' 第' + period + '节', room])
+      }
+      for (let i = 0; i < occupied.length; i++) if (occupied[i] > 0) occupied[i]--
+    }
+    if (flat.length > 1) tables.push(flat)
+  }
+  const examMenu =
+    select && select.getClientRects().length
+      ? {
+          selected: clean(select.selectedOptions[0]?.textContent),
+          options: options.map((o) => clean(o.textContent)),
+          pending: !!document.__uestcPreviousExamRow?.isConnected,
+        }
+      : null
+  return { tables, closed, examMenu }
+}
+function scanFrames(labels, read, activities) {
+  let closed = false
+  let examMenu = null
+  const tables = [],
+    queue = [document]
+  for (let i = 0; i < queue.length && i < 24; i++) {
+    const doc = queue[i]
+    try {
+      const v = read(labels, doc, activities)
+      if (v === true) return true
+      if (v?.closed) closed = true
+      if (v?.examMenu) examMenu = v.examMenu
+      if (v?.tables) tables.push(...v.tables)
+      for (const frame of doc.querySelectorAll('iframe,frame')) {
+        const child = frame.contentDocument
+        if (child && child.location.origin === location.origin && queue.length < 24) queue.push(child)
+      }
+    } catch {}
+  }
+  return labels ? false : { tables, closed, examMenu }
+}
+export function scanScript(labels = null) {
+  return (
+    '(' +
+    scanFrames.toString() +
+    ')(' +
+    JSON.stringify(labels) +
+    ',' +
+    collect.toString() +
+    ',' +
+    activityRows.toString() +
+    ')'
+  )
+}
+export class Academic {
+  constructor(db, changed, alert, school) {
+    Object.assign(this, { db, changed, alert, school })
+    school.onAuthorized = async () => {
+      const v = this.version
+      await this.authorized()
+      if (v === this.version && school.child)
+        void school.send('finished', { ok: !this.status().problem }).catch(() => {})
+    }
+    this.version = 0
+  }
+  status() {
+    return {
+      ...this.db.get('eams', {}),
+      busy: !!this.running,
+      semester: this.db.get('semester') || semesterStart(),
+    }
+  }
+  stop() {
+    this.version++
+    if (this.school.child) void this.school.send('stop').catch(() => {})
+    this.running = null
+  }
+  reset() {
+    this.stop()
+    this.db.set('eams', {})
+    this.db.set('grades', null)
+    this.db.set('academicIndex', {})
+    this.db.set('electionsInitialized', false)
+  }
+  authorized() {
+    const state = this.status()
+    if (!state.enabled || state.expired) {
+      this.db.set('eams', { enabled: true })
+      this.changed()
+    }
+    return this.sync(true)
+  }
+  sync(force = false) {
+    const state = this.status()
+    if (!state.enabled || state.expired || (!force && Date.now() - (state.attempt || 0) < 15 * 60000))
+      return
+    if (this.running) return this.running
+    const v = this.version
+    this.running = this.run(v)
+      .catch(() => {
+        if (v === this.version)
+          this.db.set('eams', {
+            ...this.db.get('eams'),
+            found: [],
+            selectionClosed: false,
+            problem: '本次同步未完成，稍后自动重试',
+          })
+      })
+      .finally(() => {
+        if (v === this.version) {
+          this.running = null
+          this.changed()
+        }
+      })
+    this.changed()
+    return this.running
+  }
+  async run(v) {
+    const db = this.db,
+      before = db.get('eams', {}),
+      start = Date.now(),
+      found = new Set(),
+      rows = new Map(),
+      grades = new Map(),
+      logs = new Map()
+    db.set('eams', { ...before, attempt: start, problem: '' })
+    const valid = () => v === this.version
+    let selectionClosed = false
+    const inspect = async (view = 'tables') => {
+      if (!valid()) throw Error('cancel')
+      return this.school.send('scan', { view })
+    }
+    const missedExams = new Set()
+    let scannedTypes = false
+    const capture = async (expected = '') => {
+      const data = await inspect()
+      const menu = data?.examMenu
+      if (!valid() || !data || menu?.pending || (expected && menu?.selected !== expected)) return false
+      if (data.closed) {
+        selectionClosed = true
+        found.add('选课')
+      }
+      const page = readTables(data.tables, this.status().semester, menu?.selected)
+      const exams = page.modules.includes('考试')
+      if (expected && (!exams || page.rows.some((r) => r.kind === '考试' && r.examType !== expected)))
+        return false
+      for (const id of page.modules) found.add(id)
+      for (const r of page.rows) rows.set(r.key, r)
+      for (const log of page.elections) logs.set(log.key, log)
+      for (const item of page.grades)
+        if (item[1] && !['-', '未录入', '暂无'].includes(item[1])) grades.set(item[2], item)
+      if (exams && menu && !scannedTypes) {
+        scannedTypes = true
+        for (const type of examTypes) {
+          if (type === menu.selected || !menu.options.includes(type)) continue
+          missedExams.add(type)
+          if (!(await inspect(type))) continue
+          for (let i = 0; i < 8; i++) {
+            await delay(400)
+            if (await capture(type)) {
+              missedExams.delete(type)
+              break
+            }
+          }
+        }
+      }
+      return true
+    }
+    const home = async () => {
+      const status = await this.school.send('home')
+      if (!valid()) throw Error('cancel')
+      if (status === 'expired') {
+        db.set('eams', {
+          ...before,
+          attempt: start,
+          expired: true,
+          problem: '学校要求重新认证，已有日程仍保留',
+        })
+        this.alert('教务登录已过期', '请打开数据源重新认证')
+        return false
+      }
+      if (status !== 'ready') throw Error('page')
+      await delay(800)
+      return valid()
+    }
+    try {
+      if (!(await home())) return
+      await capture()
+      for (const key of Object.keys(modules)) {
+        if (found.has(key)) continue
+        if (!valid()) return
+        let opened = await inspect(key)
+        if (!opened) {
+          if (key !== '课表' && !(await home())) return
+          opened = await inspect(key)
+          for (let attempt = 0; attempt < 3 && !opened; attempt++) {
+            if (!(await inspect('menu'))) {
+              await delay(550)
+              continue
+            }
+            for (let i = 0; i < 4 && !opened; i++) {
+              await delay(550)
+              if (!valid()) return
+              opened = await inspect(key)
+            }
+            break
+          }
+        }
+        if (!opened) continue
+        for (let attempt = 0; attempt < 5; attempt++) {
+          await delay(550)
+          if (!valid()) return
+          await capture()
+          if (found.has(key)) break
+        }
+      }
+      if (!valid()) return
+      const changed = applyAcademic(db, [...rows.values()]) + applyElections(db, [...logs.values()])
+      if (found.has('成绩') && !grades.size && !db.get('grades')) db.set('grades', {})
+      const response = grades.size ? gradeChanges(db, [...grades.values()]) : ''
+      const score = Number(response.match(/发现 (\d+)/)?.[1] || 0)
+      const missing = Object.keys(modules).filter((k) => !found.has(k))
+      missing.push(...missedExams)
+      const state = {
+        enabled: true,
+        attempt: start,
+        last: found.size ? Date.now() : before.last,
+        found: [...found],
+        selectionClosed,
+        problem: missing.length ? '未识别到' + missing.join('、') + '，保留已有数据' : '',
+      }
+      db.set('eams', state)
+      if (changed || score)
+        this.alert(
+          '成电教务已更新',
+          [changed ? changed + ' 项日程或通知' : '', score ? score + ' 门课成绩有变化' : '']
+            .filter(Boolean)
+            .join('，'),
+        )
+    } finally {
+      if (valid() && this.school.child) await this.school.send('stop').catch(() => {})
+    }
+  }
+}
