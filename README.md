@@ -1,6 +1,6 @@
-# UESTC.do 0.2.3
+# UESTC.do 0.2.4
 
-在 Apple Silicon Mac 上运行的个人校园待办。打开 [UESTC.do](release/0.2.3/UESTC.do-darwin-arm64/UESTC.do.app)。这是本机临时签名的开发版，未做 Apple 公证。新版与旧版共用个人数据目录，运行时只打开一个版本。
+在 Apple Silicon Mac 上运行的个人校园待办。打开 [UESTC.do](release/0.2.4/UESTC.do-darwin-arm64/UESTC.do.app)。这是本机临时签名的开发版，未做 Apple 公证。新版与旧版共用个人数据目录，运行时只打开一个版本。
 
 ## 初次使用
 
