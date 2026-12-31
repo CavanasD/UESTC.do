@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "module": "preserve",
+    "target": "es2023",
+    "moduleResolution": "bundler",
+    "allowJs": true,
+    "checkJs": false,
+    "strict": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["react", "react-dom"],
+    "noUncheckedSideEffectImports": false
+  },
+  "include": ["ui/*.tsx", "ui/types.ts"]
+}
