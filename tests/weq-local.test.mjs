@@ -4,9 +4,9 @@ import { weqFixture, sample } from './weq-fixture.mjs'
 import { WeQ } from '../src/weq.mjs'
 import { Store } from '../src/store.mjs'
 const vault = {
-  isEncryptionAvailable: () => true,
-  encryptString: (s) => Buffer.from(s.split('').reverse().join('')),
-  decryptString: (b) => b.toString().split('').reverse().join(''),
+  isAsyncEncryptionAvailable: async () => true,
+  encryptStringAsync: async (s) => Buffer.from(s.split('').reverse().join('')),
+  decryptStringAsync: async (b) => ({ result: b.toString().split('').reverse().join('') }),
 }
 async function fixture(t) {
   const { state, server } = await weqFixture()
@@ -100,4 +100,17 @@ test('独立桌面连接无需私有组件，拒绝不安全的系统存储', as
   await assert.rejects(q.directory(), /密钥存储/)
   await assert.rejects(q.pair(port, sample), /密钥存储/)
   assert.equal(state.calls.length, count)
+})
+
+test('等待系统授权期间可以断开，迟到的确认不会重新连接', async (t) => {
+  const { q, state, db } = await fixture(t)
+  const calls = state.calls.length
+  const gate = Promise.withResolvers()
+  q.vault = { ...vault, isAsyncEncryptionAvailable: () => gate.promise }
+  const directory = q.directory()
+  q.disconnect()
+  gate.resolve(true)
+  await assert.rejects(directory, /已取消/)
+  assert.equal(state.calls.length, calls)
+  assert.deepEqual(db.get('weq'), {})
 })
