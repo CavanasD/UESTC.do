@@ -1,9 +1,16 @@
-import { readFileSync as read, writeFileSync as write, existsSync, renameSync, rmSync } from 'node:fs'
+import {
+  readFileSync as read,
+  writeFileSync as write,
+  existsSync,
+  renameSync,
+  rmSync,
+} from 'node:fs'
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { copyFileSync } from 'node:fs'
 import { execFileSync as run } from 'node:child_process'
+if (process.platform !== 'darwin') throw Error('当前私有 WeQ 原生组件仅支持 macOS 构建')
 const file = '.private/publisher.pem',
   pub = 'src/publisher.json'
 if (!existsSync(file)) {
