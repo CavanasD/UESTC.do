@@ -13,3 +13,18 @@ release/
 
 *.har
 *.har.gz
+
+# 本地配置、诊断导出和分发产物
+*.p12
+*.pfx
+*.key
+*.mobileprovision
+*.pcap
+*.pcapng
+*.dmg
+*.app/
+*.asar
+*.sqlite-*
+*.local.json
+playwright-report/
+test-results/
