@@ -194,13 +194,16 @@ export function QQ({
                   <i />
                   {desktop && (
                     <small>
-                      {entry?.backfilling
-                        ? '正在补读'
-                        : !entry?.checked
-                          ? '尚未同步'
-                          : entry.latest
-                            ? '最近消息 ' + when(entry.latest * 1000).replace('T', ' ')
-                            : '范围内暂无消息'}
+                      {entry?.failed
+                        ? '同步失败，稍后重试'
+                        : entry?.backfilling
+                          ? '正在补读'
+                          : !entry?.checked
+                            ? '尚未同步'
+                            : entry.latest
+                              ? '最近消息 ' + when(entry.latest * 1000).replace('T', ' ')
+                              : '范围内暂无消息'}
+                      {entry?.skipped ? ' · 已跳过无时间或编号的记录' : ''}
                     </small>
                   )}
                 </div>

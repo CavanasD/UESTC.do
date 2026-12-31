@@ -25,10 +25,12 @@ export class WeQ {
       progress:
         mode === 'desktop'
           ? Object.fromEntries(
-              Object.entries(this.db.get('weqProgress', {})).map(([id, { latest, before, checked }]) => [
-                id,
-                { latest, checked, backfilling: !!before },
-              ]),
+              Object.entries(this.db.get('weqProgress', {})).map(
+                ([id, { latest, before, checked, failed, skipped }]) => [
+                  id,
+                  { latest, checked, failed, skipped, backfilling: !!before },
+                ],
+              ),
             )
           : undefined,
       error: this.error,
@@ -232,34 +234,49 @@ export class WeQ {
     let n = 0
     if (mode === 'desktop') {
       const progress = this.db.get('weqProgress', {})
-      let partial = false
+      let partial = false,
+        failure
       await this.desktop(async (client) => {
         for (const g of groups) {
           if (rev !== this.revision) return
           const state = progress[g.id] || { checked: 0, through: 0, latest: 0 }
-          const group = { ...g, since: Math.max(g.since, (state.through || 0) - 90) }
-          // Continue a busy group's previous backfill without advancing its watermark.
-          const cutoff = state.cutoff || Math.floor(start / 1000)
-          for (let i = 0; i < 20; i++) {
+          try {
+            const group = { ...g, since: Math.max(g.since, (state.through || 0) - 90) }
+            // Continue a busy group's previous backfill without advancing its watermark.
+            const cutoff = state.cutoff || Math.floor(start / 1000)
+            for (let i = 0; i < 20; i++) {
+              if (rev !== this.revision) return
+              const { events, next, skipped } = await client.messages(group, state.before)
+              if (rev !== this.revision) return
+              const count = this.db.messages({ events }, account, [group])
+              n += count
+              state.latest = Math.max(state.latest, ...events.map((e) => e.sendTime))
+              state.checked = Date.now()
+              state.failed = false
+              if (skipped) state.skipped = true
+              state.before = next
+              state.cutoff = next ? cutoff : 0
+              if (!next) state.through = cutoff
+              progress[g.id] = state
+              this.db.set('weqProgress', progress)
+              if (!next) break
+            }
+            if (state.before) partial = true
+          } catch (error) {
             if (rev !== this.revision) return
-            const { events, next } = await client.messages(group, state.before)
-            if (rev !== this.revision) return
-            const count = this.db.messages({ events }, account, [group])
-            n += count
-            state.latest = Math.max(state.latest, ...events.map((e) => e.sendTime))
-            state.checked = Date.now()
-            state.before = next
-            state.cutoff = next ? cutoff : 0
-            if (!next) state.through = cutoff
-            progress[g.id] = state
+            failure = error
+            progress[g.id] = { ...state, failed: true }
             this.db.set('weqProgress', progress)
-            if (!next) break
           }
-          if (state.before) partial = true
         }
       })
       if (rev !== this.revision) return 0
+      if (failure) {
+        if (n) this.incoming(n)
+        throw failure
+      }
       if (partial) {
+        this.error = ''
         this.changed()
         if (n) this.incoming(n)
         return n

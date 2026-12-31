@@ -114,17 +114,30 @@ class LocalSession {
     })
     if (page?.kind !== 'group' || String(page.conv) !== group.id || !Array.isArray(page.messages))
       throw Error('WeQ 返回的群与所选群不符，已停止本次同步')
-    let reached = false
+    let reached = false,
+      skipped = 0
     const events = []
     for (const m of page.messages) {
-      const sendTime = Number(m.sendTime)
-      if (!Number.isSafeInteger(sendTime) || sendTime <= 0) throw Error('WeQ 消息缺少发送时间')
+      // Desktop WeQ can include tombstones with zero time between valid records.
+      const value = Number(m.sendTime)
+      const sendTime = value >= 1e12 ? Math.floor(value / 1000) : value
+      if (
+        !Number.isSafeInteger(sendTime) ||
+        sendTime <= 0 ||
+        sendTime > Math.floor(Date.now() / 1000) + 86400
+      ) {
+        if (!m.recall && !m.deletedKind && m.text) skipped++
+        continue
+      }
       if (sendTime < group.since) {
         reached = true
         continue
       }
       if (m.recall || m.deletedKind || !m.text || typeof m.text !== 'string') continue
-      if (!m.msgId) throw Error('WeQ 消息缺少编号')
+      if (!m.msgId || m.msgId === '0') {
+        skipped++
+        continue
+      }
       events.push({
         type: 'message',
         convId: group.id,
@@ -137,7 +150,7 @@ class LocalSession {
     const more = !reached && page.hasMore
     if (more && (!page.nextBefore || page.nextBefore === before))
       throw Error('WeQ 群消息翻页中断，稍后自动重试')
-    return { events, next: more ? page.nextBefore : '' }
+    return { events, skipped, next: more ? page.nextBefore : '' }
   }
   async close() {
     if (this.headers['mcp-session-id']) {
