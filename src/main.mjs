@@ -1,3 +1,4 @@
+import { ElectronSchool } from './school-electron.mjs'
 import { School } from './school.mjs'
 import { Academic } from './academic.mjs'
 import {
@@ -16,7 +17,7 @@ import {
 } from 'electron'
 import { join } from 'node:path'
 
-import { readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { Component, componentFile } from './component.mjs'
 import { Store } from './store.mjs'
 import { WeQ } from './weq.mjs'
@@ -110,10 +111,11 @@ async function main() {
   }
   if (mac) await bridge.refresh()
   weq.start()
-  const school = new School(
-    join(app.isPackaged ? process.resourcesPath : __dirname, 'CampusSchool'),
-    !app.isPackaged && !!process.env.UESTC_TEST_DATA,
-  )
+  const helper = join(app.isPackaged ? process.resourcesPath : __dirname, 'CampusSchool')
+  const temporary = !app.isPackaged && !!process.env.UESTC_TEST_DATA
+  const useWebKit =
+    mac && existsSync(helper) && (app.isPackaged || process.env.UESTC_PORTABLE !== '1')
+  const school = useWebKit ? new School(helper, temporary) : new ElectronSchool(temporary)
   let schoolEvent = ''
   school.onEvent = (event) => {
     schoolEvent = event
@@ -150,9 +152,7 @@ async function main() {
     tray.destroy()
   })
   const launchSchool = () =>
-    school
-      .send('login')
-      .catch(() => dialog.showErrorBox('教务登录', '无法打开原生教务窗口，请重试'))
+    school.send('login').catch(() => dialog.showErrorBox('教务登录', '无法打开教务窗口，请重试'))
   app.on('second-instance', (_e, args) => {
     show()
     if (args.includes('--school-login')) void launchSchool()
