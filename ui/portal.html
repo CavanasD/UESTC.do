@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'"
+  /><style>
+    body {
+      margin: 0;
+      background: #f1f6ff;
+      color: #193956;
+      font: 13px system-ui;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px 5px;
+    }
+    button {
+      border: 1px solid #ddd;
+      padding: 6px 13px;
+      background: white;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    button[data-mode='import'] {
+      background: #1154a3;
+      color: white;
+    }
+    span {
+      flex: 1;
+    }
+    p {
+      margin: 0 16px;
+      color: #465972;
+    }
+  </style>
+  <header>
+    <b></b><span></span><button data-mode="back">后退</button><button data-mode="refresh">刷新</button
+    ><button data-mode="import">导入当前页或选中文字</button><button data-mode="close">返回待办</button>
+  </header>
+  <p>请在官网完成登录，进入任务列表后点击导入。仅在点击时识别页面文字，不读取密码。</p>
+  <script src="toolbar.js"></script>
+</html>
