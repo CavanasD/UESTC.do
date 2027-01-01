@@ -22,11 +22,11 @@ static FEATURES: LazyLock<(AhoCorasick, Vec<u16>)> = LazyLock::new(|| {
     let families = [
         (
             EVENT,
-            "组会 班会 例会 讲座 研讨会 读书会 会议 集合 开会 线下答疑 答疑课 现场答辩 面试 宣讲会 培训会 开题会 讨论会 彩排 汇报会 集体活动",
+            "组会 班会 例会 讲座 研讨会 读书会 会议 集合 开会 答疑 现场答辩 面试 宣讲会 培训会 开题会 讨论会 彩排 汇报会 集体活动",
         ),
         (
             WORK,
-            "作业 实验报告 实验课 报告册 实验册 课程设计 实训 大作业 课程论文 调研报告 小组报告 预习报告 阶段报告 结课 项目书 练习题 答辩 随堂测 讨论帖 互评 习题 任务点 作业本 测验 课后题 证明题 选题 开题 报告书 复习题 上机 复习提纲 实验文档 课程报告 课设 验收 项目验收 实践报告 大报告 小论文 结课论文 编程题 课堂派 实验总结 实验数据 课后练习 课程作业",
+            "作业 实验 报告册 实验册 课程设计 实训 大作业 课程论文 调研报告 小组报告 预习报告 阶段报告 结课 项目书 练习题 答辩 随堂测 讨论帖 互评 习题 任务点 作业本 测验 课后题 证明题 选题 开题 报告书 复习题 上机 复习提纲 实验文档 课程报告 课设 验收 项目验收 实践报告 大报告 小论文 结课论文 编程题 课堂派 实验总结 实验数据 课后练习 课程作业",
         ),
         (
             ASK,
@@ -90,7 +90,7 @@ fn features(s: &str) -> u16 {
 }
 static QUESTION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-    r"请问|有人知道|有没有|谁有|谁知道|求问|问一下|是啥|怎么(交|写|做|弄|提|搞|上传)|什么时候|啥时候|几号|哪天|几点|是不是|能不能|要不要|[吗嘛么呢啊吧]?[?？]|(?:吗|嘛|呢|了没|没呀|来着|交没|是吧)[。！\s]*$"
+    r"请问|有人知道|有没有|谁有|谁知道|还有谁|谁没|求问|求一份|求个|求一下|问一下|是啥|怎么(交|写|做|弄|提|搞|上传|样)|什么时候|啥时候|几号|哪天|几点|是不是|能不能|要不要|[?？]|(?:吗|嘛|呢|了没|没呀|来着|交没|是吧)[。！\s]*$"
 ).unwrap()
 });
 static CHAT: LazyLock<Regex> = LazyLock::new(|| {
@@ -98,6 +98,48 @@ static CHAT: LazyLock<Regex> = LazyLock::new(|| {
     "我(也|已经|刚|都|还|早|好像|昨天|今天)?(写|做|没|上交|交|提交|完成|上传|考)|已(经)?(提交|上交|交了|完成|考完|上传)|不用管|写完了|终于交|交过了|交了的|交不上|不交作业了|提交失败|提交成功|上次考试|考完了|刚考完|求答案|代写|代考|代刷|有偿|出答案|收到了|好难|寄了|笑死|不会做|我想|应该是|听说|好像|据说|假如|可能要|大概是|不确定|我记得|不知道|考试周|查成绩|往年|历年|作业答案|作业解析|考试真题|考试范围|考试复习|复习资料|成绩公布|试卷分析"
 ).unwrap()
 });
+static PERSONAL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:^|[^给找问向到由和让])我(?:也|还|都|就|先|要|打算|准备|刚|刚刚|已经|想|不想|之前|把|上周|现在|今天|明天|明早|明晚|昨天|昨晚|一会|下周|下午|晚上|上午|这次|昨天|昨|晚|去|在|[0-9])+.{0,12}?(?:交|考|上课|做|写|完成|上传|发给|参加|赶|开会)|(?:作业|实验|报告|考试).{0,8}我(?:在|还|打算|准备|都|先|交了|想)").unwrap()
+});
+static REPORT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:系统|平台|提交入口|学习通).{0,8}(?:崩|好卡|卡了|打不开|故障|报错)|发不出去|提交不了|没法提交|无法提交|交不了|已(?:经)?(?:收齐|收完|批改完|批阅|交齐|截止|结束)|截止了|作业(?:答案|解析)|成绩已公布|辛苦了|结束后再|考完再|考试之后再|没有(?:布置)?作业").unwrap()
+});
+static DIRECTIVE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:请|务必|需要|记得|尽快|一定要|别忘了|尚未|还没|未完成|未提交|没交的|未交的).{0,42}(?:提交|补交|填写|填报|核对|参加|交给|上传|完成|重交|补做|改为|确认|补签)").unwrap()
+});
+static UNCHANGED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:不|并未|未|无需|没有|不会|不能)(?:再|作)?(?:延期|推迟|顺延|调整|延长|变更|取消)|(?:不用|无需|不要)重复(?:提交|上交)|按原计划").unwrap()
+});
+static EXAM_ADMIN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:考试|补考|缓考|考场|期[末中]考).{0,6}(?:申请|报名|登记|核对|信息确认|资格|签到表|复核|征集)|(?:报名|申请|登记|核对|复核).{0,8}(?:考试|补考|缓考|考场)").unwrap()
+});
+fn classify(s: &str, flags: u16, span: bool) -> &'static str {
+    let has = |flag| flags & flag != 0;
+    if has(ENROLL) {
+        "选课"
+    } else if has(EVENT)
+        && (s.contains("答疑")
+            || (!has(LIMIT | FORM | EXAM)
+                && (!has(WORK)
+                    || s.contains("组会")
+                    || s.contains("班会")
+                    || s.contains("汇报会"))))
+    {
+        "日程"
+    } else if has(EXAM) && !EXAM_ADMIN.is_match(s) {
+        "考试"
+    } else if has(CLASS)
+        && (!has(WORK)
+            || (has(CHANGE | CANCEL) && !s.contains("作业"))
+            || (s.contains("实验课") && !s.contains("报告") && !s.contains("作业") && !has(LIMIT)))
+    {
+        "课程"
+    } else if span && !has(LIMIT | ASK | WORK | FORM) {
+        "日程"
+    } else {
+        "待办"
+    }
+}
 static HEAD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?:(?:@全体成员|@所有人|@全体|各位同学们?|同学们|各位同学|各位|大家好|通知|重要通知|温馨提示|请大家|请同学们|请各位|麻烦大家|记得|请务必|请于|请|提醒|[①-⑳]|[0-9]{1,2}、)[，,:：！!。\s]*)+").unwrap()
 });
@@ -115,7 +157,7 @@ static SIGNAL: LazyLock<Regex> = LazyLock::new(|| {
 });
 static SPLIT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-    r"(?m)(?:^|[\n；;：:]|@全体成员|@所有人|@全体)\s*(?:[1-9][0-9]?[、.．)）]\s*|[①-⑳]|[（(][一二三四五六七八九十1-9][)）])"
+    r"(?m)(?:^|[\s；;：:]|@全体成员|@所有人|@全体)\s*(?:[1-9][0-9]?[、.．)）]\s*|[①-⑳]|[（(][一二三四五六七八九十1-9][)）])"
 ).unwrap()
 });
 static KEY: LazyLock<Regex> = LazyLock::new(|| {
@@ -123,21 +165,74 @@ static KEY: LazyLock<Regex> = LazyLock::new(|| {
     "每位同学|同学们|请大家|同学|大家|请|务必|之前|以前|最晚|提前|最迟|截止时间|截止日期|截止|截至|提醒|通知|@全体成员|@所有人|[0-9]{1,2}:[0-9]{1,2}|[0-9]{1,2}月[0-9]{1,2}日?|[今明][晚天早日]|后天|[本下这]?周[一二三四五六日]|下午|上午|晚上|中午|[0-9一二三四五六七八九十两]+点半?|上交|提交|上传|完成|交到|按时|学习通|记得|统一|需要"
 ).unwrap()
 });
+static ORDINAL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"第([0-9零一二三四五六七八九十两]{1,4})(?:次|份|个)?(实验|作业|项目|测验|报告|任务|习题)",
+    )
+    .unwrap()
+});
+static CARDINAL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(实验|作业|项目|测验|报告|任务|习题|第|lab|hw)([0-9零一二三四五六七八九十两]{1,4})",
+    )
+    .unwrap()
+});
+static CHANGE_WORDS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?:延期|顺延|推迟|延后|提前|延长)[0-9一二三四五六七八九十两]{1,3}(?:天|周|小时)|(?:临时)?取消|不用交了?|无需提交|安排变更|改到|改至|调整到|时间不变|同一时间").unwrap()
+});
 
 pub(crate) fn normalize(s: &str) -> String {
     let clean = LINK.replace_all(s, " ");
-    KEY.replace_all(&clean, "")
+    let clean = CHANGE_WORDS.replace_all(&clean, "");
+    let compact = KEY
+        .replace_all(&clean, "")
         .chars()
         .filter(|c| c.is_alphanumeric())
         .take(70)
         .collect::<String>()
-        .to_lowercase()
+        .to_lowercase();
+    let ordered = ORDINAL.replace_all(&compact, "$2$1");
+    CARDINAL
+        .replace_all(&ordered, |c: &regex::Captures| {
+            format!("{}{}", &c[1], time::num(&c[2]))
+        })
+        .into_owned()
 }
 pub(crate) fn place(s: &str) -> String {
-    let tail = s.rsplit(['改', '换']).next().unwrap_or(s);
+    let tail = s.rsplit(['改', '换', '调', '挪', '移']).next().unwrap_or(s);
     ROOM.find(tail)
         .or_else(|| ROOM.find(s))
         .map_or_else(String::new, |m| m.as_str().trim().to_owned())
+}
+static TRIM: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+    r"^(?:(?:大家|于|在\s+|前往|之前|以前|截止于|截止时间|截止至|截止|截至|到\s+|前\s*在\s+|前(?:[，,:：]|\s+)|原定于?|最晚|最迟|从\s+|的|本周末|下周末|周末|请|提醒|时间:|地点:|务必|[-~:（）()、【】])\s*)+|(?:\s*(?:由?原定于?|截止时间|截止|截至|之前|以前|(?:更正|改|调整|推迟|顺延|延|延期|延长|提前|调|换)(?:为|到|至)|在|至|于|于前|[-~:（）()、【】]))+$"
+).unwrap()
+});
+static AFTER_TIME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+    r"(?:^|\s)(?:前|之前|以前)?\s*(?:在\s+)?(提交|上交|交|完成|上传|开会|填写|核对|打卡|到场|集合)|(?:改到|改为|调整至|顺延到|延至|推迟到)\s+(?:提交|上交|交)"
+).unwrap()
+});
+static SEPARATOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
+
+fn short_title(s: &str) -> String {
+    let without_room = ROOM.replace_all(s, " ");
+    let without_time = time::strip_timing(&without_room);
+    let subject = AFTER_TIME.replace_all(&without_time, "$1");
+    let trimmed = TRIM.replace_all(subject.trim(), "");
+    let title = SEPARATOR.replace_all(trimmed.trim(), " ");
+    let useful = title.chars().filter(|c| c.is_alphanumeric()).count() >= 2;
+    if useful
+        && !matches!(
+            title.as_ref(),
+            "取消" | "完成" | "提交" | "改期" | "截止" | "延期" | "作废"
+        )
+    {
+        title.into_owned()
+    } else {
+        s.to_owned()
+    }
 }
 fn compact_title(s: &str) -> String {
     let mut best = "";
@@ -168,10 +263,7 @@ pub fn extract(m: &Message, at: NaiveDateTime, now: NaiveDateTime) -> Vec<Decisi
     if s.is_empty() || !m.manual && features(s) == 0 {
         return vec![];
     }
-    let normalized = LINK
-        .replace_all(s, " ")
-        .replace(['：', '﹕'], ":")
-        .replace(['～', '—'], "~");
+    let normalized = time::canonical(&LINK.replace_all(s, " "));
     let s = normalized.trim();
     if m.manual {
         let timing = time::parse(s, at);
@@ -179,20 +271,17 @@ pub fn extract(m: &Message, at: NaiveDateTime, now: NaiveDateTime) -> Vec<Decisi
             return Vec::new();
         }
         let f = features(s);
-        let kind = if f & EXAM != 0 && !s.contains("考试报名") {
-            "考试"
-        } else if f & ENROLL != 0 {
-            "选课"
-        } else if f & CLASS != 0 && f & (LIMIT | ASK) == 0 {
-            "课程"
-        } else if f & EVENT != 0 || !timing.end.is_empty() {
-            "日程"
-        } else {
-            "待办"
-        };
+        let kind = classify(s, f, !timing.end.is_empty());
         return vec![Decision {
             id: m.id.clone(),
-            title: s.chars().take(100).collect(),
+            title: if timing.unclear || m.text.contains("://") {
+                m.text.clone()
+            } else {
+                short_title(s)
+            }
+            .chars()
+            .take(120)
+            .collect(),
             kind: kind.into(),
             action: "add",
             place: place(s),
@@ -202,7 +291,14 @@ pub fn extract(m: &Message, at: NaiveDateTime, now: NaiveDateTime) -> Vec<Decisi
             ..Default::default()
         }];
     }
-    let mut points: Vec<_> = SPLIT.find_iter(s).map(|v| v.start()).take(12).collect();
+    let mut points: Vec<_> = SPLIT
+        .find_iter(s)
+        .filter(|m| {
+            !m.as_str().ends_with('.') || !s[m.end()..].starts_with(|c: char| c.is_ascii_digit())
+        })
+        .map(|v| v.start())
+        .take(12)
+        .collect();
     let broadcast = m.broadcast || features(s) & GROUP != 0;
     let mut result = vec![];
     if points.len() > 1 {
@@ -211,6 +307,28 @@ pub fn extract(m: &Message, at: NaiveDateTime, now: NaiveDateTime) -> Vec<Decisi
             if let Some(mut d) = one(&s[part[0]..part[1]], m, at, now, broadcast) {
                 d.fragment = j;
                 result.push(d);
+            }
+        }
+    } else if !s.contains(['改', '延', '换', '调']) && SIGNAL.find_iter(s).take(2).count() == 2
+    {
+        // A dated release and its deadline are one assignment. Only split
+        // independent clauses with their own object, date and action.
+        let parts: Vec<_> = s
+            .split(['；', ';', '\n', '，', '。'])
+            .filter(|v| {
+                let flags = features(v);
+                flags & (WORK | EXAM | CLASS | FORM | EVENT | ENROLL) != 0
+                    && (flags & (ASK | LIMIT | EXAM | EVENT | CLASS) != 0 || v.contains('交'))
+                    && SIGNAL.is_match(v)
+            })
+            .take(12)
+            .collect();
+        if parts.len() > 1 {
+            for (j, part) in parts.into_iter().enumerate() {
+                if let Some(mut d) = one(part, m, at, now, broadcast) {
+                    d.fragment = j;
+                    result.push(d)
+                }
             }
         }
     }
@@ -228,9 +346,17 @@ fn one(
     now: NaiveDateTime,
     broadcast: bool,
 ) -> Option<Decision> {
-    let flags = features(s);
+    let directive = DIRECTIVE.is_match(s);
+    let unchanged = UNCHANGED.is_match(s);
+    let mut flags = features(s);
+    if unchanged {
+        if !SIGNAL.is_match(s) {
+            return None;
+        }
+        flags &= !(CHANGE | CANCEL);
+    }
     let has = |flag| flags & flag != 0;
-    let request = has(REQUEST) || s.starts_with('请') || broadcast;
+    let request = has(REQUEST) || s.starts_with('请') || broadcast || directive;
     let question = QUESTION.is_match(s);
     if question && !(request && has(LIMIT) && s.chars().count() > 30) {
         return None;
@@ -239,7 +365,14 @@ fn one(
     if !(subject || has(CHANGE | CANCEL | ASK | LIMIT)) {
         return None;
     }
-    if CHAT.is_match(s) && !(request && has(LIMIT | CHANGE | CANCEL | ASK)) {
+    if (PERSONAL.is_match(s) || REPORT.is_match(s))
+        && !(directive && has(LIMIT) && SIGNAL.is_match(s))
+    {
+        return None;
+    }
+    if CHAT.is_match(s)
+        && !(directive || (request && has(LIMIT | CHANGE | CANCEL) && SIGNAL.is_match(s)))
+    {
         return None;
     }
     if s.contains("不要相信") || s.contains("不要点") || s.contains("仅供参考") && !has(LIMIT)
@@ -252,24 +385,15 @@ fn one(
     {
         return None;
     }
+    let revision = time::Revision::parse(s, &timing.due);
     let action = if has(CANCEL) && !s.contains("取消后") {
         "cancel"
-    } else if has(CHANGE) {
+    } else if has(CHANGE) || revision.is_some() {
         "reschedule"
     } else {
         "add"
     };
-    let kind = if has(EXAM) && !s.contains("考试报名") {
-        "考试"
-    } else if has(ENROLL) {
-        "选课"
-    } else if has(EVENT) && !has(LIMIT | WORK | FORM) {
-        "日程"
-    } else if has(CLASS) && (!has(WORK) || has(CHANGE | CANCEL) || !has(ASK)) {
-        "课程"
-    } else {
-        "待办"
-    };
+    let kind = classify(s, flags, !timing.end.is_empty());
     let mut reasons = vec![];
     let mut score = 0;
     let mut evidence = |value, label| {
@@ -313,8 +437,21 @@ fn one(
     if score < 41 || (!subject && !has(ASK | CHANGE | CANCEL) && !request) {
         return None;
     }
-    let clean = SPLIT.replace(s, "");
-    let title = compact_title(&clean);
+    let clean = SPLIT.replace(s, |c: &regex::Captures| {
+        let mark = c.get(0).unwrap();
+        if mark.start() == 0
+            && (!mark.as_str().ends_with('.')
+                || !s[mark.end()..].starts_with(|c: char| c.is_ascii_digit()))
+        {
+            String::new()
+        } else {
+            mark.as_str().to_owned()
+        }
+    });
+    let mut title = compact_title(&clean);
+    if !timing.unclear && timing.evidence {
+        title = short_title(&title);
+    }
     if title.chars().count() < 2 {
         return None;
     }
@@ -343,6 +480,7 @@ fn one(
         score: score.clamp(0, 99),
         reasons,
         signature,
+        revision,
         ambiguous,
         stale,
         ..Default::default()

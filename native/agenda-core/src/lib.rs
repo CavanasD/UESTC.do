@@ -80,6 +80,8 @@ pub struct Decision {
     pub related: String,
     pub signature: String,
     pub duplicate: bool,
+    #[serde(skip)]
+    pub(crate) revision: Option<time::Revision>,
     pub ambiguous: bool,
     pub stale: bool,
 }
@@ -125,7 +127,7 @@ pub fn run(mut input: Request) -> Result<Response, &'static str> {
         for (d, n) in decisions.iter_mut().zip(origins) {
             let m = &messages[n];
             if !m.manual {
-                index.link(m, d);
+                index.link(m, d, now);
                 index.add(m, d);
             }
         }

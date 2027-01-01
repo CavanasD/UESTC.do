@@ -21,27 +21,57 @@ pub(crate) fn fmt(t: NaiveDateTime) -> String {
     t.format("%Y-%m-%dT%H:%M").to_string()
 }
 
+static HAN_DATE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"([零一二两三四五六七八九十]{1,3})\s*月\s*([零一二两三四五六七八九十]{1,3})\s*([日号])",
+    )
+    .unwrap()
+});
+static MONTH_DAY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"([0-9]{1,2})\s*月\s*([0-9]{1,2})\s*([日号])").unwrap());
+static SPOKEN_HOUR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(早|晚)([六七八九十]|[6-9])([，。、！\s在至到的开有上见]|$)").unwrap()
+});
+pub(crate) fn canonical(input: &str) -> String {
+    let clean: String = input
+        .chars()
+        .map(|c| match c {
+            '０'..='９' => char::from(b'0' + (c as u32 - '０' as u32) as u8),
+            '：' | '﹕' => ':',
+            '～' | '—' => '~',
+            '／' => '/',
+            _ => c,
+        })
+        .collect();
+    let clean = HAN_DATE.replace_all(&clean, |c: &regex::Captures| {
+        format!("{}月{}{}", num(&c[1]), num(&c[2]), &c[3])
+    });
+    let clean = MONTH_DAY.replace_all(&clean, "${1}月${2}${3}");
+    SPOKEN_HOUR
+        .replace_all(&clean, "${1}${2}点${3}")
+        .into_owned()
+}
 static DAY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-    r"(?x)(?:(20[0-9]{2})[年./-])?([01]?[0-9])[月./-]([0-3]?[0-9])[日号]?|(大后天|后天|明天|明日|明晚|明早|今天|今日|今早|今晚|今夜|当天)|(下下|下|本|这)?(?:周|星期|礼拜)([一二三四五六日天1-7])|([0-3]?[0-9])号"
+    r"(?x)(?:(20[0-9]{2})[年./-])?([01]?[0-9])[月./-]([0-3]?[0-9])[日号]?|(大后天|后天|明天|明日|明晚|明早|今天|今日|今早|今晚|今夜|当天|昨天|昨日|昨晚|前天)|(下下|下|上|本|这)?(?:周|星期|礼拜)([一二三四五六日天1-7])|([0-3]?[0-9])号"
 ).unwrap()
 });
 static CLOCK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-    r"(凌晨|早上?|上午|中午|下午|傍晚|晚上?|夜里)?\s*([0-2]?[0-9]|[零一二两三四五六七八九十]{1,3})\s*([点时:])(?:钟)?\s*([0-9]{1,2}|半|一刻|三刻|[零一二三四五六七八九十]{1,3})?分?"
+    r"(?:(凌晨|早上?|上午|中午|下午|傍晚|晚上?|夜里)\s*)?([0-2]?[0-9]|[零一二两三四五六七八九十]{1,3})\s*([点时:])(?:钟)?(?:\s*([0-9]{1,2}|半|一刻|三刻|[零一二三四五六七八九十]{1,3})分?)?"
 ).unwrap()
 });
 static CHANGE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-    "改至|改为|改到|调整到|调整为|调整至|变更为|从原定.*?到|顺延至|顺延到|延期到|延期至|延至|推迟到|推迟至|提前至|提前到|延长至|延长到|更正为"
+    "改至|改为|改到|调整到|调整为|调整至|变更为|调到|调至|换到|挪到|移至|从原定.*?到|顺延至|顺延到|延期到|延期至|延至|推迟到|推迟至|提前至|提前到|延长至|延长到|更正为"
 ).unwrap()
 });
 static OLD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?:原定|原本|原来|原计划|原截止|从).{0,38}(?:延期|推迟|提前|取消|调整|改期|顺延)")
+    Regex::new(r"(?:原定|原本|原来|原计划|原截止|从).{0,38}(?:延期|推迟|提前|调整|改期|顺延)")
         .unwrap()
 });
 static OFFSET: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?:顺延|推迟|延后|延期|提前)([1-9]|一|两|二|三|四|五|六|七)(天|周|小时)").unwrap()
+    Regex::new(r"(?:顺延|推迟|延后|延期|提前|延长)\s*([1-9]|[12][0-9]|[一两二三四五六七八九十]{1,3})\s*(天|周|小时)").unwrap()
 });
 static MARK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -61,7 +91,7 @@ pub struct Timing {
     pub unclear: bool,
     pub evidence: bool,
 }
-fn num(s: &str) -> u32 {
+pub(crate) fn num(s: &str) -> u32 {
     if let Ok(n) = s.parse::<u32>() {
         return n;
     }
@@ -72,6 +102,9 @@ fn num(s: &str) -> u32 {
         "三刻" => 45,
         "两" => 2,
         _ => {
+            if let Some(rest) = s.strip_prefix('零') {
+                return num(rest);
+            }
             if let Some((a, b)) = s.split_once('十') {
                 return (if a.is_empty() { 1 } else { num(a) }) * 10 + num(b);
             }
@@ -97,6 +130,8 @@ fn day_value(c: &regex::Captures, base: NaiveDate) -> Option<NaiveDate> {
         let offset = match v.as_str() {
             "大后天" => 3,
             "后天" => 2,
+            "前天" => -2,
+            "昨天" | "昨日" | "昨晚" => -1,
             "明天" | "明日" | "明晚" | "明早" => 1,
             "当天" => return None,
             _ => 0,
@@ -111,6 +146,7 @@ fn day_value(c: &regex::Captures, base: NaiveDate) -> Option<NaiveDate> {
         let diff = i64::from(n) - i64::from(base.weekday().number_from_monday());
         let extra = match c.get(5).map(|m| m.as_str()) {
             Some("下下") => 14,
+            Some("上") => -7,
             Some("下") => 7,
             None if diff < 0 => 7,
             _ => 0,
@@ -150,6 +186,7 @@ fn rank(s: &str, start: usize, end: usize) -> i32 {
     let before = s[..start]
         .chars()
         .rev()
+        .take_while(|c| !matches!(c, '，' | ',' | '。' | '；' | ';' | '\n'))
         .take(14)
         .collect::<Vec<_>>()
         .into_iter()
@@ -160,13 +197,21 @@ fn rank(s: &str, start: usize, end: usize) -> i32 {
     if MARK.is_match(&before) {
         r += 4
     }
-    if after.trim().starts_with(['前', '止']) || after.starts_with("截止") {
+    let after = after.trim_start();
+    if after.starts_with(['前', '止'])
+        || ["截止", "截至", "之前", "为止", "结束", "以前"]
+            .iter()
+            .any(|w| after.starts_with(w))
+    {
         r += 6
     }
     if before.contains("发布") || before.contains("原定") {
         r -= 4
     }
-    if after.starts_with("开始发布") || after.starts_with("发布") {
+    if ["开始发布", "发布", "开放", "放出", "发题", "布置", "开始"]
+        .iter()
+        .any(|w| after.starts_with(w))
+    {
         r -= 5
     }
     r
@@ -188,12 +233,92 @@ fn boundary(s: &str, start: usize, end: usize) -> bool {
                     .nth(1)
                     .is_some_and(|c| c.is_ascii_digit())
     }) && !s[end..].starts_with(|c: char| {
-        c.is_ascii_digit() || matches!(c, '周' | '节' | '分' | '页' | '章' | '学' | '#')
+        c.is_ascii_digit()
+            || matches!(
+                c,
+                '周' | '节' | '分' | '页' | '章' | '学' | '题' | '小' | '次' | '#'
+            )
     })
 }
 
 pub fn parse(input: &str, at: NaiveDateTime) -> Timing {
     parse_part(input, at, 0)
+}
+// A relative change is anchored to one known event, never to the message time.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Revision {
+    Shift(Duration),
+    KeepClock(NaiveDate),
+}
+impl Revision {
+    pub(crate) fn parse(input: &str, due: &str) -> Option<Self> {
+        if input.contains(['?', '？']) || input.contains("待定") || input.contains("另行") {
+            return None;
+        }
+        if due.len() == 10 && (input.contains("时间不变") || input.contains("同一时间")) {
+            return Some(Self::KeepClock(read(due)?.date()));
+        }
+        if !due.is_empty() {
+            return None;
+        }
+        let c = OFFSET.captures(input)?;
+        let n = i64::from(num(&c[1])) * if c[0].starts_with("提前") { -1 } else { 1 };
+        if n == 0 || n.abs() > 30 {
+            return None;
+        }
+        let after = input[c.get(0)?.end()..].trim_start();
+        if n < 0
+            && [
+                "到", "进", "提交", "交", "准备", "抵达", "签到", "完成", "登录",
+            ]
+            .iter()
+            .any(|w| after.starts_with(w))
+        {
+            return None;
+        }
+        Some(Self::Shift(match &c[2] {
+            "周" => Duration::weeks(n),
+            "小时" => Duration::hours(n),
+            _ => Duration::days(n),
+        }))
+    }
+    pub(crate) fn apply(self, original: &str) -> Option<String> {
+        let t = read(original)?;
+        let next = match self {
+            Self::Shift(offset) if original.len() == 16 || offset.num_hours() % 24 == 0 => {
+                t.checked_add_signed(offset)?
+            }
+            Self::KeepClock(date) if original.len() == 16 => date.and_time(t.time()),
+            _ => return None,
+        };
+        Some(if original.len() == 16 {
+            fmt(next)
+        } else {
+            next.date().to_string()
+        })
+    }
+}
+
+pub(crate) fn strip_timing(s: &str) -> String {
+    let without_days = DAY.replace_all(s, |c: &regex::Captures| {
+        let m = c.get(0).unwrap();
+        if boundary(s, m.start(), m.end()) && !s[..m.start()].ends_with('第') {
+            String::from(" ")
+        } else {
+            m.as_str().to_owned()
+        }
+    });
+    let without_hours = CLOCK.replace_all(&without_days, |c: &regex::Captures| {
+        let m = c.get(0).unwrap();
+        if (&c[3] == ":" && c.get(4).is_none())
+            || without_days[m.end()..].starts_with(['间', '候', '长', '内', '名', '击', '赞', '评'])
+            || without_days[..m.start()].ends_with(|c: char| c.is_ascii_digit() || c == '小')
+        {
+            return m.as_str().to_owned();
+        }
+        String::from(" ")
+    });
+    LESSON.replace_all(&without_hours, " ").into_owned()
 }
 fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
     if depth > 2 {
@@ -287,35 +412,40 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
         }
     }
     if dates.is_empty()
-        && !clocks.is_empty()
         && let Some(mark) = part
     {
         let prev = parse_part(&input[..mark.start()], at, depth + 1);
-        if let Some(dt) = read(&prev.due) {
+        // A change of venue preserves the scheduled start. An unconfirmed
+        // postponement does not inherit the old time as its new deadline.
+        if clocks.is_empty()
+            && !prev.due.is_empty()
+            && !s.contains("待定")
+            && !s.contains("另行")
+            && (["地点", "考场", "教室", "场地", "上课地址"]
+                .iter()
+                .any(|w| input[..mark.start()].contains(w))
+                || s.contains('楼')
+                || s.contains("线上")
+                || s.contains("腾讯会议"))
+        {
+            return prev;
+        }
+        if let Some(dt) = read(&prev.due)
+            && !clocks.is_empty()
+        {
             dates.push((0, 0, dt.date(), 0));
         }
     }
     if part.is_none() && OLD.is_match(s) {
         if let Some(c) = OFFSET.captures(s) {
             let old = parse_part(&s[..c.get(0).unwrap().start()], at, depth + 1);
-            if let Some(t) = read(&old.due) {
-                let n = if c[0].starts_with("提前") { -1 } else { 1 } * i64::from(num(&c[1]));
-                let offset = match &c[2] {
-                    "周" => Duration::weeks(n),
-                    "小时" => Duration::hours(n),
-                    _ => Duration::days(n),
+            if let Some(due) = Revision::parse(s, "").and_then(|r| r.apply(&old.due)) {
+                return Timing {
+                    due,
+                    evidence: true,
+                    unclear: old.unclear,
+                    ..Default::default()
                 };
-                if old.due.len() == 16 || &c[2] != "小时" {
-                    return Timing {
-                        due: if old.due.len() == 16 {
-                            fmt(t + offset)
-                        } else {
-                            (t + offset).date().to_string()
-                        },
-                        evidence: true,
-                        ..Default::default()
-                    };
-                }
             }
         }
         return Timing {
@@ -340,7 +470,20 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
             .max_by_key(|(_, v)| v.4)
             .map_or(0, |(i, _)| i)
     };
-    let best = clocks.get(idx);
+    let mut best = clocks.get(idx);
+    // Prefer a dated deadline without a clock to a precise publication time.
+    if let Some(clock) = best
+        && !range
+        && dates.len() > 1
+        && let Some(deadline_day) = dates.iter().max_by_key(|d| d.3)
+        && deadline_day.3 >= 4
+        && deadline_day.3 > clock.4
+        && !clocks.iter().any(|c| {
+            c.0 >= deadline_day.1 && !dates.iter().any(|d| d.0 > deadline_day.0 && d.0 < c.0)
+        })
+    {
+        best = None
+    }
     let selected = if let Some(c) = best {
         dates
             .iter()
