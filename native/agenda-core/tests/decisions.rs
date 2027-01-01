@@ -9,6 +9,7 @@ fn fixture() -> Request {
         version: 1,
         now,
         plan: true,
+        routine: Default::default(),
         messages: vec![],
         tasks: vec![],
         observations: vec![],

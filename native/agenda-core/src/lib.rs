@@ -1,5 +1,9 @@
 //! Offline agenda reasoning. The caller supplies the clock and an account-scoped snapshot.
+mod capacity;
+mod effort;
 mod intent;
+mod optimizer;
+pub use capacity::Routine;
 mod matcher;
 mod planner;
 mod progress;
@@ -38,6 +42,8 @@ pub struct Task {
     pub minutes: u32,
     pub important: bool,
     pub deadline_only: bool,
+    pub estimated_by_model: bool,
+    pub parent_id: String,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +57,8 @@ pub struct Request {
     pub messages: Vec<Message>,
     #[serde(default)]
     pub plan: bool,
+    #[serde(default)]
+    pub routine: Routine,
     #[serde(default)]
     pub observations: Vec<Observation>,
 }
@@ -123,7 +131,7 @@ pub fn run(mut input: Request) -> Result<Response, &'static str> {
         }
     }
     let plan = if input.plan {
-        planner::arrange(&input.tasks, now)
+        planner::arrange(&input.tasks, now, input.routine)
     } else {
         Vec::new()
     };
