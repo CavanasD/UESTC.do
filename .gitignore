@@ -1,0 +1,15 @@
+node_modules/
+.private/
+dist/
+build/
+release/
+*.log
+*.db*
+*.sqlite*
+*.node
+*.pem
+.env*
+.DS_Store
+
+*.har
+*.har.gz
