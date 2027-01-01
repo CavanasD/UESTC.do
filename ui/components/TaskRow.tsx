@@ -1,0 +1,268 @@
+import { useRef, useState } from 'react'
+import {
+  ArrowUpRight,
+  CalendarClock,
+  Check,
+  Clock3,
+  Flag,
+  Ellipsis,
+  GraduationCap,
+  NotebookPen,
+  AlarmClock,
+  BookOpen,
+  MapPin,
+  RotateCcw,
+  Trash2,
+  TriangleAlert,
+  Copy,
+} from 'lucide-react'
+import type { Task } from '../types'
+import {
+  useCampus,
+  stateOf,
+  labels,
+  isDone,
+  isPast,
+  displayKind,
+  syncTime,
+  shortTitle,
+  tint,
+  origin,
+  relative,
+  timeSpan,
+  clock,
+} from '../model'
+import { Button, Popup, MenuItem } from './controls'
+
+export function Tick({ task: t }: { task: Task }) {
+  const { run, s, edit } = useCampus()
+  const done = isDone(s, t)
+  const [checking, animate] = useState(false)
+  const pending = useRef(false)
+  const past = isPast(s, t)
+  const locked = t.virtual || past || t.state === 'submitted' || t.state === 'inbox'
+  const description = t.virtual || locked ? '查看' : done ? '恢复' : '完成'
+  const action = async () => {
+    if (locked) return edit(t)
+    if (pending.current) return
+    pending.current = true
+    animate(true)
+    try {
+      await run(
+        'action',
+        { id: t.id, op: done ? 'open' : 'done' },
+        done ? '已恢复' : '已完成',
+        true,
+      )
+    } catch {
+    } finally {
+      pending.current = false
+      animate(false)
+    }
+  }
+  const glyph =
+    t.kind === '考试' ? (
+      <NotebookPen />
+    ) : t.kind === '课程' ? (
+      <BookOpen />
+    ) : t.kind === '日程' ? (
+      <CalendarClock />
+    ) : t.kind === '选课' ? (
+      <GraduationCap />
+    ) : null
+  return (
+    <button
+      className={
+        'tick ' +
+        tint(t) +
+        (checking ? ' checking' : '') +
+        (done ? ' done' : '') +
+        (locked ? ' locked' : '')
+      }
+      title={description}
+      aria-label={description + ' ' + t.title}
+      onClick={action}
+    >
+      {done || checking ? (
+        <i>
+          <Check />
+        </i>
+      ) : (
+        glyph || (
+          <i>
+            <Check />
+          </i>
+        )
+      )}
+    </button>
+  )
+}
+export function TaskRow({
+  task: t,
+  withDay = true,
+  extra,
+  open,
+  compact = false,
+}: {
+  task: Task
+  withDay?: boolean
+  extra?: string
+  open?: () => void
+  compact?: boolean
+}) {
+  const { s, edit, run, now } = useCampus()
+  const plan = s.plan?.[t.id],
+    state = stateOf(s, t),
+    done = isDone(s, t),
+    past = isPast(s, t)
+  const [menu, show] = useState<HTMLElement>(null)
+  const title = shortTitle(t)
+  const subtitle = [
+    t.course && !title.includes(t.course) && t.course,
+    t.place,
+    t.seat && t.seat + ' 号',
+    t.source !== '手动添加' && t.source !== '成电教务' && origin(t),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const reason =
+    extra ||
+    (!past && !done && plan?.conflict
+      ? '时间冲突'
+      : !past && !done && plan?.slack != null && plan.slack < 60
+        ? plan.reason
+        : '')
+  const alert = state === 'overdue' || state === 'late' || !!plan?.conflict
+  const due = t.due
+    ? [withDay && relative(t.due, now.slice(0, 10)), timeSpan(t) || (!withDay && '全天')]
+        .filter(Boolean)
+        .join(' ')
+    : t.kind === '考试'
+      ? '时间待定'
+      : ''
+  const inspect = () => (open ? open() : edit(t))
+  const act = async (op: string, text: string) => {
+    show(null)
+    await run('action', { id: t.id, op }, text, true).catch(() => {})
+  }
+  return (
+    <div
+      className={
+        'task ' +
+        tint(t) +
+        (done ? ' done' : '') +
+        (past ? ' past' : '') +
+        (compact ? ' compact' : '') +
+        (menu ? ' popup-open' : '')
+      }
+      data-kind={t.kind}
+    >
+      <Tick task={t} />
+      <button className="task-body" onClick={inspect}>
+        <div className="task-copy">
+          <div className="line-title">
+            <strong>{title}</strong>
+            {t.important && <Flag size={13} className="flag" fill="currentColor" />}
+            {reason && (
+              <small className={plan?.conflict ? 'alert' : 'advice'}>
+                {plan?.conflict && <TriangleAlert size={13} />}
+                {reason}
+              </small>
+            )}
+          </div>
+          {!compact && subtitle && (
+            <span className="meta" title={subtitle}>
+              {t.place && <MapPin size={12} />}
+              {subtitle}
+            </span>
+          )}
+        </div>
+        <div className="task-tail">
+          {!compact && (t.kind !== '待办' || state !== 'open') && (
+            <span className={'tag ' + (past || done ? 'muted-tag' : '')}>
+              {['open', 'overdue', 'inbox'].includes(state) ? displayKind(t) : labels[state]}
+            </span>
+          )}
+          {due && <time className={alert ? 'alert' : ''}>{due}</time>}
+        </div>
+      </button>
+      {!compact && !t.virtual && (
+        <div className="task-actions">
+          {t.link && (
+            <Button label="打开来源" onClick={() => run('open', t.link)}>
+              <ArrowUpRight />
+            </Button>
+          )}
+          <Button label="更多操作" onClick={(e) => show(menu ? null : e.currentTarget)}>
+            <Ellipsis />
+          </Button>
+        </div>
+      )}
+      {menu && (
+        <Popup anchor={menu} onClose={() => show(null)} align="right" width={165}>
+          <MenuItem
+            onClick={() => {
+              show(null)
+              inspect()
+            }}
+            icon={<Clock3 />}
+          >
+            编辑
+          </MenuItem>
+          {t.state === 'open' && (
+            <MenuItem icon={<AlarmClock />} onClick={() => act('later', '10 分钟后提醒')}>
+              稍后提醒
+            </MenuItem>
+          )}
+          <MenuItem
+            icon={<Copy />}
+            onClick={() => {
+              show(null)
+              edit({
+                title: t.title,
+                course: t.course,
+                place: t.place,
+                kind: t.kind,
+                due: t.due,
+                notes: t.notes,
+                reminders: t.reminders,
+                ends: t.ends,
+              })
+            }}
+          >
+            复制为新事项
+          </MenuItem>
+          {['dismissed', 'expired'].includes(state) && !t.learning && (
+            <MenuItem icon={<RotateCcw />} onClick={() => act('restore', '已恢复到收件箱')}>
+              恢复到收件箱
+            </MenuItem>
+          )}
+          <hr />
+          <MenuItem icon={<Trash2 />} onClick={() => act('delete', '已删除')}>
+            <span className="alert">删除</span>
+          </MenuItem>
+        </Popup>
+      )}
+    </div>
+  )
+}
+export function SourceInfo({ task: t }: { task: Task }) {
+  const { run } = useCampus()
+  return (
+    <footer className="source-info">
+      <span>{t.source}</span>
+      <time>
+        {t.sent
+          ? syncTime(t.sent * 1000)
+          : t.learning
+            ? syncTime(t.learning.changed)
+            : clock(t.due)}
+      </time>
+      {t.link && (
+        <button type="button" onClick={() => run('open', t.link)}>
+          打开来源 <ArrowUpRight size={13} />
+        </button>
+      )}
+    </footer>
+  )
+}

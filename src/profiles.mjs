@@ -26,7 +26,7 @@ export class Profiles {
     )
     this.db
       .prepare('INSERT OR IGNORE INTO profiles VALUES(?,?,?,?,?,?)')
-      .run('local', demo ? '体验日程' : '', '', '', '', 1)
+      .run('local', '', '', '', '', 1)
     this.id = this.db.prepare('SELECT id FROM profiles WHERE active=1').get()?.id || 'local'
   }
   all() {

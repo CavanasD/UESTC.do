@@ -10,7 +10,7 @@ const app = await _electron.launch({
 })
 try {
   const page = await app.firstWindow()
-  await page.locator('.brand').waitFor()
+  await page.locator('.shell').waitFor()
   await page.evaluate(() => window.campus.invoke('portal', '成电教务'))
   for (let i = 0; i < 60; i++) {
     const state = await page.evaluate(() => window.campus.invoke('state'))

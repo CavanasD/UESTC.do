@@ -1,0 +1,372 @@
+import { usePeek } from './Peek'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import { Clock3, TriangleAlert, Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
+import type { Task } from '../types'
+import {
+  clock,
+  useCampus,
+  minutesOf,
+  pad,
+  weekDay,
+  eventTitle,
+  timeSpan,
+  calendarTint,
+  endOf,
+  isFixed,
+  retime,
+  isDone,
+  isPast,
+} from '../model'
+import { stamp } from '../../src/dates.mjs'
+import { columns, rect, slot, type Layout } from './layout'
+import { Button } from '../components/controls'
+
+type Drag = { index: number; start: number; end: number; task?: Task }
+function Block({
+  span,
+  scale,
+  move,
+  grab,
+  day,
+}: {
+  span: Layout
+  scale: number
+  move: boolean
+  day: string
+  grab: (e: PointerEvent, t: Task) => void
+}) {
+  const { s } = useCampus()
+  const peek = usePeek()
+  const { task: t } = span
+  const height = ((span.until - span.start) * scale) / 60 - 2
+  const alert = !isPast(s, t) && !isDone(s, t) && !!s.plan?.[t.id]?.conflict
+  const long = height >= 46
+  const crowded = span.lanes > span.width
+  const end = endOf(t)
+  const label = eventTitle(t)
+  const fixed = isFixed(t)
+  const focus = !!t.focusFor
+  const ongoing = t.due.slice(0, 10) < day
+  const done = isDone(s, t) || isPast(s, t)
+  const style: CSSProperties = {
+    top: (span.start * scale) / 60 + 1,
+    height: Math.max(22, height),
+    left: 'calc(' + (span.lane / span.lanes) * 100 + '% + 2px)',
+    width: 'calc(' + (span.width / span.lanes) * 100 + '% - 4px)',
+  }
+  return (
+    <button
+      className={
+        'block ' +
+        calendarTint(t) +
+        (move ? ' moving' : '') +
+        (crowded ? ' crowded' : '') +
+        (done ? ' elapsed' : '') +
+        (!fixed ? ' point' : '') +
+        (!long ? ' short' : '') +
+        (focus ? ' suggestion' : '') +
+        (alert ? ' collision' : '')
+      }
+      style={style}
+      title={[focus ? '建议专注' : '', t.title, timeSpan(t), t.place, alert ? '时间冲突' : '']
+        .filter(Boolean)
+        .join(' · ')}
+      onPointerDown={(e) => {
+        e.stopPropagation()
+        if (!done && !t.virtual && t.source === '手动添加') grab(e, t)
+      }}
+      onClick={(e) => {
+        e.stopPropagation()
+        peek(e.currentTarget, t)
+      }}
+    >
+      <span className="block-label">
+        {alert && <TriangleAlert />}
+        {focus && <Sparkles />}
+
+        <strong>{label}</strong>
+        {!long && !crowded && <time>{ongoing ? '续' : clock(t.due)}</time>}
+      </span>
+      {long && !crowded && (
+        <time>
+          {ongoing ? '接上日' : clock(t.due)}–{end.slice(0, 10) === day ? clock(end) : '次日'}
+        </time>
+      )}
+      {height >= (crowded ? 60 : 64) && (
+        <small>{focus ? '建议专注' : t.place || (!label.includes(t.course) && t.course)}</small>
+      )}
+    </button>
+  )
+}
+export function Timeline({
+  dates,
+  tasks,
+  scale,
+  selectDate,
+  jump,
+}: {
+  dates: string[]
+  tasks: Task[]
+  scale: number
+  selectDate: (d: string) => void
+  jump: number
+}) {
+  const { now, day, pick, edit, run } = useCampus()
+  const peek = usePeek()
+  const scroller = useRef<HTMLDivElement>(null),
+    grid = useRef<HTMLDivElement>(null)
+  const gesture = useRef<{
+    x: number
+    y: number
+    id: number
+    drag: Drag
+    threshold: boolean
+    delta: number
+  }>(null)
+  const [preview, draw] = useState<Drag>(null)
+  const [outside, hint] = useState({ top: 0, bottom: 0, first: 0, last: 0 })
+  const today = now.slice(0, 10)
+  const col = useMemo(() => columns(dates, tasks, scale), [dates.join(), tasks, scale])
+  const allDay = Math.min(2, Math.max(...col.map((d) => d.allDay.length)))
+  const key = dates.join(',')
+  const spans = useMemo(() => col.flatMap((d) => d.spans), [col])
+  const isCurrent = dates.includes(today)
+  const current = minutesOf(now)
+  const checkEdges = () => {
+    const el = scroller.current
+    if (!el) return
+    const top = (el.scrollTop * 60) / scale,
+      bottom = top + (el.clientHeight * 60) / scale
+    const above = spans.filter((i) => i.until < top),
+      below = spans.filter((i) => i.start > bottom)
+    const first = Math.max(0, ...above.map((t) => t.until))
+    const last = Math.min(1440, ...below.map((t) => t.start))
+    hint((old) =>
+      old.top === above.length &&
+      old.bottom === below.length &&
+      old.first === first &&
+      old.last === last
+        ? old
+        : { top: above.length, bottom: below.length, first, last },
+    )
+  }
+  const scroll = (m: number, smooth = true, offset = 0.18) => {
+    const el = scroller.current
+    el?.scrollTo({
+      top: Math.max(0, (m * scale) / 60 - el.clientHeight * offset),
+      behavior:
+        smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
+    })
+  }
+  useEffect(() => {
+    const earliest = Math.min(1440, ...spans.map((t) => t.start))
+    const reference =
+      isCurrent && current >= 420 && current < 1350 ? Math.min(earliest, current) : earliest
+    scroll(reference >= 1440 ? 480 : reference, false, 0.095)
+    const observer = new ResizeObserver(checkEdges)
+    observer.observe(scroller.current)
+    return () => observer.disconnect()
+  }, [key, scale])
+  useEffect(() => {
+    checkEdges()
+  }, [spans])
+  useEffect(() => {
+    if (jump && isCurrent) scroll(current, true, 0.38)
+  }, [jump])
+  const begin = (e: PointerEvent, t?: Task) => {
+    if (e.button !== 0 || !e.isPrimary || document.querySelector('.event-info')) return
+    const el = grid.current,
+      box = el.getBoundingClientRect()
+    const a = rect(dates, e.clientX, e.clientY, box, scale)
+    const start = t ? minutesOf(t.due) : a.minute
+    const len = t && isFixed(t) ? (stamp(endOf(t)) - stamp(t.due)) / 60000 : t ? 25 : 60
+    if (t && (t.due.slice(0, 10) !== dates[a.index] || len > 1440)) return
+    gesture.current = {
+      x: e.clientX,
+      y: e.clientY,
+      id: e.pointerId,
+      threshold: false,
+      delta: a.minute - start,
+      drag: { index: a.index, start, end: start + len, task: t },
+    }
+  }
+  const previewAt = (e: PointerEvent) => {
+    const g = gesture.current
+    const a = rect(dates, e.clientX, e.clientY, grid.current.getBoundingClientRect(), scale)
+    const { start, end, task } = g.drag
+    const len = end - start
+    const m = Math.max(0, Math.min(a.minute - g.delta, 1440 - len))
+    return task
+      ? { index: a.index, start: m, end: m + len, task }
+      : {
+          index: g.drag.index,
+          start: Math.min(start, a.minute),
+          end: Math.max(start + 15, a.minute),
+        }
+  }
+  const change = (e: PointerEvent) => {
+    const g = gesture.current
+    if (!g || g.id !== e.pointerId) return
+    if (!g.threshold) {
+      if (Math.hypot(g.x - e.clientX, g.y - e.clientY) < 6) return
+      g.threshold = true
+      grid.current.setPointerCapture(e.pointerId)
+    }
+    const el = scroller.current,
+      box = el.getBoundingClientRect()
+    if (e.clientY < box.top + 22) el.scrollTop -= 14
+    if (e.clientY > box.bottom - 22) el.scrollTop += 14
+    draw(previewAt(e))
+  }
+  const cancel = () => {
+    gesture.current = null
+    draw(null)
+  }
+  const finish = (e: PointerEvent) => {
+    const g = gesture.current
+    if (!g || g.id !== e.pointerId) return
+    const { index, start, end, task } = g.threshold ? previewAt(e) : g.drag
+    cancel()
+    if (!g.threshold && task) return
+    const date = dates[index],
+      due = slot(date, start)
+    pick(date)
+    if (task) {
+      if (due !== task.due)
+        void run('save', { data: retime(task, due) }, '时间已更新', true).catch(() => {})
+    } else edit({ due, ends: slot(date, Math.min(end, 1440)), kind: '日程' })
+  }
+  useEffect(() => {
+    const leave = () => cancel()
+    window.addEventListener('pointerup', leave)
+    window.addEventListener('blur', leave)
+    window.addEventListener('pointercancel', leave)
+    return () => {
+      window.removeEventListener('pointerup', leave)
+      window.removeEventListener('blur', leave)
+      window.removeEventListener('pointercancel', leave)
+    }
+  }, [])
+  const hrs = Array.from({ length: 24 }, (_, i) => i)
+  return (
+    <div
+      className={'time-view' + (dates.length === 1 ? ' single' : '')}
+      style={{ '--count': dates.length, '--hour': scale + 'px' } as CSSProperties}
+    >
+      <div className="time-sticky">
+        <div className="grid-dates">
+          <div>
+            {isCurrent && (
+              <Button label="定位现在" onClick={() => scroll(current, true, 0.38)}>
+                <Clock3 />
+              </Button>
+            )}
+          </div>
+          {dates.map((d) => (
+            <button
+              key={d}
+              className={(today === d ? 'current ' : '') + (day === d ? 'chosen' : '')}
+              onClick={() => selectDate(d)}
+            >
+              <span>{weekDay(d)}</span>
+              <strong>{Number(d.slice(-2))}</strong>
+            </button>
+          ))}
+        </div>
+        {allDay > 0 && (
+          <div className="all-day">
+            <span>全天</span>
+            {col.map(({ day: d, allDay: a }) => (
+              <div key={d}>
+                {a.slice(0, 2).map((t) => (
+                  <button
+                    key={t.id}
+                    className={'pill ' + calendarTint(t)}
+                    onClick={(e) => peek(e.currentTarget, t)}
+                  >
+                    {eventTitle(t)}
+                  </button>
+                ))}
+                {a.length > 2 && (
+                  <button className="link" onClick={() => selectDate(d)}>
+                    +{a.length - 2}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="time-wrap">
+        {outside.top > 0 && (
+          <button className="edge top" onClick={() => scroll(outside.first, true, 0.75)}>
+            <ChevronUp />
+            {outside.top} 项
+          </button>
+        )}
+        <div className="time-scroll" ref={scroller} onScroll={checkEdges}>
+          <div className="time-body">
+            <div className="time-labels">
+              {hrs.map((h) => (
+                <span key={h}>{h > 0 && pad(h) + ':00'}</span>
+              ))}
+            </div>
+            <div
+              className={'time-grid' + (preview ? ' dragging' : '')}
+              ref={grid}
+              onPointerDown={(e) => begin(e)}
+              onPointerMove={change}
+              onPointerUp={finish}
+              onPointerCancel={cancel}
+            >
+              {col.map(({ day: d, spans }, i) => (
+                <div key={d} className={'time-col' + (d === today ? ' today' : '')} data-day={d}>
+                  {spans.map((l) => (
+                    <Block
+                      key={l.task.id}
+                      day={d}
+                      span={l}
+                      scale={scale}
+                      move={preview?.task?.id === l.task.id}
+                      grab={begin}
+                    />
+                  ))}
+                  {preview?.index === i && (
+                    <div
+                      className="preview"
+                      style={{
+                        top: (preview.start * scale) / 60,
+                        height: ((preview.end - preview.start) * scale) / 60,
+                      }}
+                    >
+                      <b>
+                        {clock(slot(d, preview.start))} –{' '}
+                        {preview.end === 1440 ? '24:00' : clock(slot(d, preview.end))}
+                      </b>
+                      {preview.task?.title}
+                    </div>
+                  )}
+                  {today === d && (
+                    <div
+                      aria-label="当前时间"
+                      className="now"
+                      style={{ top: (current * scale) / 60 }}
+                    >
+                      <i />
+                      <time>{clock(now)}</time>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        {outside.bottom > 0 && (
+          <button className="edge bottom" onClick={() => scroll(outside.last, true, 0.26)}>
+            {outside.bottom} 项<ChevronDown />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

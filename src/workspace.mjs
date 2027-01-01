@@ -64,7 +64,10 @@ export class Workspace {
       theme: 'system',
       notifications: true,
       weekends: true,
-      focus: true,
+      focus: false,
+      calendar: '周',
+      zoom: 56,
+      history: true,
       ...this.db.get('preferences', {}),
     }
   }
@@ -265,7 +268,9 @@ export class Workspace {
       case 'preferences': {
         const prefs = this.preferences()
         if (['light', 'dark', 'system'].includes(x.theme)) prefs.theme = x.theme
-        for (const key of ['notifications', 'weekends', 'focus'])
+        if (['日', '周', '月', '时间线'].includes(x.calendar)) prefs.calendar = x.calendar
+        if ([44, 56, 80].includes(x.zoom)) prefs.zoom = x.zoom
+        for (const key of ['notifications', 'weekends', 'focus', 'history'])
           if (typeof x[key] === 'boolean') prefs[key] = x[key]
         db.set('preferences', prefs)
         return prefs
