@@ -6,6 +6,18 @@ const mac = process.platform === 'darwin'
 export async function integration(workspace, name, x) {
   const { db, window, profiles, school, active, bridge, browser, study, academic, weq } = workspace
   switch (name) {
+    case 'models':
+      return workspace.organizer.models(x)
+    case 'testAI':
+      return workspace.organizer.test(x)
+    case 'configureAI':
+      return workspace.organizer.save(x)
+    case 'resetAI':
+      return workspace.organizer.reset()
+    case 'organize':
+      return workspace.organizer.suggest(x)
+    case 'applyAI':
+      return workspace.organizer.apply(x)
     case 'pairBrowser':
       return browser.pair()
     case 'cancelBrowser':
