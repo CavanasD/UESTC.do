@@ -2,6 +2,7 @@ import { BrowserWindow, WebContentsView, session } from 'electron'
 import { join } from 'node:path'
 import { allowed, portals } from './sources.mjs'
 import { digest } from './engine.mjs'
+import { courseList } from './learning/links.mjs'
 import { syncLearning } from './learning/sync.mjs'
 import { visibleLearning } from './learning/reader.mjs'
 
@@ -44,10 +45,13 @@ export class Portals {
     await session.fromPartition(this.partition(name)).clearData()
     this.db.set('import:' + name, null)
   }
-  open(name) {
+  open(name, href) {
     if (name === '成电教务' || !Object.hasOwn(portals, name)) throw Error('未知学习平台')
+    const list = courseList(name, href)
     const found = Array.from(active.values()).find((a) => a.name === name && a.owner === this)
     if (found) {
+      if (list && found.web.getURL() !== list && courseList(name, found.web.getURL()))
+        void found.web.loadURL(list).catch(() => {})
       found.win.show()
       found.win.focus()
       return
@@ -112,6 +116,7 @@ export class Portals {
         const course = pages[0]?.course || ''
         const input = {
           course,
+          list: courseList(name, web.getURL()),
           courses: pages.flatMap((p) => p.courses),
           rows: pages.flatMap((p) => p.rows.map((r) => ({ ...r, course: course || p.course }))),
         }
@@ -185,7 +190,7 @@ export class Portals {
     win.webContents.on('will-navigate', (e) => e.preventDefault())
     win
       .loadFile(join(__dirname, 'portal.html'), { query: { name } })
-      .then(() => web.loadURL(url))
+      .then(() => web.loadURL(list || url))
       .catch(() => {
         if (!win.isDestroyed()) win.webContents.send('status', '连接失败，请刷新')
       })

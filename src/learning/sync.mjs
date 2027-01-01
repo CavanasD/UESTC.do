@@ -2,7 +2,7 @@ import { alarms } from '../store.mjs'
 import { defaults, when } from '../dates.mjs'
 import { normalizeExam } from '../exams.mjs'
 import { learningPage, mirrorKey } from './records.mjs'
-import { learningSites } from './sites.mjs'
+import { learningSites, sites } from './sites.mjs'
 
 const writes = new WeakMap()
 export function syncLearning(db, site, input, options = {}) {
@@ -79,21 +79,32 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
         const localDone = !!t?.localDone && !/打回|退回|待修改|重做|重新开放|需要重交/.test(r.label)
         const state =
           localDone && !['done', 'submitted', 'cancelled'].includes(p.state) ? 'done' : p.state
+        const source = prior?.list || sites[site][0]
+        const list = r.link === sites[site][0] ? source : r.link
+        const link = t && t.link !== source ? t.link : list
+        const channel = r.link === list ? via : prior?.via || via
         if (
           t &&
           t.state === state &&
           t.due === due &&
           prior.due === remoteDue &&
           prior.state === p.state
-        )
+        ) {
+          if (list !== source || (prior.via !== channel && list !== sites[site][0])) {
+            db.put({ ...t, link, learning: { ...prior, list, via: channel } })
+          }
           continue
+        }
         const task = t || db.save({ ...r, reminders: defaults[r.kind] }, { source: site, now })
+        task.link = link
         task.state = state
         task.due = due
         task.deadlineOnly = true
         task.localDone = localDone && state === 'done' && p.state !== 'done'
         task.learning = {
           site,
+          list,
+          via: channel,
           key: prior?.key || r.key,
           identity: prior?.identity || r.identity,
           mirror: r.mirror || prior?.mirror || '',
