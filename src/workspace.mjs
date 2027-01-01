@@ -166,7 +166,9 @@ export class Workspace {
     if (!this.active() || this.ticking || this.demo) return
     this.ticking = true
     try {
-      if (await advanceLearning(this.db, Date.now(), this.active)) this.changed()
+      const now = Date.now()
+      const expired = this.db.expireMessages(now)
+      if ((await advanceLearning(this.db, now, this.active)) || expired) this.changed()
     } catch {
     } finally {
       this.ticking = false
