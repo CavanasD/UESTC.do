@@ -20,7 +20,9 @@
     "smoke:release": "node tests/smoke.mjs --packaged",
     "test:portals": "npm run build && node tests/portals.mjs",
     "test:academic": "npm run build && node tests/academic.mjs",
-    "test:academic:portable": "electron tests/academic-electron.mjs"
+    "test:academic:portable": "electron tests/academic-electron.mjs",
+    "core": "node tools/core.mjs",
+    "pretest": "npm run core"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

@@ -1,3 +1,4 @@
+import { ingestMessages } from './messages.mjs'
 import { createHash } from 'node:crypto'
 import { statSync, watch } from 'node:fs'
 import { basename, dirname } from 'node:path'
@@ -261,7 +262,14 @@ export class WeQ {
               if (rev !== this.revision) return
               const { events, next, skipped } = await client.messages(group, state.before)
               if (rev !== this.revision) return
-              const count = this.db.messages({ events }, account, [group])
+              const count = await ingestMessages(
+                this.db,
+                { events },
+                account,
+                [group],
+                () => rev === this.revision,
+              )
+              if (rev !== this.revision) return
               n += count
               state.latest = Math.max(state.latest, ...events.map((e) => e.sendTime))
               state.checked = Date.now()
@@ -302,11 +310,12 @@ export class WeQ {
       const events = all
         .filter((e) => !prev.has(e.msgId))
         .map((e) => ({ ...e, msgId: e.msgId + ':' + Math.floor(start / 3600000) }))
-      this.db.set(
-        'banners',
-        all.map((e) => e.msgId),
-      )
-      n = this.db.messages({ events }, account, groups)
+      n = await ingestMessages(this.db, { events }, account, groups, () => rev === this.revision)
+      if (rev === this.revision)
+        this.db.set(
+          'banners',
+          all.map((e) => e.msgId),
+        )
     } else {
       if (account !== identity(file)) throw Error('本地库已更换，请重新选群')
       for (let i = 0; i < groups.length; i += 8) {
@@ -315,9 +324,10 @@ export class WeQ {
           .map((g) => ({ ...g, since: Math.max(g.since, Math.floor((last || 0) / 1000) - 90) }))
         const result = await this.bridge.run({ op: 'poll', file, groups: batch })
         if (rev !== this.revision || identity(file) !== account) return n
-        n += this.db.messages(result, account, batch)
+        n += await ingestMessages(this.db, result, account, batch, () => rev === this.revision)
       }
     }
+    if (rev !== this.revision) return 0
     const recover = !!this.error
     this.db.set('lastQQ', start)
     this.error = ''

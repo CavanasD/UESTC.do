@@ -1,3 +1,4 @@
+import { Engine, binaryName, planFor } from './engine.mjs'
 import { ElectronSchool } from './school-electron.mjs'
 import { School } from './school.mjs'
 import { Academic } from './academic.mjs'
@@ -41,7 +42,8 @@ else
     })
 async function main() {
   const root = app.getPath('userData')
-  const db = new Store(join(root, 'campus.sqlite'))
+  const engine = new Engine(join(app.isPackaged ? process.resourcesPath : __dirname, binaryName))
+  const db = new Store(join(root, 'campus.sqlite'), engine)
   const bridge = new Component(join(root, 'components'), [
     join(__dirname, componentFile),
     ...(app.isPackaged ? [] : [join(app.getAppPath(), '.private', componentFile)]),
@@ -142,6 +144,7 @@ async function main() {
   )
   app.on('before-quit', () => {
     exiting = true
+    engine.close()
     weq.stop()
     academic.stop()
     school.close()
@@ -187,21 +190,27 @@ async function main() {
       )
     })
   }
-  const getState = () => ({
-    platform: process.platform,
-    demo: !!demo,
-    tasks: (demo || db).all(),
-    weq: weq.state(),
-    bridge: bridge.status(),
+  const getState = async () => {
+    const store = demo || db,
+      tasks = store.all()
+    const plan = await planFor(store, tasks).catch(() => null)
+    return {
+      platform: process.platform,
+      demo: !!demo,
+      tasks,
+      plan,
+      weq: weq.state(),
+      bridge: bridge.status(),
 
-    updateUrl: db.get('updateUrl', ''),
-    feeds: db.get('feeds', {}),
-    feedErrors,
-    checked: Object.fromEntries(['教务处', '学院'].map((n) => [n, db.get('feed:' + n)?.last])),
-    sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
-    semester: academic.status().semester,
-    academic: { ...academic.status(), event: schoolEvent },
-  })
+      updateUrl: db.get('updateUrl', ''),
+      feeds: db.get('feeds', {}),
+      feedErrors,
+      checked: Object.fromEntries(['教务处', '学院'].map((n) => [n, db.get('feed:' + n)?.last])),
+      sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
+      semester: academic.status().semester,
+      academic: { ...academic.status(), event: schoolEvent },
+    }
+  }
   const sync = async (name) => {
     const feeds = db.get('feeds', {}),
       feed = feeds[name]
@@ -259,7 +268,7 @@ async function main() {
           demo = null
           return
         }
-        demo = new Store()
+        demo = new Store(':memory:', engine)
         const rows = [
           ['数据结构', '课程', 0, '08:30', '清水河 · 立人楼 B203', '成电教务'],
           ['提交实验三报告', '待办', 0, '22:00', '数据结构', '学习通'],
