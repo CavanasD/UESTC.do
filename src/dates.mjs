@@ -100,6 +100,15 @@ export function extract(text, at = Date.now()) {
     link: raw.match(/https:\/\/[^\s，。；！？、）]+/)?.[0] || '',
   }
 }
+// A ten-minute snooze must leave time to act on a fixed start or online deadline.
+export function canSnooze(task, now = Date.now()) {
+  if (task.state !== 'open') return false
+  if (!task.due || (!task.deadlineOnly && !['课程', '日程', '考试'].includes(task.kind)))
+    return true
+  const until = task.due.length === 10 ? task.due + 'T23:59' : task.due
+  return stamp(until) - now > 600000
+}
+
 export const defaults = {
   待办: [1440, 120],
   课程: [15],

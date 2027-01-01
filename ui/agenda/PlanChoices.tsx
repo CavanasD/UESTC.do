@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { CalendarDays, Check } from 'lucide-react'
 import { stamp } from '../../src/dates.mjs'
-import { useCampus, clock, duration, relative, weekDay, groupBy } from '../model'
+import { useCampus, clock, duration, relative, weekDay, groupBy, monthDay } from '../model'
 import { Empty, Spinner } from '../components/controls'
 import type { Task } from '../types'
 
-export function PlanChoices({ tasks }: { tasks: Task[] }) {
+export function PlanChoices({ tasks, review }: { tasks: Task[]; review: boolean }) {
   const { s, run, goto } = useCampus()
   const rows = tasks
     .flatMap((task) =>
-      (s.plan?.[task.id]?.blocks || []).map(({ start, end }) => ({
+      (s.plan?.[task.id]?.[review ? 'review' : 'blocks'] || []).map(({ start, end }) => ({
         key: task.id + '/' + start + '/' + end,
         task,
         start,
@@ -22,14 +22,14 @@ export function PlanChoices({ tasks }: { tasks: Task[] }) {
   const chosen = rows.filter((row) => selection.has(row.key))
   const amount = chosen.reduce((sum, r) => sum + (stamp(r.end) - stamp(r.start)) / 60000, 0)
   const courses = new Set(rows.map((r) => r.task.course).filter(Boolean))
-  const short = tasks.filter((task) => s.plan?.[task.id]?.unscheduled > 0)
+  const short = review ? [] : tasks.filter((task) => s.plan?.[task.id]?.unscheduled > 0)
   const save = async () => {
     if (!chosen.length || busy) return
     wait(true)
     try {
       const batch = chosen.map(({ task, start, end }) => ({ id: task.id, start, end }))
       await run('reserve', batch, '已安排 ' + batch.length + ' 个时段', true)
-      goto('日历', batch[0].start.slice(0, 10))
+      goto('日历', { id: batch[0].id, at: batch[0].start })
     } catch {
       await run('state').catch(() => {})
     } finally {
@@ -63,8 +63,16 @@ export function PlanChoices({ tasks }: { tasks: Task[] }) {
                 <time>
                   {clock(row.start)}–{clock(row.end)}
                 </time>
-                <span title={row.task.title}>{row.task.title}</span>
-                {courses.size > 1 &&
+                <span title={row.task.title}>
+                  {review ? row.task.course || row.task.title : row.task.title}
+                </span>
+                {review && (
+                  <small>
+                    {monthDay(row.task.due)} {clock(row.task.due)} 考试
+                  </small>
+                )}
+                {!review &&
+                  courses.size > 1 &&
                   row.task.course &&
                   !row.task.title.includes(row.task.course) && (
                     <small title={row.task.course}>{row.task.course}</small>

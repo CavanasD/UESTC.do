@@ -20,6 +20,7 @@ import {
 import { defaults, date, stamp, when, shift } from '../../src/dates.mjs'
 import {
   useCampus,
+  examRules,
   relative,
   timeSpan,
   clock,
@@ -34,6 +35,7 @@ import {
 } from '../model'
 import { Close, Modal, Button, Select, Spinner } from './controls'
 import { SourceInfo } from './TaskRow'
+import { CourseAlerts } from './CourseAlerts'
 import type { Task } from '../types'
 const offsets = [0, 5, 10, 15, 30, 60, 90, 120, 180, 720, 1440, 2880, 4320, 10080]
 const remindLabel = (v: number) =>
@@ -47,7 +49,7 @@ const remindLabel = (v: number) =>
 const kinds = Object.keys(defaults)
 
 function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void }) {
-  const { s, goto, edit, run } = useCampus()
+  const { goto, edit } = useCampus()
   return (
     <Modal label="课程详情" onClose={onClose} className="editor">
       <header className="dialog-head">
@@ -68,31 +70,19 @@ function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void })
           <MapPin />
           {initial.place || '教室待定'}
         </p>
+        <CourseAlerts term={initial.courseTerm} />
       </section>
       <footer className="dialog-foot">
         <button
           className="quiet"
           onClick={() => {
             onClose()
-            goto('日历', initial.due.slice(0, 10))
+            goto('日历', { id: initial.id, at: initial.due })
           }}
         >
           日历 <ArrowUpRight />
         </button>
         <div className="grow" />
-        {!s.demo && (
-          <button
-            className="plain"
-            onClick={async () => {
-              try {
-                const n = await run('useTerm', initial.courseTerm)
-                if (n != null) onClose()
-              } catch {}
-            }}
-          >
-            开启学期提醒
-          </button>
-        )}
         <button
           className="primary"
           onClick={() => edit({ course: initial.course, due: initial.due })}
@@ -106,7 +96,7 @@ function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void })
 }
 
 export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: () => void }) {
-  const { s, run } = useCampus()
+  const { s, run, organize, goto } = useCampus()
   const fresh = !initial.id,
     inbox =
       initial.state === 'inbox' &&
@@ -147,6 +137,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
   const suggested = plan?.blocks?.[0]
   const unchanged =
     initial.due === v.due &&
+    (initial.examEnd || initial.ends || '') === v.ends &&
     initial.title === v.title &&
     initial.course === v.course &&
     initial.kind === v.kind &&
@@ -415,7 +406,13 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
               onChange={(e) => change({ place: e.target.value })}
             />
           </label>
-          {!schedule && ['待办', '考试'].includes(v.kind) && (
+          {examRules(v) && (
+            <div className="field">
+              <Timer />
+              <span>{examRules(v)}</span>
+            </div>
+          )}
+          {!schedule && !v.learning?.limitMinutes && ['待办', '考试'].includes(v.kind) && (
             <div className="field">
               <Timer />
               <label>预计耗时</label>
@@ -452,7 +449,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                 onClick={async () => {
                   try {
                     await run('reserve', { id: initial.id, ...suggested }, '已安排专注时间', true)
-                    onClose()
+                    goto('日历', { id: initial.id, at: suggested.start })
                   } catch {}
                 }}
               >
@@ -582,6 +579,11 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                 <Button label="删除" onClick={() => ask(true)}>
                   <Trash2 />
                 </Button>
+              )}
+              {!!plan?.review?.length && unchanged && (
+                <button type="button" className="link" onClick={() => organize([initial.id])}>
+                  安排复习
+                </button>
               )}
               <div className="grow" />
               <button type="button" className="quiet" onClick={onClose}>

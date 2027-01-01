@@ -17,8 +17,10 @@ import {
   Copy,
 } from 'lucide-react'
 import type { Task } from '../types'
+import { canSnooze } from '../../src/dates.mjs'
 import {
   useCampus,
+  examRules,
   stateOf,
   labels,
   isDone,
@@ -119,9 +121,10 @@ export function TaskRow({
   const [menu, show] = useState<HTMLElement>(null)
   const title = shortTitle(t)
   const subtitle = [
-    t.course && !title.includes(t.course) && t.course,
+    (!compact || !t.place) && t.course && !title.includes(t.course) && t.course,
     t.place,
     t.seat && t.seat + ' 号',
+    examRules(t),
     t.source !== '手动添加' && t.source !== '成电教务' && origin(t),
   ]
     .filter(Boolean)
@@ -171,7 +174,7 @@ export function TaskRow({
               </small>
             )}
           </div>
-          {!compact && subtitle && (
+          {subtitle && (
             <span className="meta" title={subtitle}>
               {t.place && <MapPin size={12} />}
               {subtitle}
@@ -213,7 +216,7 @@ export function TaskRow({
           >
             编辑
           </MenuItem>
-          {t.state === 'open' && (
+          {canSnooze(t) && (
             <MenuItem icon={<AlarmClock />} onClick={() => act('later', '10 分钟后提醒')}>
               稍后提醒
             </MenuItem>
