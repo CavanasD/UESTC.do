@@ -1,4 +1,4 @@
-import { digest } from '../engine.mjs'
+import { digest } from '../keys.mjs'
 import { date, parseTime, stamp, when } from '../dates.mjs'
 import { termOf } from '../terms.mjs'
 import { courseNameKey } from '../course-name.mjs'

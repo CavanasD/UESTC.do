@@ -2,7 +2,7 @@ import { load } from 'cheerio'
 import { date, shift, stamp } from '../dates.mjs'
 import { readLimited } from '../component.mjs'
 import { college } from '../links.mjs'
-import { digest } from '../engine.mjs'
+import { digest } from '../keys.mjs'
 import { computing, computingLists } from './catalog.mjs'
 import { selectNotices } from './match.mjs'
 
