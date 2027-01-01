@@ -1,6 +1,20 @@
 import type { AppState, Task } from '../types'
-import { atMinutes, endOf, isFixed } from '../model'
+import { atMinutes, endOf, isDone, isFixed, isPast, ordered, rank } from '../model'
 import { stamp } from '../../src/dates.mjs'
+
+// Keep exams and urgent deadlines visible when the month cell overflows.
+// The expanded list and the rows within the cell still read chronologically.
+export function monthRows(s: AppState, tasks: Task[], lines: number) {
+  if (tasks.length <= lines) return tasks
+  if (lines <= 1) return []
+  const tier = (t: Task) =>
+    (isDone(s, t) || isPast(s, t) ? 5 : 0) +
+    (t.kind === '考试' ? 0 : t.important || !isFixed(t) ? 1 : t.parentId ? 3 : 2)
+  return [...tasks]
+    .sort((a, b) => tier(a) - tier(b) || rank(s, a, b))
+    .slice(0, lines - 1)
+    .sort(ordered)
+}
 
 export type Layout = {
   task: Task

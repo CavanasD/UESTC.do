@@ -30,7 +30,7 @@ import {
 import { Header, Button, Tabs, Popup, MenuItem, Empty } from '../components/controls'
 import { Mini } from './Mini'
 import { Timeline } from './Timeline'
-import { focusEvents } from './layout'
+import { focusEvents, monthRows } from './layout'
 import type { Task } from '../types'
 import type { CSSProperties } from 'react'
 
@@ -59,7 +59,9 @@ function Month({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
       <div className="month-grid" ref={grid} style={{ '--weeks': weeks } as CSSProperties}>
         {days(first, weeks * 7).map((d) => {
           const rows = byDay.get(d) || []
-          const count = rows.length > lines ? Math.max(0, lines - 1) : lines
+          const visible = monthRows(s, rows, lines)
+          const more = rows.length - visible.length
+          const hiddenExam = more > 0 && rows.some((t) => t.kind === '考试' && !visible.includes(t))
           return (
             <div
               key={d}
@@ -94,7 +96,7 @@ function Month({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
               >
                 <Plus />
               </Button>
-              {rows.slice(0, count).map((t) => (
+              {visible.map((t) => (
                 <button
                   className={'pill ' + calendarTint(t) + (isDone(s, t) ? ' complete' : '')}
                   key={t.id}
@@ -109,15 +111,16 @@ function Month({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
                   <time>{clock(t.due)}</time>
                 </button>
               ))}
-              {rows.length > count && (
+              {more > 0 && (
                 <button
-                  className="overflow"
+                  className={'overflow' + (hiddenExam ? ' has-exam' : '')}
                   onClick={(e) => {
                     e.stopPropagation()
                     peek(e.currentTarget, rows)
                   }}
                 >
-                  还有 {rows.length - count} 项
+                  {visible.length > 0 ? '还有 ' : ''}
+                  {more} 项{hiddenExam && ' · 含考试'}
                 </button>
               )}
             </div>
