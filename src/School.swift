@@ -334,7 +334,16 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
         reply(false)
         return
       }
-      w.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
+      var query = script
+      if view == "selectTerm" {
+        guard let term = input["term"] as? String, term.utf8.count == 6,
+          term.range(of: "^20[0-9]{2}-[123]$", options: .regularExpression) != nil else {
+          reply(false)
+          return
+        }
+        query = script.replacingOccurrences(of: "__UESTC_TERM__", with: term)
+      }
+      w.evaluateJavaScript(query, in: nil, in: .defaultClient) { result in
         if case .success(let value) = result { reply(value) } else { reply(false) }
       }
     default: reply(false)

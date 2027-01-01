@@ -1,3 +1,12 @@
+import { timetableTerm } from './term-reader.mjs'
+import { validTerm } from './terms.mjs'
+import {
+  cacheClasses,
+  currentTerm,
+  firstMonday,
+  rememberTerms,
+  readClasses,
+} from './course-cache.mjs'
 import { activityRows } from './timetable.mjs'
 import { readTables, applyAcademic, applyElections, semesterStart } from './eams.mjs'
 import { examTypes } from './exams.mjs'
@@ -24,10 +33,11 @@ export const queries = {
   ...modules,
   menu: manage,
   tables: null,
+  selectTerm: { term: '__UESTC_TERM__' },
   ...Object.fromEntries(examTypes.map((exam) => [exam, { exam }])),
 }
 // Runs in an isolated world on the school's own teaching pages only.
-function collect(labels, document, activityRows) {
+function collect(labels, document, activityRows, getTerm) {
   const location = document.location
   if (
     location.origin !== 'https://eams.uestc.edu.cn' ||
@@ -35,6 +45,7 @@ function collect(labels, document, activityRows) {
     document.querySelector('input[type=password]')
   )
     return null
+  if (labels?.term) return getTerm(document, labels.term)
   const clean = (s) => (s || '').replace(/\s+/g, '').trim()
   const select = document.querySelector('select[name="examType.id"]')
   const options = select ? Array.from(select.options).filter((o) => !o.disabled) : []
@@ -122,7 +133,9 @@ function collect(labels, document, activityRows) {
       )
     if (
       rows.some((row) =>
-        row.some((cell) => /^(课程名(称)?|考试科目|课程中文名|选课轮次|选课阶段)$/.test(clean(cell))),
+        row.some((cell) =>
+          /^(课程名(称)?|考试科目|课程中文名|选课轮次|选课阶段)$/.test(clean(cell)),
+        ),
       )
     )
       tables.push(rows)
@@ -179,28 +192,31 @@ function collect(labels, document, activityRows) {
           pending: !!document.__uestcPreviousExamRow?.isConnected,
         }
       : null
-  return { tables, closed, examMenu }
+  return { tables, closed, examMenu, termMenu: getTerm(document) }
 }
-function scanFrames(labels, read, activities) {
+function scanFrames(labels, read, activities, getTerm) {
   let closed = false
-  let examMenu = null
+  let examMenu = null,
+    termMenu = null
   const tables = [],
     queue = [document]
   for (let i = 0; i < queue.length && i < 24; i++) {
     const doc = queue[i]
     try {
-      const v = read(labels, doc, activities)
+      const v = read(labels, doc, activities, getTerm)
       if (v === true) return true
       if (v?.closed) closed = true
       if (v?.examMenu) examMenu = v.examMenu
+      if (v?.termMenu?.key || v?.termMenu?.keys?.length) termMenu = v.termMenu
       if (v?.tables) tables.push(...v.tables)
       for (const frame of doc.querySelectorAll('iframe,frame')) {
         const child = frame.contentDocument
-        if (child && child.location.origin === location.origin && queue.length < 24) queue.push(child)
+        if (child && child.location.origin === location.origin && queue.length < 24)
+          queue.push(child)
       }
     } catch {}
   }
-  return labels ? false : { tables, closed, examMenu }
+  return labels ? false : { tables, closed, examMenu, termMenu }
 }
 export function scanScript(labels = null) {
   return (
@@ -212,6 +228,8 @@ export function scanScript(labels = null) {
     collect.toString() +
     ',' +
     activityRows.toString() +
+    ',' +
+    timetableTerm.toString() +
     ')'
   )
 }
@@ -230,13 +248,17 @@ export class Academic {
     return {
       ...this.db.get('eams', {}),
       busy: !!this.running,
-      semester: this.db.get('semester') || semesterStart(),
+      semester:
+        this.db.get('termStarts', {})[currentTerm(this.db)] ||
+        this.db.get('semester') ||
+        semesterStart(),
     }
   }
   stop() {
     this.version++
     if (this.school.child) void this.school.send('stop').catch(() => {})
     this.running = null
+    this.browsing = null
   }
   reset() {
     this.stop()
@@ -255,9 +277,14 @@ export class Academic {
   }
   sync(force = false) {
     const state = this.status()
-    if (!state.enabled || state.expired || (!force && Date.now() - (state.attempt || 0) < 15 * 60000))
+    if (
+      !state.enabled ||
+      state.expired ||
+      (!force && Date.now() - (state.attempt || 0) < 15 * 60000)
+    )
       return
     if (this.running) return this.running
+    if (this.browsing) return this.browsing.catch(() => {})
     const v = this.version
     this.running = this.run(v)
       .catch(() => {
@@ -277,6 +304,60 @@ export class Academic {
       })
     this.changed()
     return this.running
+  }
+  async viewTerm(key, force = false) {
+    if (!validTerm(key)) throw Error('无效学期')
+    const { db, school } = this
+    db.set('viewTerm', key)
+    this.changed()
+    if (db.get('courseCache', {})[key] && !force) return
+    const v = this.version
+    if (!this.status().enabled || this.status().expired) throw Error('请先登录教务系统')
+    if (this.running) await this.running
+    if (this.browsing) await this.browsing.catch(() => {})
+    const current = () => v === this.version && db.get('viewTerm') === key
+    if (!current()) return
+    const scan = async (view = 'tables') =>
+      current() ? school.send('scan', { view, term: key }) : false
+    const wait = async (fn, n = 10) => {
+      for (let i = 0; i < n && current(); i++) {
+        await delay(380)
+        if (await fn()) return true
+      }
+      return false
+    }
+    const load = async () => {
+      const state = await school.send('home')
+      if (!current()) return
+      if (state === 'expired') {
+        db.set('eams', { ...db.get('eams'), expired: true, problem: '学校要求重新认证' })
+        throw Error('请重新登录教务系统')
+      }
+      if (state !== 'ready') throw Error('教务暂时无法访问')
+      await delay(650)
+      if (!(await scan('课表'))) {
+        await scan('menu')
+        if (!(await wait(() => scan('课表'), 6))) throw Error('未找到个人课表入口')
+      }
+      if (!(await wait(() => scan('selectTerm')))) throw Error('教务暂未提供该学期')
+      const ok = await wait(async () => {
+        const data = await scan()
+        if (!current() || data?.termMenu?.key !== key || data.termMenu.pending) return false
+        rememberTerms(db, data.termMenu)
+        return readClasses(db, key, data.tables)
+      }, 15)
+      if (current() && !ok) throw Error('本学期暂无可读取的课程')
+    }
+    const job = (this.browsing = load())
+    try {
+      await job
+    } finally {
+      if (this.browsing === job) {
+        this.browsing = null
+        if (school.child) await school.send('stop').catch(() => {})
+        this.changed()
+      }
+    }
   }
   async run(v) {
     const db = this.db,
@@ -298,14 +379,26 @@ export class Academic {
     const capture = async (expected = '') => {
       const data = await inspect()
       const menu = data?.examMenu
-      if (!valid() || !data || menu?.pending || (expected && menu?.selected !== expected)) return false
+      if (!valid() || !data || menu?.pending || (expected && menu?.selected !== expected))
+        return false
       if (data.closed) {
         selectionClosed = true
         found.add('选课')
       }
-      const page = readTables(data.tables, this.status().semester, menu?.selected)
+      if (data.termMenu?.pending) return false
+      rememberTerms(db, data.termMenu)
+      const actual = validTerm(data.termMenu?.key) ? data.termMenu.key : currentTerm(db)
+      const first = firstMonday(db, actual)
+      const page = readTables(data.tables, first, menu?.selected)
+      if (page.modules.includes('课表')) {
+        cacheClasses(db, actual, page.rows, first)
+        if (actual !== currentTerm(db)) page.rows = page.rows.filter((r) => r.kind !== '课程')
+      }
       const exams = page.modules.includes('考试')
-      if (expected && (!exams || page.rows.some((r) => r.kind === '考试' && r.examType !== expected)))
+      if (
+        expected &&
+        (!exams || page.rows.some((r) => r.kind === '考试' && r.examType !== expected))
+      )
         return false
       for (const id of page.modules) found.add(id)
       for (const r of page.rows) rows.set(r.key, r)

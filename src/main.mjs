@@ -1,3 +1,4 @@
+import { scheduleState, setFirstMonday, scheduleClasses, currentTerm } from './course-cache.mjs'
 import { Engine, binaryName, planFor } from './engine.mjs'
 import { ElectronSchool } from './school-electron.mjs'
 import { School } from './school.mjs'
@@ -207,6 +208,7 @@ async function main() {
       feedErrors,
       checked: Object.fromEntries(['教务处', '学院'].map((n) => [n, db.get('feed:' + n)?.last])),
       sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
+      timetable: scheduleState(store),
       semester: academic.status().semester,
       academic: { ...academic.status(), event: schoolEvent },
     }
@@ -354,8 +356,12 @@ async function main() {
       case 'syncAcademic':
         await academic.sync(true)
         return
+      case 'viewTerm':
+        return academic.viewTerm(x.key, !!x.force)
+      case 'useTerm':
+        return scheduleClasses(db, x)
       case 'semester':
-        db.set('semester', x)
+        setFirstMonday(db, x.key || currentTerm(db), x.first || x)
         void academic.sync(true)
         return
       case 'portal':
