@@ -1,6 +1,7 @@
 import { digest } from '../engine.mjs'
 import { date, parseTime, stamp, when } from '../dates.mjs'
 import { termOf } from '../terms.mjs'
+import { courseNameKey } from '../course-name.mjs'
 
 import { sites } from './sites.mjs'
 const clean = (txt, n = 120) =>
@@ -16,9 +17,7 @@ const normalized = (text) => text.normalize('NFKC').replace(/\s/g, '').toLowerCa
 // match a full title and timestamp; keep section, level and source separate.
 export function mirrorKey(site, { course, kind, title, due }) {
   if (site !== '中国大学 MOOC' || !course || due?.length !== 16) return ''
-  const stem = normalized(course)
-    .replace(/[(（]?20\d{2}(?:年)?[春秋夏冬]?(?:季|学期)?[)）]?$/, '')
-    .replace(/^(.{3,}?)学(?=(?:i{1,3}|iv|v|[一二三四五1-5])$)/u, '$1')
+  const stem = courseNameKey(course)
   if (stem.length < 3) return ''
   return digest([stem, normalized(title), kind, due].join('|'))
 }

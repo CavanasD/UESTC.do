@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
+import { courseNameKey } from './course-name.mjs'
 
 export const binaryName = 'agenda-worker' + (process.platform === 'win32' ? '.exe' : '')
 export const digest = (value) => createHash('sha256').update(value).digest('hex')
@@ -106,7 +107,7 @@ export function facts(tasks) {
       deadlineOnly,
     }) => ({
       id,
-      course: course || '',
+      course: courseNameKey(course),
       title,
       kind,
       state,

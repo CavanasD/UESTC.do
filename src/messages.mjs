@@ -1,5 +1,6 @@
 import { digest, facts } from './engine.mjs'
 import { extract as legacyCandidate, defaults } from './dates.mjs'
+import { courseNameKey } from './course-name.mjs'
 
 const tails = new WeakMap()
 const PAGE = 300
@@ -10,7 +11,7 @@ function asMessage(e, group, id, account) {
   return {
     id,
     scope: digest(account + ':' + group.id),
-    course: group.course || '',
+    course: courseNameKey(group.course),
     text: e.text.slice(0, 4096),
     broadcast: !!e.mentionAll,
     sent: Math.trunc(e.sendTime),
@@ -170,7 +171,12 @@ async function analyzePage(store, batch, fresh, active) {
         .map(([, t]) => t.id),
     )
     const known = rows
-      .filter((t) => !exclude.has(t.id) && (scopes.has(t.scope) || courses.has(t.course)))
+      .filter(
+        (t) =>
+          !exclude.has(t.id) &&
+          !t.parentId &&
+          (scopes.has(t.scope) || courses.has(courseNameKey(t.course))),
+      )
       .slice(0, 2400)
     const { decisions } = await store.engine.run({ messages: batch, tasks: facts(known) })
     if (!active()) throw Error('连接已取消')
