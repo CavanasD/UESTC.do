@@ -22,6 +22,7 @@ import {
 import { shift, cn } from '../../src/dates.mjs'
 import {
   useCampus,
+  examRules,
   days,
   tint,
   asClass,
@@ -80,12 +81,14 @@ function Exams({ term }: { term: string }) {
             <button key={t.id} onClick={() => edit(t)} className={isActive(s, t) ? '' : 'past'}>
               <div>
                 <strong>{shortTitle(t)}</strong>
-                <small>{t.deadlineOnly ? t.source : t.examType || '考试'}</small>
+                <small title={examRules(t) || undefined}>
+                  {t.deadlineOnly ? t.source : t.examType || '考试'}
+                </small>
               </div>
               <div>
                 <strong>{t.due ? monthDay(t.due) : '时间待定'}</strong>
                 <small>
-                  {timeSpan(t)}
+                  {t.due ? timeSpan(t) : examRules(t)}
                   {t.deadlineOnly && t.due ? ' 截止' : ''}
                 </small>
               </div>

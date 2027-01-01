@@ -19,6 +19,7 @@ import {
 import type { Task } from '../types'
 import {
   useCampus,
+  examRules,
   stateOf,
   labels,
   isDone,
@@ -122,6 +123,7 @@ export function TaskRow({
     t.course && !title.includes(t.course) && t.course,
     t.place,
     t.seat && t.seat + ' 号',
+    examRules(t),
     t.source !== '手动添加' && t.source !== '成电教务' && origin(t),
   ]
     .filter(Boolean)
