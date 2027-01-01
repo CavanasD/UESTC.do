@@ -1,8 +1,8 @@
 import { alarms } from '../store.mjs'
 import { defaults, when } from '../dates.mjs'
 import { normalizeExam } from '../exams.mjs'
-import { courseNameKey } from '../course-name.mjs'
-import { learningPage, mirrorKey } from './records.mjs'
+import { alignRows } from './align.mjs'
+import { learningPage } from './records.mjs'
 import { preferredList } from './links.mjs'
 import { learningSites, sites } from './sites.mjs'
 
@@ -14,7 +14,8 @@ export function loginRequired(db, site, via) {
   const info = db.get(key, {})
   const browser = via === 'browser'
   const field = browser ? 'browserLogin' : 'appLogin'
-  if (info[field] || !(browser ? info.via === 'browser' : info.connected)) return false
+  const connected = browser ? info.browserConnected || info.via === 'browser' : info.connected
+  if (info[field] || !connected) return false
   db.set(key, { ...info, [field]: true })
   return true
 }
@@ -29,50 +30,13 @@ export function syncLearning(db, site, input, options = {}) {
   return work
 }
 
-function matchRow(row, existing, byIdentity, mirrors, now) {
-  if (existing.has(row.key)) return existing.get(row.key)
-  if (row.summaryOnly) {
-    const key = (s) => s.normalize('NFKC').replace(/\s/g, '').toLowerCase()
-    const title = key(row.title)
-    const matches = [...existing.values()].filter((t) => {
-      if (t.kind !== '考试' || t.learning.term !== row.term || key(t.title) !== title) return false
-      const name = courseNameKey(t.course)
-      return (
-        name && (name === courseNameKey(row.course) || (name.length >= 3 && title.includes(name)))
-      )
-    })
-    return matches.length === 1 ? matches[0] : undefined
-  }
-  if (row.mirror && mirrors.get(row.mirror)) return mirrors.get(row.mirror)
-  // A revised January deadline can move to a new term. Never combine yearly repeats.
-  const near = (byIdentity.get(row.identity) || []).filter((t) => {
-    if (!t.learning.due || !row.due) return !t.learning.due && now - t.created < 90 * 86400000
-    return (
-      Math.abs(Date.parse(row.due.slice(0, 10)) - Date.parse(t.learning.due.slice(0, 10))) <
-      35 * 86400000
-    )
-  })
-  return near.length === 1 ? near[0] : undefined
-}
 async function apply(db, site, input, { now = Date.now(), active = () => true, via = 'app' }) {
   const { rows, courses } = learningPage(site, input, now)
   const empty = { added: 0, updated: 0, total: 0, courses: 0 }
   if (!active() || (!rows.length && !Object.keys(courses).length)) return empty
   for (let attempt = 0; attempt < 4; attempt++) {
     const rev = db.revision
-    const existing = new Map(),
-      mirrors = new Map(),
-      byIdentity = new Map()
-    for (const t of db.all()) {
-      if (!t.learning || t.learning.site !== site) continue
-      existing.set(t.learning.key, t)
-      const mirror = t.learning.mirror ?? mirrorKey(site, { ...t, due: t.learning.due })
-      if (mirror) mirrors.set(mirror, mirrors.has(mirror) ? null : t)
-      const id = t.learning.identity
-      if (!byIdentity.has(id)) byIdentity.set(id, [])
-      byIdentity.get(id).push(t)
-    }
-    const pending = rows.map((r) => ({ r, t: matchRow(r, existing, byIdentity, mirrors, now) }))
+    const pending = alignRows(db, site, rows, now)
     const observations = pending
       .filter(({ r }) => !r.summaryOnly)
       .map(({ r, t }) => ({
@@ -116,10 +80,15 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
         )
           continue
         total++
+        if (r.key !== r.series) {
+          db.mark('repeat:' + r.series)
+          db.mark(r.key)
+        }
         const prior = t?.learning
         const remoteDue = r.due || prior?.due || ''
         const due = t && prior.due === remoteDue ? t.due : remoteDue
-        const localDone = !!t?.localDone && !/打回|退回|待修改|重做|重新开放|需要重交/.test(r.label)
+        const localDone =
+          !!t?.localDone && !/打回|退回|待修改|重做|重新开放|需要重交|待重交/.test(r.label)
         const state =
           localDone && !['done', 'submitted', 'cancelled'].includes(p.state) ? 'done' : p.state
         const source = prior?.list || sites[site][0]
@@ -193,8 +162,10 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
           }
         }
         db.set('learning:' + site, {
+          ...info,
           last: now,
           via,
+          browserConnected: via === 'browser' || info.via === 'browser' || !!info.browserConnected,
           connected: via === 'app' || !!info.connected,
           [via === 'app' ? 'appLogin' : 'browserLogin']: false,
           courses: { ...info.courses, ...courses },

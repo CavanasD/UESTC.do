@@ -22,7 +22,7 @@ export function Platforms({ browser }: { browser: () => void }) {
               <div>
                 <strong>{site}</strong>
                 <small>
-                  {appLogin
+                  {appLogin && (info.via !== 'browser' || info.browserLogin)
                     ? '请重新登录'
                     : info.browserLogin
                       ? '浏览器需重新登录'
