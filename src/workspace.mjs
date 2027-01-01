@@ -89,7 +89,7 @@ export class Workspace {
       weekends: true,
       focus: false,
       calendar: '周',
-      zoom: 56,
+      zoom: 0,
       history: true,
       routine: standardRoutine,
       ...this.db.get('preferences', {}),
@@ -287,7 +287,7 @@ export class Workspace {
         const prefs = this.preferences()
         if (['light', 'dark', 'system'].includes(x.theme)) prefs.theme = x.theme
         if (['日', '周', '月', '时间线'].includes(x.calendar)) prefs.calendar = x.calendar
-        if ([44, 56, 80].includes(x.zoom)) prefs.zoom = x.zoom
+        if ([0, 44, 56, 80].includes(x.zoom)) prefs.zoom = x.zoom
         for (const key of ['notifications', 'weekends', 'focus', 'history'])
           if (typeof x[key] === 'boolean') prefs[key] = x[key]
         if (x.routine) prefs.routine = routineFrom(prefs.routine, x.routine)

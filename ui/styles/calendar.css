@@ -182,9 +182,8 @@
 }
 .time-body {
   display: flex;
-  min-height: 100%;
   height: calc(24 * var(--hour));
-  margin: 0 0 9px;
+  margin: 0 0 10px;
 }
 .time-labels {
   display: grid;
@@ -270,7 +269,15 @@
   container-type: inline-size;
 }
 @container (max-width: 112px) {
-  .block-label time {
+  .block-label:not(.grouped) time {
+    display: none;
+  }
+  .block-label.grouped {
+    font-size: 11px;
+  }
+}
+@container (max-width: 82px) {
+  .block-label.grouped strong span {
     display: none;
   }
 }
@@ -330,8 +337,30 @@
   padding-block: 1px;
   line-height: 1.28;
 }
-.block.compact > time {
+.block.compact > time,
+.block.compact small {
   margin-top: 0;
+}
+.block.medium:not(.crowded) {
+  padding-block: 1px;
+  justify-content: center;
+}
+@container (max-width: 112px) {
+  .block.medium:not(.crowded) .block-label strong {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    font-size: 11.5px;
+    line-height: 1.15;
+  }
+  .block.medium:not(.crowded) > :is(time, small) {
+    font-size: 11px;
+    margin-top: 0;
+    line-height: 1.15;
+  }
 }
 .block.short,
 .block.point {
