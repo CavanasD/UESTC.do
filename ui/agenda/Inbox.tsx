@@ -275,12 +275,13 @@ export function Inbox() {
           {!s.demo && s.weq.connected && (
             <button
               className="line-add"
+              disabled={s.weq.unlocking}
               onClick={async () => {
                 await run('poll', null, '已检查课程群').catch(() => {})
               }}
             >
               <RefreshCw />
-              同步课程群
+              {s.weq.unlocking ? '等待系统授权' : '同步课程群'}
             </button>
           )}
         </section>
