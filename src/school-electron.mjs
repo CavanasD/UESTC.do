@@ -1,6 +1,7 @@
 import { BrowserWindow, session } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { EAMS, SCHOOL_AUTH, isEamsPage } from './eams.mjs'
+import { validTerm } from './terms.mjs'
 import { queries, scanScript } from './academic.mjs'
 
 const home = EAMS + '/home.action'
@@ -67,11 +68,15 @@ async function evaluate(view, code) {
 
 // Login and background sync share exactly one school partition, independent of all other sources.
 export class ElectronSchool {
-  constructor(temporary = false) {
-    this.partition = session.fromPartition(temporary ? 'school-test' : 'persist:uestc-eams')
+  constructor(temporary = false, profile = 'local') {
+    const suffix = profile === 'local' ? '' : '-' + profile
+    this.partition = session.fromPartition(
+      (temporary ? 'school-test' : 'persist:uestc-eams') + suffix,
+    )
     this.partition.setPermissionCheckHandler(() => false)
     this.partition.setPermissionRequestHandler((_web, _permission, reply) => reply(false))
-    this.partition.on('will-download', (e) => e.preventDefault())
+    if (!this.partition.listenerCount('will-download'))
+      this.partition.on('will-download', (e) => e.preventDefault())
   }
   get child() {
     return !!(this.browser || this.worker)
@@ -232,6 +237,13 @@ export class ElectronSchool {
         return this.home()
       case 'scan':
         if (!this.worker || !isEamsPage(this.worker.win.webContents.getURL())) return false
+        if (params.view === 'selectTerm') {
+          if (!validTerm(params.term)) return false
+          return evaluate(
+            this.worker,
+            scripts.get('selectTerm').replace('__UESTC_TERM__', params.term),
+          )
+        }
         return evaluate(this.worker, scripts.get(params.view))
       case 'finished':
         if (this.browser?.announced)

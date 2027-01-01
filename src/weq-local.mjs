@@ -11,7 +11,8 @@ const fingerprint = (id) =>
 const groupId = (id) => /^\d{1,20}$/.test(id)
 class LocalSession {
   constructor(port, bearer) {
-    if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error('请核对 WeQ 的本机服务端口')
+    if (!Number.isInteger(port) || port < 1024 || port > 65535)
+      throw Error('请核对 WeQ 的本机服务端口')
     if (typeof bearer !== 'string' || !/^\S{16,256}$/.test(bearer))
       throw Error('请填写 WeQ 专用只读令牌')
     this.url = 'http://127.0.0.1:' + port + '/mcp'
@@ -72,11 +73,18 @@ class LocalSession {
     const accounts = await this.request('tools/call', { name: 'list_accounts', arguments: {} })
     if (!Array.isArray(accounts) || accounts.length !== 1 || !accounts[0].configId)
       throw Error('请在 WeQ 将专用令牌仅只读授权给当前一个账号')
-    const { configId, open } = accounts[0]
+    const { configId, open, uin, displayName } = accounts[0]
+    this.identity = {
+      qq: /^[1-9]\d{4,11}$/.test(String(uin)) ? String(uin) : '',
+      nickname: typeof displayName === 'string' ? displayName.trim().slice(0, 32) : '',
+    }
     const account = fingerprint(configId)
     if (expected && expected !== account) throw Error('WeQ 授权账号已更换，请断开后重新选群')
     if (!open) throw Error('请先在 WeQ 中打开已授权的账号')
-    const ok = await this.request('tools/call', { name: 'select_open_account', arguments: { configId } })
+    const ok = await this.request('tools/call', {
+      name: 'select_open_account',
+      arguments: { configId },
+    })
     if (!ok?.ok || ok.configId !== configId) throw Error('无法确认 WeQ 账号')
     return account
   }
@@ -145,6 +153,10 @@ class LocalSession {
         sendTime,
         text: m.text.slice(0, 4096),
         mentionAll: !!m.mentionAll,
+        speaker:
+          m.senderId || m.senderUin
+            ? fingerprint(group.id + ':' + String(m.senderId || m.senderUin))
+            : '',
       })
     }
     const more = !reached && page.hasMore

@@ -1,0 +1,220 @@
+.term-select {
+  max-width: min(30vw, 245px);
+  background: var(--hover-light);
+  border: 1px solid var(--line);
+}
+.week-pager {
+  height: 48px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  padding: 0 22px 0 calc(var(--pad) - 8px);
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.week-pager .select {
+  font-size: 13px;
+  font-weight: 550;
+}
+.week-pager .arrows {
+  gap: 0;
+}
+.week-pager > .icon svg {
+  width: 16px;
+  height: 16px;
+}
+.term-options {
+  padding: 10px;
+  display: flex;
+  gap: 10px;
+  flex-direction: column;
+}
+.term-options > label {
+  display: grid;
+  gap: 9px;
+}
+.term-options input {
+  border: 1px solid var(--outline);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.course-scroll {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.course-board {
+  display: grid;
+  grid-template-columns: 64px repeat(7, minmax(0, 1fr));
+  min-height: 100%;
+  --row: minmax(47px, 1fr);
+}
+.course-day,
+.course-times {
+  display: grid;
+  grid-template-rows: 44px repeat(11, var(--row));
+  position: relative;
+}
+.course-times > span,
+.course-date {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+}
+.course-date b {
+  font-size: 15px;
+  color: var(--fg);
+}
+.course-day.today .course-date,
+.course-day.today .course-date b {
+  color: var(--accent);
+}
+.course-day.today {
+  background: color-mix(in srgb, var(--accent) 2%, transparent);
+}
+.course-times > div {
+  display: grid;
+  gap: 1px;
+  align-content: center;
+  justify-items: center;
+  color: var(--muted);
+}
+.course-times > div strong {
+  font-weight: 500;
+  font-size: 12px;
+}
+.course-times > div small {
+  font-size: 10px;
+  color: var(--quiet);
+}
+.course-day > span,
+.course-times > div {
+  border-bottom: 1px solid var(--faint);
+}
+.course-day {
+  border-left: 1px solid var(--line);
+}
+.course-board .break {
+  border-top: 2px solid var(--line);
+}
+.lesson {
+  align-self: stretch;
+  justify-self: start;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  position: relative;
+  left: 3px;
+  margin-block: 3px;
+  padding: 6px 10px;
+  text-align: left;
+  overflow: hidden;
+  z-index: 1;
+  animation: page-in 0.23s var(--ease);
+}
+.lesson strong,
+.lesson span {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.lesson span {
+  font-size: 11.5px;
+  margin: 0;
+}
+.exam-view,
+.course-log {
+  padding: 10px var(--pad) 36px;
+}
+.exam-view .line-tabs {
+  border-bottom: 1px solid var(--line);
+  margin: 0 0 15px;
+  min-height: 46px;
+}
+.exam-table > div,
+.exam-table > button {
+  display: grid;
+  grid-template-columns: minmax(0, 2.5fr) minmax(110px, 1.3fr) minmax(90px, 1.6fr) minmax(
+      40px,
+      0.6fr
+    ) minmax(54px, 0.75fr);
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  padding: 13px 9px;
+}
+.exam-table > button:hover,
+.log-item:hover {
+  background: var(--hover-light);
+}
+.exam-table > div {
+  padding: 8px 9px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.exam-table strong,
+.exam-table small {
+  display: block;
+}
+.exam-table .past {
+  color: var(--muted);
+}
+.exam-table strong {
+  font-weight: 550;
+  font-size: 13.5px;
+}
+.exam-table small {
+  margin-top: 3px;
+}
+.course-log .subhead {
+  margin: 14px 0;
+}
+.log-item {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+  padding: 14px 6px;
+  border-bottom: 1px solid var(--line);
+  width: 100%;
+}
+.log-item time {
+  flex: none;
+  color: var(--muted);
+}
+@media (max-width: 940px) {
+  .course-board {
+    grid-template-columns: 48px repeat(7, minmax(0, 1fr));
+  }
+  .lesson {
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+  .lesson span {
+    font-size: 11px;
+  }
+  .term-select {
+    max-width: 204px;
+  }
+  .week-pager {
+    gap: 8px;
+  }
+}

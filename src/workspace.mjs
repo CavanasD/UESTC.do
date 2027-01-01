@@ -1,0 +1,344 @@
+import { app, dialog, shell, safeStorage } from 'electron'
+import { join } from 'node:path'
+import { existsSync, statSync, readFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { Store } from './store.mjs'
+import { School } from './school.mjs'
+import { ElectronSchool } from './school-electron.mjs'
+import { Academic } from './academic.mjs'
+import { WeQ } from './weq.mjs'
+import { Portals } from './portal.mjs'
+import { courseList } from './learning/links.mjs'
+import { BrowserBridge } from './learning/bridge.mjs'
+import { advanceLearning, learningState } from './learning/sync.mjs'
+import { Engine, binaryName, planFor } from './engine.mjs'
+import { calendar, portals, syncFeed } from './sources.mjs'
+import { scheduleState, calendarLessons } from './course-cache.mjs'
+import { integration } from './integrations.mjs'
+import { seedDemo } from './demo.mjs'
+import { Organizer } from './ai/organizer.mjs'
+import { reserve, routineFrom, standardRoutine } from './planning.mjs'
+import { date } from './dates.mjs'
+
+const mac = process.platform === 'darwin'
+const binary = (name) => join(app.isPackaged ? process.resourcesPath : __dirname, name)
+const temporary = !app.isPackaged && !!process.env.UESTC_TEST_DATA
+const helper = binary('CampusSchool')
+const webkit = mac && existsSync(helper) && (app.isPackaged || process.env.UESTC_PORTABLE !== '1')
+
+export class Workspace {
+  constructor({ profiles, window, bridge, demo, send, alert }) {
+    Object.assign(this, { profiles, window, bridge, demo })
+    const id = profiles.id
+    this.id = id
+    this.epoch = randomUUID()
+    this.active = () => !this.closed
+    this.changed = (...args) => {
+      if (this.active()) send(...args)
+    }
+    this.notify = (title, body) =>
+      this.active() && !demo && this.preferences().notifications && alert(title, body)
+    this.feedErrors = {}
+    this.timers = []
+    this.schoolEvent = ''
+    this.engine = new Engine(binary(binaryName))
+    const db = (this.db = new Store(
+      demo ? ':memory:' : join(profiles.dir(), 'campus.sqlite'),
+      this.engine,
+    ))
+    if (demo) seedDemo(db)
+    this.organizer = new Organizer(db, safeStorage, this.active, this.changed)
+    this.study = new Portals(db, this.changed, id)
+    this.browser = new BrowserBridge(db, this.changed)
+    this.school = webkit
+      ? new School(helper, temporary || demo, id)
+      : new ElectronSchool(temporary || demo, id)
+    this.school.onEvent = (event) => {
+      this.schoolEvent = event
+      this.changed()
+    }
+    this.academic = new Academic(db, this.changed, this.notify, this.school)
+    this.weq = new WeQ(db, bridge, this.changed, (n) => this.inboxAlert(n), safeStorage)
+    this.weq.onIdentity = (account, identity) => profiles.bind(id, account, identity)
+  }
+  preferences() {
+    return {
+      theme: 'system',
+      notifications: true,
+      weekends: true,
+      focus: false,
+      calendar: '周',
+      zoom: 56,
+      history: true,
+      routine: standardRoutine,
+      ...this.db.get('preferences', {}),
+    }
+  }
+  async state() {
+    const { db, academic } = this
+    const tasks = db.all()
+    const lessons = calendarLessons(db, tasks)
+    const plan = await planFor(db, [...tasks, ...lessons]).catch(() => null)
+    if (!this.active()) throw Error('用户已切换')
+    for (const t of tasks) {
+      const sequence = plan?.[t.id]?.sequence
+      if (sequence != null) t.sequence = sequence
+    }
+    return {
+      epoch: this.epoch,
+      profile: this.id,
+      profiles: this.profiles.all(),
+      preferences: this.preferences(),
+      platform: process.platform,
+      demo: this.demo,
+      version: app.getVersion(),
+      tasks,
+      lessons,
+      plan,
+      assistant: this.organizer.state(),
+      weq: this.weq.state(),
+      bridge: this.bridge.status(),
+      updateUrl: db.get('updateUrl', ''),
+      feeds: db.get('feeds', {}),
+      feedErrors: this.feedErrors,
+      checked: Object.fromEntries(['教务处', '学院'].map((n) => [n, db.get('feed:' + n)?.last])),
+      learning: learningState(db),
+      mooc: this.study.courses.state(tasks),
+      browser: this.browser.state(),
+      sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
+      timetable: scheduleState(db),
+      semester: academic.status().semester,
+      academic: { ...academic.status(), event: this.schoolEvent },
+    }
+  }
+  inboxAlert(n) {
+    if (n && !this.demo) this.organizer.schedule()
+    if (!n || !this.active() || this.window.isFocused()) return
+    this.incoming = (this.incoming || 0) + n
+    clearTimeout(this.notifyTimer)
+    this.notifyTimer = setTimeout(() => {
+      if (!this.window.isFocused()) this.notify('校园收件箱', this.incoming + ' 条新事项待核对')
+      this.incoming = 0
+    }, 3000)
+  }
+  async update() {
+    if (!mac || this.demo) return
+    const { db, weq, bridge } = this
+    await bridge.refresh(db.get('updateUrl', ''))
+    if (!this.active()) return
+    const status = bridge.status()
+    if (
+      weq.state().connected &&
+      weq.state().mode !== 'desktop' &&
+      status.expires &&
+      status.expires * 1000 - Date.now() < 3 * 86400000 &&
+      db.get('expiryWarning') !== date()
+    ) {
+      this.notify('WeQ 校园组件' + (status.ready ? '即将到期' : '已到期'), '请在数据源中检查更新')
+      db.set('expiryWarning', date())
+    }
+    this.changed()
+  }
+  async syncFeed(name) {
+    const { db, active } = this
+    if (!active()) return
+    const feed = db.get('feeds', {})[name]
+    if (!feed) return
+    try {
+      const same = () =>
+        active() && JSON.stringify(feed) === JSON.stringify(db.get('feeds', {})[name])
+      const n = await syncFeed(db, name, feed.url, feed.keywords, same)
+      this.feedErrors[name] = ''
+      this.inboxAlert(n)
+      return n
+    } catch (e) {
+      this.feedErrors[name] = e.message
+      throw e
+    } finally {
+      this.changed()
+    }
+  }
+  async feeds() {
+    if (this.watching) return
+    this.watching = true
+    try {
+      for (const name of Object.keys(this.db.get('feeds', {})))
+        await this.syncFeed(name).catch(() => {})
+    } finally {
+      this.watching = false
+    }
+  }
+  async tick() {
+    if (!this.active() || this.ticking || this.demo) return
+    this.ticking = true
+    try {
+      const now = Date.now()
+      const expired = this.db.expireMessages(now)
+      if ((await advanceLearning(this.db, now, this.active)) || expired) this.changed()
+    } catch {
+    } finally {
+      this.ticking = false
+    }
+    if (!this.active()) return
+    this.db.tick(Date.now(), (batch) => {
+      const t = batch[0]
+      if (!this.preferences().notifications) return true
+      return this.notify(
+        batch.length > 1 ? batch.length + ' 项校园提醒' : t.title,
+        batch.length > 1
+          ? batch
+              .slice(0, 3)
+              .map((t) => t.title)
+              .join('、')
+          : [t.due.replace('T', ' '), t.place, t.course].filter(Boolean).join('  ·  '),
+      )
+    })
+  }
+  async refresh() {
+    if (this.demo || !this.active()) return
+    const { weq } = this
+    const qq = weq.state().connected && weq.available() && weq.state().groups.length
+    await Promise.allSettled([
+      this.update(),
+      this.academic.sync(true),
+      this.study.courses.refresh(),
+      this.feeds(),
+      this.tick(),
+      qq ? weq.poll() : null,
+    ])
+    this.changed()
+  }
+  start() {
+    if (this.demo) return
+    if (this.browser.state().paired) void this.browser.start().catch(() => this.changed())
+    this.weq.start()
+    this.timers.push(
+      setInterval(() => void this.tick(), 15000),
+      setInterval(() => void this.academic.sync(), 60000),
+      setInterval(() => void this.study.courses.refresh(), 10 * 60000),
+      setInterval(() => void this.feeds(), 3600000),
+      setInterval(() => void this.update(), 6 * 3600000),
+    )
+    void this.refresh()
+  }
+  close() {
+    if (this.closed) return
+    this.closed = true
+    this.timers.forEach(clearInterval)
+    clearTimeout(this.notifyTimer)
+    this.browser.close()
+    this.study.close()
+    this.organizer.close()
+    this.weq.stop()
+    this.academic.stop()
+    this.school.onEvent = this.school.onAuthorized = null
+    this.school.close()
+    this.engine.close()
+    this.db.db.close()
+  }
+  async invoke(name, x) {
+    const { db, demo } = this
+    switch (name) {
+      case 'state':
+        return this.state()
+      case 'reserve':
+        return reserve(db, x, this.active)
+      case 'repeat':
+        return db.edit(() => db.repeat(x.data, x.count, x.every))
+      case 'save':
+        return db.edit(() => db.save(x.data, { accept: x.accept, source: x.source }))
+      case 'action':
+        return db.edit(() => db.action(x.id, x.op))
+      case 'bulk':
+        if (
+          !['accept', 'dismiss', 'done', 'open'].includes(x.op) ||
+          !Array.isArray(x.ids) ||
+          x.ids.length > 600
+        )
+          throw Error('选择无效')
+        return db.edit(() => {
+          for (const id of new Set(x.ids)) db.action(id, x.op)
+        })
+      case 'merge':
+        return db.edit(() => db.merge(x.id, x.target, x.data))
+      case 'undo':
+        return db.undo()
+      case 'analyze': {
+        const text = String(x.text || '').slice(0, 3800)
+        const { decisions } = await this.engine.run({
+          messages: [
+            {
+              id: 'draft',
+              manual: true,
+              text,
+              sent: Math.floor(Date.now() / 1000),
+              course: x.course || '',
+              scope: 'local',
+            },
+          ],
+        })
+        return decisions
+      }
+      case 'preferences': {
+        const prefs = this.preferences()
+        if (['light', 'dark', 'system'].includes(x.theme)) prefs.theme = x.theme
+        if (['日', '周', '月', '时间线'].includes(x.calendar)) prefs.calendar = x.calendar
+        if ([44, 56, 80].includes(x.zoom)) prefs.zoom = x.zoom
+        for (const key of ['notifications', 'weekends', 'focus', 'history'])
+          if (typeof x[key] === 'boolean') prefs[key] = x[key]
+        if (x.routine) prefs.routine = routineFrom(prefs.routine, x.routine)
+        db.set('preferences', prefs)
+        return prefs
+      }
+      case 'viewTerm':
+        if (demo && !db.get('courseCache', {})[x.key]) throw Error('体验版提供两个学期')
+        return this.academic.viewTerm(x.key, !!x.force && !demo)
+      case 'open': {
+        if (demo) return
+        if (x?.task) {
+          const { learning, link } = db.one(x.task)
+          if (
+            learning?.via === 'app' &&
+            link &&
+            link === learning.list &&
+            (link === portals[learning.site]?.[0] || link === courseList(learning.site, link))
+          ) {
+            return this.study.open(learning.site, link)
+          }
+          x = link
+        }
+        if (
+          ['https://eams.uestc.edu.cn/eams', 'https://eams.uestc.edu.cn/eams/home.action'].includes(
+            x,
+          )
+        )
+          return this.school.send('login')
+        if (
+          !URL.canParse(x) ||
+          new URL(x).protocol !== 'https:' ||
+          new URL(x).username ||
+          new URL(x).password
+        )
+          throw Error('仅支持 HTTPS 链接')
+        return shell.openExternal(x)
+      }
+      case 'ics': {
+        const result = await dialog.showOpenDialog(this.window, {
+          properties: ['openFile'],
+          filters: [{ name: '日历', extensions: ['ics'] }],
+        })
+        if (result.canceled || !this.active()) return null
+        const file = result.filePaths[0]
+        if (statSync(file).size > 2e6) throw Error('请选择小于 2 MB 的日历文件')
+        return db.ingest(calendar(readFileSync(file, 'utf8')), '课表导入', false)
+      }
+      case 'refresh':
+        return this.refresh()
+      case 'test':
+        if (!this.notify('UESTC.do', '校园提醒已开启')) throw Error('请启用系统提醒')
+        return
+    }
+    if (demo) throw Error('体验模式已隔离数据源')
+    return integration(this, name, x)
+  }
+}

@@ -29,6 +29,12 @@ private let dashboard = """
 private let ephemeral = CommandLine.arguments.contains("--temporary")
 private let dataStore: WKWebsiteDataStore = {
   if ephemeral { return .nonPersistent() }
+  if let index = CommandLine.arguments.firstIndex(of: "--profile") {
+    guard #available(macOS 14.0, *), index + 1 < CommandLine.arguments.count,
+      let profile = UUID(uuidString: CommandLine.arguments[index + 1])
+    else { return .nonPersistent() }
+    return WKWebsiteDataStore(forIdentifier: profile)
+  }
   if #available(macOS 14.0, *) {
     return WKWebsiteDataStore(
       forIdentifier: UUID(uuidString: "CCE7B91B-208A-4FD6-A19A-17E0E56E0EEB")!)
@@ -334,7 +340,16 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
         reply(false)
         return
       }
-      w.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
+      var query = script
+      if view == "selectTerm" {
+        guard let term = input["term"] as? String, term.utf8.count == 6,
+          term.range(of: "^20[0-9]{2}-[123]$", options: .regularExpression) != nil else {
+          reply(false)
+          return
+        }
+        query = script.replacingOccurrences(of: "__UESTC_TERM__", with: term)
+      }
+      w.evaluateJavaScript(query, in: nil, in: .defaultClient) { result in
         if case .success(let value) = result { reply(value) } else { reply(false) }
       }
     default: reply(false)
