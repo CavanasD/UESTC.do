@@ -64,6 +64,8 @@ export type Task = {
     state: string
     term: string
     due: string
+    limitMinutes?: number
+    singleAttempt?: boolean
     changed: number
   }
   courseTerm?: string

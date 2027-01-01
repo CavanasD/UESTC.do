@@ -15,6 +15,7 @@ import {
   calendarMark,
   timeSpan,
   useCampus,
+  examRules,
   weekDay,
 } from '../model'
 import { Close, Button } from '../components/controls'
@@ -198,6 +199,12 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
         {relative(date)} {weekDay(date)}　{timeSpan(event) || '全天'}
         {event.deadlineOnly && ' 截止'}
       </p>
+      {examRules(item) && (
+        <p>
+          <Clock3 />
+          {examRules(item)}
+        </p>
+      )}
       {(item.place || item.seat) && (
         <p>
           <MapPin />
