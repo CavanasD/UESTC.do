@@ -149,6 +149,8 @@ export type AppState = {
     {
       last: number
       via: string
+      appLogin?: boolean
+      browserLogin?: boolean
       connected?: boolean
       courses: {
         name: string
