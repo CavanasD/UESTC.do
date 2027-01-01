@@ -190,7 +190,10 @@ export function TaskRow({
       {!compact && !t.virtual && (
         <div className="task-actions">
           {t.link && (
-            <Button label="打开来源" onClick={() => run('open', t.link)}>
+            <Button
+              label="打开来源"
+              onClick={() => run('open', t.learning ? { task: t.id } : t.link)}
+            >
               <ArrowUpRight />
             </Button>
           )}
@@ -260,7 +263,7 @@ export function SourceInfo({ task: t }: { task: Task }) {
             : clock(t.due)}
       </time>
       {t.link && (
-        <button type="button" onClick={() => run('open', t.link)}>
+        <button type="button" onClick={() => run('open', t.learning ? { task: t.id } : t.link)}>
           打开来源 <ArrowUpRight size={13} />
         </button>
       )}

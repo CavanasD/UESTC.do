@@ -3,6 +3,7 @@ import { date, parseTime, stamp, when } from '../dates.mjs'
 import { termOf } from '../terms.mjs'
 import { courseNameKey } from '../course-name.mjs'
 
+import { courseList } from './links.mjs'
 import { sites } from './sites.mjs'
 const clean = (txt, n = 120) =>
   typeof txt === 'string'
@@ -48,6 +49,7 @@ export function learningPage(site, input, now = Date.now()) {
   const rows = new Map(),
     courses = new Map()
   const fallback = clean(input?.course, 80)
+  const list = courseList(site, input?.list)
   for (const c of Array.isArray(input?.courses) ? input.courses.slice(0, 200) : []) {
     const name = clean(c?.name, 80)
     if (!validTitle(name)) continue
@@ -95,7 +97,7 @@ export function learningPage(site, input, now = Date.now()) {
       course: previous?.course || course,
       title: previous?.title || title,
       term,
-      link: sites[site][0],
+      link: courseList(site, x.list) || list || previous?.link || sites[site][0],
       due: due || previous?.due || '',
       label: [previous?.label, label].filter(Boolean).join(' ').slice(0, 180),
     })

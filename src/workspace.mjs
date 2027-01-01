@@ -8,6 +8,7 @@ import { ElectronSchool } from './school-electron.mjs'
 import { Academic } from './academic.mjs'
 import { WeQ } from './weq.mjs'
 import { Portals } from './portal.mjs'
+import { courseList } from './learning/links.mjs'
 import { BrowserBridge } from './learning/bridge.mjs'
 import { advanceLearning, learningState } from './learning/sync.mjs'
 import { Engine, binaryName, planFor } from './engine.mjs'
@@ -287,6 +288,18 @@ export class Workspace {
         return this.academic.viewTerm(x.key, !!x.force && !demo)
       case 'open': {
         if (demo) return
+        if (x?.task) {
+          const { learning, link } = db.one(x.task)
+          if (
+            learning?.via === 'app' &&
+            link &&
+            link === learning.list &&
+            (link === portals[learning.site]?.[0] || link === courseList(learning.site, link))
+          ) {
+            return this.study.open(learning.site, link)
+          }
+          x = link
+        }
         if (
           ['https://eams.uestc.edu.cn/eams', 'https://eams.uestc.edu.cn/eams/home.action'].includes(
             x,
