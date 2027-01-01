@@ -920,6 +920,14 @@ label.slot-row:hover {
   white-space: nowrap;
   flex: 1;
 }
+.slot-row:not(.unfilled) small {
+  max-width: 27%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11.5px;
+}
 .slot-row.unfilled small {
   color: var(--alert);
 }

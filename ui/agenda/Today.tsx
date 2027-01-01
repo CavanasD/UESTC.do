@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   ArrowUpRight,
-  ChevronsRight,
+  ChevronUp,
   Plus,
   SunMedium,
   Check,
@@ -113,7 +113,9 @@ function TodaySide() {
   )
 }
 export function Today() {
-  const { s, now, day, events, pick, edit, settings, goto } = useCampus()
+  const { s, now, day, events, pick, edit, settings } = useCampus()
+  const [expandedDay, unfold] = useState('')
+  const expanded = expandedDay === day
   const [showDone, expand] = useState(false)
   const [side, toggle] = useState(true)
   const today = now.slice(0, 10)
@@ -132,7 +134,7 @@ export function Today() {
   const later = events.filter(
     (t) => isActive(s, t) && t.due.slice(0, 10) > day && t.due.slice(0, 10) <= last,
   )
-  const upcoming = later.slice(0, 5)
+  const upcoming = expanded ? later : later.slice(0, 5)
   const priority = (a: Task, b: Task) => rank(s, a, b)
   const empty = !s.tasks.length && !s.lessons.length
   const sections: [string, Task[]][] = [
@@ -207,9 +209,13 @@ export function Today() {
                             <span>{title === '未来七天' ? later.length : tasks.length}</span>
                           </h3>
                           {title === '未来七天' && later.length > 5 && (
-                            <button className="quiet" onClick={() => goto('日历', shift(day, 1))}>
-                              查看日历
-                              <ChevronsRight size={14} />
+                            <button
+                              className="quiet"
+                              aria-expanded={expanded}
+                              onClick={() => unfold(expanded ? '' : day)}
+                            >
+                              {expanded ? '收起' : '展开其余 ' + (later.length - 5) + ' 项'}
+                              {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
                             </button>
                           )}
                         </div>
