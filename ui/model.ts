@@ -89,8 +89,13 @@ export function calendarTint(t: Task) {
 }
 export const origin = (t: Task) =>
   t.source?.replace('中国大学 MOOC', '慕课').replace('QQ · ', '') || ''
+const natural = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
 export const ordered = (a: Task, b: Task) =>
-  (a.due || 'z').localeCompare(b.due || 'z') || b.created - a.created
+  (a.due || 'z').localeCompare(b.due || 'z') ||
+  natural.compare(a.course || '', b.course || '') ||
+  (a.sequence ?? Infinity) - (b.sequence ?? Infinity) ||
+  natural.compare(a.title, b.title) ||
+  b.created - a.created
 export function rank(s: AppState, a: Task, b: Task) {
   return (s.plan?.[b.id]?.priority || 0) - (s.plan?.[a.id]?.priority || 0) || ordered(a, b)
 }

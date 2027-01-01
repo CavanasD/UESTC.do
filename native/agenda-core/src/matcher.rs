@@ -1,21 +1,8 @@
+use crate::series::number;
 use crate::{Decision, Message, Task, intent, time};
 use chrono::{Duration, NaiveDateTime};
-use regex::Regex;
-use std::{
-    collections::{BTreeSet, HashMap},
-    sync::LazyLock,
-};
+use std::collections::{BTreeSet, HashMap};
 
-static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?:实验|作业|项目|测验|第|报告|任务|章节|习题|lab|hw)([0-9零一二三四五六七八九十两]{1,4})",
-    )
-    .unwrap()
-});
-fn number(s: &str) -> Option<String> {
-    let v = NUMBER.captures(s)?;
-    Some(time::num(&v[1]).to_string())
-}
 fn grams(s: &str) -> BTreeSet<u64> {
     let c: Vec<_> = s.chars().take(70).collect();
     let mut set: BTreeSet<_> = c
@@ -33,7 +20,7 @@ struct Doc {
     scope: String,
     course: String,
     topic: String,
-    seq: Option<String>,
+    seq: Option<u32>,
     due: String,
     end: String,
     place: String,

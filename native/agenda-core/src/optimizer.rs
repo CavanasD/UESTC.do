@@ -1,8 +1,8 @@
 use crate::{
     Task,
-    capacity::{DAYS, HORIZON, MIN_SESSION, Routine, STEP, Supply, Window},
+    capacity::{DAY, DAYS, HORIZON, MIN_SESSION, Routine, STEP, Supply, Window},
 };
-use std::cmp::Reverse;
+use std::{cmp::Reverse, collections::BTreeMap};
 
 pub(crate) struct Job {
     pub id: usize,
@@ -75,12 +75,12 @@ struct Layout<'a> {
     cost: i64,
 }
 impl<'a> Layout<'a> {
-    fn new(tasks: &'a [Task], supply: &Supply, policy: Routine) -> Self {
+    fn new(tasks: &'a [Task], supply: &Supply, policy: Routine, load: [i64; DAYS]) -> Self {
         Self {
             tasks,
             free: supply.windows.clone(),
             policy,
-            load: [0; DAYS],
+            load,
             previous: [None; DAYS],
             slots: Vec::new(),
             value: 0,
@@ -88,12 +88,19 @@ impl<'a> Layout<'a> {
         }
     }
 
-    fn fit(&self, job: &Job, left: i64, w: Window) -> i64 {
+    fn fit(&self, job: &Job, left: i64, w: Window, style: Strategy) -> i64 {
         let available = w.before(job.deadline);
         if job.atomic {
             return if available >= left { left } else { 0 };
         }
-        let mut duration = available.min(left).min(self.policy.session);
+        let limit = self.policy.session;
+        let mut duration = available.min(left).min(limit);
+        if style == Strategy::Balanced && left > limit {
+            // Prefer two useful sessions over a long session and a short tail.
+            let pieces = (left + limit - 1) / limit;
+            let equal = (left + pieces * STEP - 1) / (pieces * STEP) * STEP;
+            duration = duration.min(equal);
+        }
         // Redistribute a short tail (e.g. 80 -> 65 + 15, not 75 + 5).
         if duration < left && left - duration < MIN_SESSION {
             duration = left - MIN_SESSION;
@@ -102,7 +109,7 @@ impl<'a> Layout<'a> {
     }
 
     fn penalty(&self, r: Reservation, job: &Job) -> i64 {
-        let day = (r.start / 1440) as usize;
+        let day = (r.start / DAY) as usize;
         let duration = r.end - r.start;
         let budget = self.policy.target;
         let load = self.load[day];
@@ -113,7 +120,15 @@ impl<'a> Layout<'a> {
         });
         let margin = (job.deadline - r.end).max(0);
         let risk = if job.atomic { 90 } else { 30 };
-        let waiting = day as i64 * duration * (if self.tasks[r.id].important { 4 } else { 2 });
+        // Delay is relative to the available horizon. Work due next week can
+        // spread out. An urgent or indivisible job retains a strong early bias.
+        let span = ((job.deadline + DAY - 1) / DAY).clamp(1, DAYS as i64);
+        let waiting = day as i64 * duration * 4
+            / if self.tasks[r.id].important || job.atomic {
+                2
+            } else {
+                span.max(2)
+            };
         let fragmentation = if duration < 30 && job.minutes > duration {
             25
         } else {
@@ -137,7 +152,7 @@ impl<'a> Layout<'a> {
                 if w.start >= job.deadline {
                     break;
                 }
-                let n = self.fit(job, left, w);
+                let n = self.fit(job, left, w, style);
                 if n == 0 {
                     continue;
                 }
@@ -159,7 +174,7 @@ impl<'a> Layout<'a> {
                         let pieces = if n == left {
                             0
                         } else {
-                            left.min(self.policy.session) - n
+                            (left.min(self.policy.session) - n).min(MIN_SESSION)
                         };
                         (self.penalty(r, job) + pieces * 4, start)
                     }
@@ -203,6 +218,38 @@ impl<'a> Layout<'a> {
     }
 }
 
+// Sessions with identical constraints and equal lengths can trade places
+// without changing coverage or daily load. Group equal-cost assignments
+// by course, then give the earliest slot to the earliest chapter.
+fn order_series(tasks: &[Task], jobs: &[Job], slots: &mut [Reservation]) {
+    let mut by_task = vec![None; tasks.len()];
+    for (position, job) in jobs.iter().enumerate() {
+        by_task[job.id] = Some((position, job));
+    }
+    let mut groups = BTreeMap::new();
+    for (index, slot) in slots.iter().enumerate() {
+        let Some((position, job)) = by_task[slot.id] else {
+            continue;
+        };
+        if job.atomic || job.minutes != slot.end - slot.start {
+            continue;
+        }
+        let t = &tasks[slot.id];
+        let key = (job.deadline, job.minutes, job.value, t.important);
+        groups
+            .entry(key)
+            .or_insert_with(Vec::new)
+            .push((index, position));
+    }
+    for group in groups.values().filter(|g| g.len() > 1) {
+        let mut order: Vec<_> = group.iter().map(|&(_, p)| p).collect();
+        order.sort_unstable();
+        for (&(index, _), p) in group.iter().zip(order) {
+            slots[index].id = jobs[p].id;
+        }
+    }
+}
+
 // Compare complete feasible layouts, never individual task suggestions in isolation.
 // Stable tie-breaking keeps the timeline invariant under database row reordering.
 pub(crate) fn schedule(
@@ -210,18 +257,19 @@ pub(crate) fn schedule(
     jobs: &[Job],
     supply: &Supply,
     policy: Routine,
+    load: [i64; DAYS],
 ) -> Vec<Reservation> {
     if jobs.is_empty() || supply.windows.is_empty() {
         return vec![];
     }
     let admitted = admit(jobs, supply);
-    let mut best = Layout::new(tasks, supply, policy);
+    let mut best = Layout::new(tasks, supply, policy, load);
     for style in [
         Strategy::Balanced,
         Strategy::Earliest,
         Strategy::ProtectExams,
     ] {
-        let mut layout = Layout::new(tasks, supply, policy);
+        let mut layout = Layout::new(tasks, supply, policy, load);
         let mut order: Vec<_> = (0..jobs.len()).collect();
         order.sort_by_key(|&i| {
             (
@@ -241,5 +289,6 @@ pub(crate) fn schedule(
         }
     }
     best.slots.sort_by_key(|r| r.start);
+    order_series(tasks, jobs, &mut best.slots);
     best.slots
 }

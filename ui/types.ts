@@ -47,6 +47,7 @@ export type Task = {
   examEnd?: string
   seat?: string
   series?: string
+  sequence?: number
   change?: boolean
   created: number
   completedAt?: number
