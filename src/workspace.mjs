@@ -15,7 +15,7 @@ import { Engine, binaryName, planFor } from './engine.mjs'
 import { calendar, portals, syncFeed } from './sources.mjs'
 import { scheduleState, calendarLessons } from './course-cache.mjs'
 import { integration } from './integrations.mjs'
-import { seedDemo } from './demo.mjs'
+import { seedDemo, demoGrades } from './demo.mjs'
 import { Organizer } from './ai/organizer.mjs'
 import { reserve, routineFrom, standardRoutine } from './planning.mjs'
 import { date } from './dates.mjs'
@@ -57,7 +57,14 @@ export class Workspace {
       this.schoolEvent = event
       this.changed()
     }
-    this.academic = new Academic(db, this.changed, this.notify, this.school)
+    this.academic = new Academic(
+      db,
+      this.changed,
+      this.notify,
+      this.school,
+      demo ? null : safeStorage,
+    )
+    if (demo) demoGrades(db, this.academic.grades)
     this.weq = new WeQ(db, bridge, this.changed, (n) => this.inboxAlert(n), safeStorage)
     this.weq.onIdentity = (account, identity) => profiles.bind(id, account, identity)
   }
@@ -291,9 +298,11 @@ export class Workspace {
         db.set('preferences', prefs)
         return prefs
       }
+      case 'grades':
+        return this.academic.grades.read(x)
       case 'viewTerm':
         if (demo && !db.get('courseCache', {})[x.key]) throw Error('体验版提供两个学期')
-        return this.academic.viewTerm(x.key, !!x.force && !demo)
+        return this.academic.viewTerm(x.key, !!x.force && !demo, x.fetchClasses !== false)
       case 'open': {
         if (demo) return
         if (x?.task) {

@@ -1,3 +1,4 @@
+import { GradeBook } from './grades.mjs'
 import { timetableTerm } from './term-reader.mjs'
 import { validTerm } from './terms.mjs'
 import {
@@ -234,8 +235,9 @@ export function scanScript(labels = null) {
   )
 }
 export class Academic {
-  constructor(db, changed, alert, school) {
+  constructor(db, changed, alert, school, storage) {
     Object.assign(this, { db, changed, alert, school })
+    this.grades = new GradeBook(db, storage)
     school.onAuthorized = async () => {
       const v = this.version
       await this.authorized()
@@ -248,6 +250,7 @@ export class Academic {
     return {
       ...this.db.get('eams', {}),
       busy: !!this.running,
+      gradeTerms: this.grades.terms(),
       semester:
         this.db.get('termStarts', {})[currentTerm(this.db)] ||
         this.db.get('semester') ||
@@ -256,6 +259,7 @@ export class Academic {
   }
   stop() {
     this.version++
+    this.grades.close()
     if (this.school.child) void this.school.send('stop').catch(() => {})
     this.running = null
     this.browsing = null
@@ -264,6 +268,7 @@ export class Academic {
     this.stop()
     this.db.set('eams', {})
     this.db.set('grades', null)
+    this.grades.clear()
     this.db.set('academicIndex', {})
     this.db.set('electionsInitialized', false)
   }
@@ -305,12 +310,12 @@ export class Academic {
     this.changed()
     return this.running
   }
-  async viewTerm(key, force = false) {
+  async viewTerm(key, force = false, fetchClasses = true) {
     if (!validTerm(key)) throw Error('无效学期')
     const { db, school } = this
     db.set('viewTerm', key)
     this.changed()
-    if (db.get('courseCache', {})[key] && !force) return
+    if (!fetchClasses || (db.get('courseCache', {})[key] && !force)) return
     const v = this.version
     if (!this.status().enabled || this.status().expired) throw Error('请先登录教务系统')
     if (this.running) await this.running
@@ -473,7 +478,9 @@ export class Academic {
       if (!valid()) return
       const changed = applyAcademic(db, [...rows.values()]) + applyElections(db, [...logs.values()])
       if (found.has('成绩') && !grades.size && !db.get('grades')) db.set('grades', {})
-      const response = grades.size ? gradeChanges(db, [...grades.values()]) : ''
+      const entries = [...grades.values()]
+      const response = grades.size ? gradeChanges(db, entries) : ''
+      if (entries.length) void this.grades.record(entries, currentTerm(db))
       const score = Number(response.match(/发现 (\d+)/)?.[1] || 0)
       const missing = Object.keys(modules).filter((k) => !found.has(k))
       missing.push(...missedExams)

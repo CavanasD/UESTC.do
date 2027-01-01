@@ -1,6 +1,19 @@
 import { date, shift, dow } from './dates.mjs'
 import { termOf, periods, bells, estimatedStart } from './terms.mjs'
 
+export function demoGrades(db, book) {
+  const term = db.get('demoTerm')
+  void book.record(
+    [
+      ['计算机网络', '91', 'a', term, '3.0', '3.9'],
+      ['数据结构与算法', '87', 'b', term, '4.0', '3.6'],
+      ['程序设计实验', '优秀', 'c', term, '1.0', '4.0'],
+      ['大学英语', '85', 'd', term, '2.0', '3.5'],
+    ],
+    term,
+  )
+}
+
 export function seedDemo(db) {
   const day = date(),
     monday = shift(day, 1 - dow(day))
