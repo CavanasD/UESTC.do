@@ -103,6 +103,7 @@ export function extract(text, at = Date.now()) {
 export const defaults = {
   待办: [1440, 120],
   课程: [15],
+  日程: [10],
   考试: [10080, 1440, 90],
   选课: [1440, 10, 0],
   通知: [],
