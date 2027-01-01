@@ -44,26 +44,34 @@ function EventDetails({ anchor, event, close }: Selection & { close: () => void 
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || !anchor.isConnected) return close()
-    const rect = anchor.getBoundingClientRect()
-    const margin = 10
-    const right = rect.right + margin
-    const left = rect.left - el.offsetWidth - margin
-    const x =
-      right + el.offsetWidth <= innerWidth - margin
-        ? right
-        : left >= margin
-          ? left
-          : Math.max(margin, (innerWidth - el.offsetWidth) / 2)
-    const y = Math.max(
-      margin,
-      Math.min(
-        innerHeight - margin - el.offsetHeight,
-        rect.top + rect.height / 2 - el.offsetHeight / 2,
-      ),
-    )
-    el.style.left = x + 'px'
-    el.style.top = y + 'px'
-    el.style.transformOrigin = (x === right ? 'left' : x === left ? 'right' : 'center') + ' center'
+    const place = () => {
+      if (!anchor.isConnected) return close()
+      const rect = anchor.getBoundingClientRect()
+      const frame = anchor.closest('.time-scroll, .main-scroll')?.getBoundingClientRect()
+      if (frame && (rect.bottom < frame.top || rect.top > frame.bottom)) return close()
+
+      const margin = 10
+      const right = rect.right + margin
+      const left = rect.left - el.offsetWidth - margin
+      const x =
+        right + el.offsetWidth <= innerWidth - margin
+          ? right
+          : left >= margin
+            ? left
+            : Math.max(margin, (innerWidth - el.offsetWidth) / 2)
+      const y = Math.max(
+        margin,
+        Math.min(
+          innerHeight - margin - el.offsetHeight,
+          rect.top + rect.height / 2 - el.offsetHeight / 2,
+        ),
+      )
+      el.style.left = x + 'px'
+      el.style.top = y + 'px'
+      el.style.transformOrigin =
+        (x === right ? 'left' : x === left ? 'right' : 'center') + ' center'
+    }
+    place()
     el.focus({ preventScroll: true })
     const outside = (e: Event) => {
       if (!el.contains(e.target as Node)) close()
@@ -80,16 +88,16 @@ function EventDetails({ anchor, event, close }: Selection & { close: () => void 
       }
     }
     document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('scroll', outside, true)
+    document.addEventListener('scroll', place, true)
     document.addEventListener('keydown', key, true)
     document.addEventListener('focusin', outside, true)
-    window.addEventListener('resize', close)
+    window.addEventListener('resize', place)
     return () => {
       document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('scroll', outside, true)
+      document.removeEventListener('scroll', place, true)
       document.removeEventListener('keydown', key, true)
       document.removeEventListener('focusin', outside, true)
-      window.removeEventListener('resize', close)
+      window.removeEventListener('resize', place)
     }
   }, [anchor, item?.id])
   if (!item) return null
