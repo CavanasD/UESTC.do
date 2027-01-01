@@ -34,6 +34,18 @@
     transform: scale(0.97) translateY(7px);
   }
 }
+.reminders-sheet {
+  width: 450px;
+}
+.reminders-sheet > .main-scroll {
+  padding: 4px 20px 14px;
+}
+.reminders-sheet .dialog-head > svg {
+  color: var(--accent);
+}
+.reminders-sheet .task:last-child::after {
+  display: none;
+}
 .editor {
   width: 466px;
 }
