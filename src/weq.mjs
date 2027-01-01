@@ -17,12 +17,13 @@ export class WeQ {
   available(mode = this.db.get('weq', {}).mode) {
     return mode === 'desktop' || this.bridge.status().ready
   }
-  checkVault() {
+  async checkVault(rev) {
     if (
-      !this.vault?.isEncryptionAvailable() ||
-      this.vault.getSelectedStorageBackend?.() === 'basic_text'
+      ['basic_text', 'unknown'].includes(this.vault?.getSelectedStorageBackend?.()) ||
+      !(await this.vault?.isAsyncEncryptionAvailable())
     )
       throw Error('系统密钥存储不可用，请启用并解锁系统密钥存储后重试')
+    if (rev !== this.revision) throw Error('连接已取消')
   }
   state() {
     const { mode } = this.db.get('weq', {})
@@ -100,8 +101,8 @@ export class WeQ {
     return groups
   }
   async pair(port, credential) {
-    this.checkVault()
     const rev = this.revision
+    await this.checkVault(rev)
     const secret = credential.trim()
     const { account, groups } = await localWeQ(port, secret, null, async (client, account) => ({
       account,
@@ -109,21 +110,24 @@ export class WeQ {
     }))
     if (rev !== this.revision) throw Error('连接已取消')
     if (!groups.length) throw Error('WeQ 未返回群列表，请核对账号')
-    const sealed = this.vault.encryptString(secret).toString('base64')
+    const sealed = (await this.vault.encryptStringAsync(secret)).toString('base64')
+    if (rev !== this.revision) throw Error('连接已取消')
     this.disconnect()
     this.db.set('weq', { mode: 'desktop', port, account, sealed })
     this.allowed = new Map(groups.map((g) => [g.id, g.name]))
     return groups
   }
-  desktop(read) {
+  async desktop(read) {
+    const rev = this.revision
     const { port, account, sealed } = this.db.get('weq', {})
-    this.checkVault()
+    await this.checkVault(rev)
     let secret
     try {
-      secret = this.vault.decryptString(Buffer.from(sealed, 'base64'))
+      secret = (await this.vault.decryptStringAsync(Buffer.from(sealed, 'base64'))).result
     } catch {
       throw Error('无法打开已保存的 WeQ 授权，请解锁系统密钥存储或重新连接')
     }
+    if (rev !== this.revision) throw Error('连接已取消')
     return localWeQ(port, secret, account, read)
   }
   async directory() {

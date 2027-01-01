@@ -110,7 +110,6 @@ async function main() {
     changed()
   }
   if (mac) await bridge.refresh()
-  weq.start()
   const helper = join(app.isPackaged ? process.resourcesPath : __dirname, 'CampusSchool')
   const temporary = !app.isPackaged && !!process.env.UESTC_TEST_DATA
   const useWebKit =
@@ -433,6 +432,7 @@ async function main() {
     }
   })
   await window.loadFile(join(__dirname, 'index.html'))
+  weq.start()
   if (process.argv.includes('--school-login')) void launchSchool()
   setInterval(tick, 15000)
   setInterval(() => void academic.sync(), 60000)
