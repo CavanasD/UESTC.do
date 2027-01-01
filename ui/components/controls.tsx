@@ -162,11 +162,13 @@ export function Header({
   meta,
   children,
   controls = true,
+  syncAction,
 }: {
   title: string
   meta?: ReactNode
   children?: ReactNode
   controls?: boolean
+  syncAction?: ReactNode
 }) {
   const { s, edit, search, run, view, day, notify } = useCampus()
   const [busy, wait] = useState(false)
@@ -193,16 +195,17 @@ export function Header({
           <Button label={'搜索  ' + mod + 'K'} onClick={search}>
             <Search />
           </Button>
-          {!s.demo && (
-            <Button
-              label="同步"
-              className="refresh-btn"
-              disabled={busy || s.academic.busy}
-              onClick={refresh}
-            >
-              <RefreshCw className={busy || s.academic.busy ? 'spin' : ''} />
-            </Button>
-          )}
+          {!s.demo &&
+            (syncAction ?? (
+              <Button
+                label="同步"
+                className="refresh-btn"
+                disabled={busy || s.academic.busy}
+                onClick={refresh}
+              >
+                <RefreshCw className={busy || s.academic.busy ? 'spin' : ''} />
+              </Button>
+            ))}
           <button
             type="button"
             className="primary create"
