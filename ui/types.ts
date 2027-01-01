@@ -29,7 +29,10 @@ export type AppState = {
     connected: boolean
     last: number
     mode?: 'file' | 'notices' | 'desktop'
-    progress?: Record<string, { latest: number; checked: number; backfilling: boolean }>
+    progress?: Record<
+      string,
+      { latest: number; checked: number; backfilling: boolean; failed?: boolean; skipped?: boolean }
+    >
   }
   bridge: { ready: boolean; checked: number; expires: number; error: string }
   feeds: Record<string, { url: string; keywords: string }>

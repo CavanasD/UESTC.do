@@ -43,6 +43,8 @@ export async function weqFixture() {
       ])
     assert.equal(name, 'get_messages')
     assert.equal(args.kind, 'group')
+    if (state.second && args.conv === '10002')
+      return result({ kind: 'group', conv: args.conv, messages: [], hasMore: false })
     assert.equal(args.conv, '10001')
     assert.equal(args.includeIds, true)
     if (state.fail && args.before) return send({ isError: true })
@@ -53,7 +55,11 @@ export async function weqFixture() {
       ...meta,
     })
     const messages = args.before
-      ? [row(1, '明天交历史作业', 9 * 86400), row(2, '实验报告改到周五下午五点提交', 4 * 86400)]
+      ? [
+          row(0, '明天提交作业', 1, { sendTime: '0' }),
+          row(1, '明天交历史作业', 9 * 86400),
+          row(2, '实验报告改到周五下午五点提交', 4 * 86400),
+        ]
       : [
           row(3, '下周有考试', 360, { recall: true }),
           row(4, '明天抽查作业', 240, { deletedKind: 'qq' }),

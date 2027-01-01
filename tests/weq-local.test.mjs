@@ -68,3 +68,17 @@ test('本机 WeQ 中断时保留翻页进度，重试后继续，拒绝错误会
   await assert.rejects(q.poll(), /所选群不符/)
   assert.equal(db.all().length, 2)
 })
+test('缺失时间不阻止同页消息，某群异常不阻止其他关注群', async (t) => {
+  const { q, db, state, groups } = await fixture(t)
+  state.second = true
+  state.fail = true
+  q.select(groups, 7)
+  await assert.rejects(q.poll(), /查询失败/)
+  assert.equal(q.state().progress['10001'].failed, true)
+  assert.equal(q.state().progress['10002'].failed, false)
+  state.fail = false
+  await q.poll()
+  assert.equal(q.state().progress['10001'].skipped, true)
+  assert.equal(q.state().progress['10001'].failed, false)
+  assert.equal(db.all().length, 2)
+})
