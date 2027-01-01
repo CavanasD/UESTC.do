@@ -68,6 +68,7 @@ function commitPage(store, decisions, batch, fresh, previous) {
     outputs.add(d.id)
     if (old) related.set('@' + ref, old.id)
     if (old && !editable(old)) continue
+    if (item.recalled && !d.context.some((id) => !fresh.get(id)?.recalled)) continue
     const record = 'qq:item:' + ref
     if (d.duplicate) {
       if (target) related.set('@' + ref, target)
@@ -154,7 +155,8 @@ function commitPage(store, decisions, batch, fresh, previous) {
     else if (info.state === 'inbox') added++
   }
   for (const m of batch) {
-    const { key } = fresh.get(m.id)
+    const { key, recalled } = fresh.get(m.id)
+    if (recalled) continue
     // Keep old low-confidence rows recoverable under History. A user's
     // accepted, edited or explicitly restored task always wins.
     const old = previous.get(m.id + ':0')
@@ -205,10 +207,14 @@ async function analyzePage(store, batch, fresh, active) {
           (scopes.has(t.scope) || courses.has(courseNameKey(t.course))),
       )
       .slice(0, 2400)
-    const { decisions } = await store.engine.run({ messages: batch, tasks: facts(known) })
+    const { decisions, carry = [] } = await store.engine.run({
+      messages: batch,
+      tasks: facts(known),
+    })
     if (!active()) throw Error('连接已取消')
     if (revision !== store.revision) continue
-    return store.transaction(() => commitPage(store, decisions, batch, fresh, previous))
+    const stats = store.transaction(() => commitPage(store, decisions, batch, fresh, previous))
+    return { ...stats, carry: carry.map((i) => decisions[i]) }
   }
   throw Error('日程正在更新，请重试')
 }
@@ -245,41 +251,47 @@ export async function ingestMessages(
   tails.set(store, memory)
   const now = Math.floor(Date.now() / 1000)
   for (const [scope, previous] of memory)
-    if (previous.message.sent < now - 120) memory.delete(scope)
+    if (previous[0].message.sent < now - 120) memory.delete(scope)
+  const carry = new Map(report ? [] : memory)
   const messages = [...fresh.values()]
     .map((v) => v.message)
     .sort((a, b) => a.scope.localeCompare(b.scope) || a.sent - b.sent)
   let n = 0
   for (let i = 0; i < messages.length; i += PAGE) {
     if (!active()) return n
-    const batch = messages.slice(i, i + PAGE)
-    // Carry one preceding same-group line across page and incremental poll boundaries.
-    // Only short-lived memory is used for lines that did not create a task.
-    const first = batch[0]
-    const previous = i ? messages[i - 1] : !report && memory.get(first.scope)?.message
-    if (
-      previous &&
-      previous.scope === first.scope &&
-      previous.speaker &&
-      previous.speaker === first.speaker &&
-      previous.id !== first.id &&
-      first.sent >= previous.sent &&
-      first.sent - previous.sent <= 120
-    ) {
-      const entry = fresh.get(previous.id) || memory.get(first.scope)
-      fresh.set(previous.id, { ...entry, seen: true })
-      batch.unshift(previous)
+    const page = messages.slice(i, i + PAGE)
+    const scopes = Map.groupBy(page, (m) => m.scope)
+    const context = []
+    // Carry only the live notice and its accepted details for each group.
+    // Acknowledgements never become tasks or persist between requests.
+    for (const [scope, list] of scopes) {
+      const prior = carry.get(scope)
+      if (!prior) continue
+      const age = list[0].sent - prior[0].message.sent
+      if (age < 0 || age > 120 || prior.at(-1).message.sent > list[0].sent) continue
+      for (const entry of prior) {
+        const { message } = entry
+        fresh.set(message.id, { ...entry, seen: true, recalled: true })
+        context.push(message)
+      }
     }
+    const batch = context.concat(page)
     const stats = await analyzePage(store, batch, fresh, active)
     if (!active()) return n
     n += stats.added
     if (report) report.updated += stats.updated
-    for (const m of batch)
-      if (
-        m.sent >= now - 120 &&
-        (!memory.has(m.scope) || memory.get(m.scope).message.sent <= m.sent)
-      )
-        memory.set(m.scope, fresh.get(m.id))
+    for (const scope of scopes.keys()) carry.delete(scope)
+    for (const d of stats.carry) {
+      const entries = [d.id, ...d.context].map((id) => fresh.get(id))
+      carry.set(entries[0].message.scope, entries)
+    }
+    for (const [scope, list] of scopes) {
+      const latest = list.at(-1).sent
+      if (latest < now - 120 || memory.get(scope)?.at(-1).message.sent > latest) continue
+      const next = carry.get(scope)
+      if (next && next[0].message.sent >= now - 120) memory.set(scope, next)
+      else memory.delete(scope)
+    }
   }
   if (missing.size && active())
     store.set('missing', [...new Set([...store.get('missing', []), ...missing])])
