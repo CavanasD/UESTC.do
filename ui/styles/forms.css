@@ -874,3 +874,52 @@ dialog .toast {
 dialog.editor .toast {
   bottom: 68px;
 }
+.organize .tabs {
+  margin-left: 7px;
+}
+.organize .tabs button {
+  font-size: 12px;
+  min-width: 74px;
+}
+.plan-choices h3 {
+  color: var(--fg);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  padding: 12px 4px 5px;
+}
+.plan-choices h3 span,
+.slot-row time {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.slot-row {
+  display: flex;
+  align-items: center;
+  padding: 10px 5px;
+  gap: 13px;
+  border-radius: 7px;
+  font-size: 13px;
+  min-width: 0;
+}
+label.slot-row {
+  cursor: pointer;
+}
+label.slot-row:hover {
+  background: var(--hover-light);
+}
+.slot-row time {
+  min-width: 76px;
+  font-variant-numeric: tabular-nums;
+}
+.slot-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.slot-row.unfilled small {
+  color: var(--alert);
+}
