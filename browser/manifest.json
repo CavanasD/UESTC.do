@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "version": "0.3.0",
+  "name": "UESTC.do · 课程同步",
+  "description": "将学习通、中国大学 MOOC、雨课堂的可见任务与进度同步到本机 UESTC.do。",
+  "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "action": { "default_popup": "popup.html", "default_icon": "icon.png" },
+  "icons": { "128": "icon.png" },
+  "background": { "service_worker": "worker.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.icourse163.org/*",
+        "https://*.chaoxing.com/*",
+        "https://*.chaoxing.cn/*",
+        "https://*.yuketang.cn/*"
+      ],
+      "all_frames": true,
+      "run_at": "document_idle",
+      "js": ["list.js"]
+    }
+  ]
+}

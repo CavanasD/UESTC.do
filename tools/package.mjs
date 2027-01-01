@@ -51,7 +51,11 @@ const paths = await packager({
   overwrite: true,
   appBundleId: 'campus.uestcdo.desktop',
   asar: true,
-  extraResource: [join('build', binaryName), ...(mac ? ['build/CampusSchool'] : [])],
+  extraResource: [
+    join('build', 'companion'),
+    join('build', binaryName),
+    ...(mac ? ['build/CampusSchool'] : []),
+  ],
   platform,
   arch,
   icon: mac ? 'build/app.icns' : windows ? 'build/app.ico' : undefined,
@@ -64,6 +68,7 @@ const paths = await packager({
       !!p &&
       (!/^\/(build(\/|$)|package\.json$)/.test(p) ||
         p.includes('app.iconset') ||
+        p.startsWith('/build/companion') ||
         p.endsWith('/CampusSchool') ||
         p.endsWith('/' + binaryName))
     )
