@@ -34,16 +34,16 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
   const { s, edit, run, byId, organize } = useCampus()
   const [target, choose] = useState(t.decision?.related || '')
   const ref = byId.get(target)
-  const linked = ref && ref.state === 'open'
+  const linked = ref && ['open', 'late'].includes(ref.state) && !ref.parentId
   const change = t.decision?.action === 'cancel' ? '取消安排' : '更新安排'
   const submit = async () => {
     if (linked)
       await run('merge', { id: t.id, target, data: t }, '已' + change, true).catch(() => {})
-    else if (t.decision?.action === 'cancel') edit(t)
-    else await run('action', { id: t.id, op: 'accept' }, '已加入待办', true).catch(() => {})
+    else if (t.decision?.action !== 'cancel')
+      await run('action', { id: t.id, op: 'accept' }, '已加入待办', true).catch(() => {})
   }
   const sources = s.tasks
-    .filter((a) => a.id !== t.id && a.state === 'open')
+    .filter((a) => a.id !== t.id && ['open', 'late'].includes(a.state) && !a.parentId)
     .sort((a, b) => Number(b.course === t.course) - Number(a.course === t.course))
   const message = t.notes?.trim()
   return (
@@ -158,7 +158,7 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
               disabled={!linked && t.decision?.action === 'cancel'}
             >
               <Check />
-              {linked ? change : '加入待办'}
+              {linked ? change : t.decision?.action === 'cancel' ? '选择原安排' : '加入待办'}
             </button>
           </>
         )}
