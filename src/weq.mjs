@@ -31,6 +31,7 @@ export class WeQ {
     return {
       mode,
       connected: !!mode,
+      unlocking: !!this.unlocking,
       groups: this.db.get('selected', []),
       missing: this.db.get('missing', []),
       last: this.db.get('lastQQ'),
@@ -50,6 +51,8 @@ export class WeQ {
   }
   stop() {
     this.revision++
+    this.unlocking = false
+    this.needsReview = false
     forgetContext(this.db)
     clearTimeout(this.timer)
     this.timer = null
@@ -76,16 +79,13 @@ export class WeQ {
       } catch {}
     }
     this.interval = setInterval(run, mode === 'notices' ? 3500 : 45000)
-    run()
-    // Older versions retained candidates without a message timestamp. Migrate the
-    // existing selection once; never increase the user's original lookback.
-    if (
+    // Migrate old candidates after the first successful incremental read,
+    // even if WeQ or the system vault was unavailable at startup.
+    this.needsReview =
       mode === 'desktop' &&
       !this.db.get('qqReviewV1') &&
       this.db.all().some((t) => t.state === 'inbox' && !t.sent && t.source.startsWith('QQ · '))
-    ) {
-      void this.recheck().catch(() => {})
-    }
+    run()
   }
   disconnect() {
     this.stop()
@@ -138,12 +138,26 @@ export class WeQ {
   async desktop(read) {
     const rev = this.revision
     const { port, account, sealed } = this.db.get('weq', {})
-    await this.checkVault(rev)
+    const pending = setTimeout(() => {
+      if (rev !== this.revision) return
+      this.unlocking = true
+      this.changed()
+    }, 1800)
     let secret
     try {
-      secret = (await this.vault.decryptStringAsync(Buffer.from(sealed, 'base64'))).result
-    } catch {
-      throw Error('无法打开已保存的 WeQ 授权，请解锁系统密钥存储或重新连接')
+      await this.checkVault(rev)
+      const decrypted = await this.vault
+        .decryptStringAsync(Buffer.from(sealed, 'base64'))
+        .catch(() => {
+          throw Error('无法打开已保存的 WeQ 授权，请解锁系统密钥存储或重新连接')
+        })
+      secret = decrypted.result
+    } finally {
+      clearTimeout(pending)
+      if (rev === this.revision && this.unlocking) {
+        this.unlocking = false
+        this.changed()
+      }
     }
     if (rev !== this.revision) throw Error('连接已取消')
     return localWeQ(port, secret, account, (client, id) => {
@@ -253,6 +267,7 @@ export class WeQ {
     const requireCurrent = () => {
       if (!active()) throw Error('连接已取消')
     }
+    this.needsReview = false
     this.reviewRev = rev
     this.review = (async () => {
       if (this.pollingRev === rev && this.polling) await this.polling
@@ -425,7 +440,8 @@ export class WeQ {
     }
     if (rev !== this.revision) return 0
     const recover = !!this.error
-    this.db.set('lastQQ', start)
+    this.db.set('lastQQ', Date.now())
+    if (mode === 'desktop' && this.needsReview) void this.recheck().catch(() => {})
     this.error = ''
     if (n || recover || !last || mode !== 'notices') this.changed()
     if (n) this.incoming(n)

@@ -119,6 +119,7 @@ export type AppState = {
   lessons: Task[]
   plan: Record<string, Plan> | null
   weq: {
+    unlocking: boolean
     groups: Group[]
     missing: string[]
     error: string

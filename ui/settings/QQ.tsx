@@ -104,7 +104,9 @@ export function QQ() {
     <>
       <div className="section-title">
         <h2>QQ 群聊</h2>
-        {busy ? (
+        {q.unlocking ? (
+          <small role="status">{mac ? '等待钥匙串授权' : '等待系统授权'}</small>
+        ) : busy ? (
           <Spinner />
         ) : (
           q.connected && (
@@ -154,7 +156,7 @@ export function QQ() {
           )}
         </section>
       )}
-      {q.error && <p className="warning">{q.error}</p>}
+      {!q.unlocking && q.error && <p className="warning">{q.error}</p>}
       {q.connected && !list && (
         <section>
           <div className="setting-row">
@@ -164,7 +166,7 @@ export function QQ() {
             </div>
             <Button
               label="立即同步"
-              disabled={busy}
+              disabled={busy || q.unlocking}
               onClick={() =>
                 submit(async () => {
                   const n = await run('poll')
@@ -177,6 +179,7 @@ export function QQ() {
             {q.mode !== 'notices' && (
               <button
                 className="plain"
+                disabled={busy || q.unlocking}
                 onClick={() =>
                   submit(async () => {
                     const rows = await run('directory')
@@ -214,7 +217,7 @@ export function QQ() {
           })}
           {q.mode === 'desktop' && q.groups.length > 0 && (
             <button
-              disabled={busy}
+              disabled={busy || q.unlocking}
               className="quiet recheck"
               onClick={() =>
                 submit(async () => {
