@@ -1,3 +1,4 @@
+import { target } from './targets.mjs'
 import { buildSchool } from './school.mjs'
 import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
@@ -6,8 +7,11 @@ import { Resvg } from '@resvg/resvg-js'
 import { componentFile } from '../src/component.mjs'
 rmSync('build', { recursive: true, force: true })
 mkdirSync('build')
-buildSchool('build/CampusSchool')
-execFileSync('codesign', ['--force', '--sign', '-', 'build/CampusSchool'])
+const { mac } = target()
+if (mac) {
+  buildSchool('build/CampusSchool')
+  execFileSync('codesign', ['--force', '--sign', '-', 'build/CampusSchool'])
+}
 for (const name of ['index.html', 'portal.html', 'toolbar.js', 'logo.svg'])
   copyFileSync('ui/' + name, 'build/' + name)
 for (const [path, name] of [
@@ -15,7 +19,7 @@ for (const [path, name] of [
   ['portal-preload', 'portal'],
 ])
   copyFileSync('src/' + path + '.cjs', 'build/' + name + '.cjs')
-if (existsSync('.private/' + componentFile))
+if (mac && existsSync('.private/' + componentFile))
   copyFileSync('.private/' + componentFile, 'build/' + componentFile)
 const logo = readFileSync('ui/logo.svg')
 for (const [name, width] of [
