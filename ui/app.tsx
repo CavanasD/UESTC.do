@@ -316,6 +316,7 @@ function App() {
         ])
         if (
           ![
+            'grades',
             'models',
             'testAI',
             'directory',

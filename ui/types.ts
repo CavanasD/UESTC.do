@@ -169,6 +169,7 @@ export type AppState = {
   checked: Record<string, number>
   sites: Record<string, number>
   academic: {
+    gradeTerms: string[]
     enabled?: boolean
     expired?: boolean
     busy: boolean
