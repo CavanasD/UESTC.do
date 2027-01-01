@@ -1,9 +1,13 @@
 name: Desktop
 on:
   pull_request:
-  push:
-    branches: [dev, main]
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -38,5 +42,9 @@ jobs:
         run: npm run smoke:release
       - if: runner.os == 'Linux'
         run: |
+          helper=/opt/google/chrome/chrome-sandbox
+          test -u "$helper"
+          ln -sf "$helper" node_modules/electron/dist/chrome-sandbox
+          for app in release/*/*-linux-*; do ln -sf "$helper" "$app/chrome-sandbox"; done
           xvfb-run -a npm run test:academic:portable
           xvfb-run -a npm run smoke:release
