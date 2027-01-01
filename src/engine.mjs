@@ -1,11 +1,9 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
-import { createHash } from 'node:crypto'
 import { courseNameKey } from './course-name.mjs'
 
 export const binaryName = 'agenda-worker' + (process.platform === 'win32' ? '.exe' : '')
-export const digest = (value) => createHash('sha256').update(value).digest('hex')
 
 // A single ordered, back-pressured pipe. No app database, network config or secrets go to the worker.
 export class Engine {
