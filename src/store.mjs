@@ -1,6 +1,7 @@
+import { defaultEngine } from './engine.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import { stamp, defaults, when, extract, shift } from './dates.mjs'
+import { stamp, defaults, when, shift } from './dates.mjs'
 const clean = (s, n = 120) => (typeof s === 'string' ? s.trim().slice(0, n) : '')
 export function validate(d) {
   const title = clean(d.title)
@@ -43,7 +44,9 @@ function alarms(task, now) {
   return [...new Set(times.map((t) => Math.max(t, now)))]
 }
 export class Store {
-  constructor(file = ':memory:') {
+  constructor(file = ':memory:', engine = defaultEngine) {
+    this.engine = engine
+    this.revision = 0
     this.db = new DatabaseSync(file)
     this.db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY,v TEXT);
@@ -83,12 +86,14 @@ export class Store {
     return JSON.parse(r.body)
   }
   put(t) {
+    this.revision++
     this.db
       .prepare('INSERT INTO tasks VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body')
       .run(t.id, JSON.stringify(t))
     return t
   }
   remove(id) {
+    this.revision++
     this.db.prepare('DELETE FROM tasks WHERE id=?').run(id)
   }
   save(d, opts = {}) {
@@ -195,35 +200,6 @@ export class Store {
         this.mark(row.key)
         n++
       }
-    })
-    return n
-  }
-  messages(result, account, groups) {
-    let n = 0
-    const missing = new Set(result.gaps || [])
-    this.transaction(() => {
-      for (const e of result.events.sort((a, b) => a.sendTime - b.sendTime)) {
-        const group = groups.find((g) => g.id === e.convId)
-        if (!group) continue
-        if (e.type === 'mass') {
-          missing.add(e.convId)
-          continue
-        }
-        if (e.sendTime < group.since) continue
-        const k = 'qq:' + account + ':' + group.id + ':' + e.msgId
-        if (this.seen(k)) continue
-        const d = extract(e.text, e.sendTime * 1000)
-        if (d) {
-          if (d.link && !URL.canParse(d.link)) d.link = ''
-          this.save(
-            { ...d, course: group.course },
-            { source: 'QQ · ' + group.name, inbox: true, change: d.change },
-          )
-          n++
-        }
-        this.mark(k)
-      }
-      if (missing.size) this.set('missing', [...new Set([...this.get('missing', []), ...missing])])
     })
     return n
   }

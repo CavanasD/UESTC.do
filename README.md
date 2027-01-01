@@ -6,7 +6,7 @@
 
 ## 运行
 
-使用 Node.js 24+，macOS 另需 Xcode 命令行工具。
+使用 Node.js 24+ 和 Rust stable，macOS 另需 Xcode 命令行工具。
 
 ```sh
 npm ci
