@@ -102,6 +102,7 @@ export function facts(tasks) {
       signature,
       parentId,
       organized,
+      learning,
       minutes,
       important,
       deadlineOnly,
@@ -119,7 +120,10 @@ export function facts(tasks) {
       signature,
       parentId,
       estimatedByModel: !!organized,
-      minutes,
+      minutes:
+        kind === '考试' && learning?.limitMinutes
+          ? Math.max(minutes || 0, learning.limitMinutes)
+          : minutes,
       important,
       deadlineOnly,
     }),

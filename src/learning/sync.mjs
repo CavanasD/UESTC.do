@@ -1,6 +1,7 @@
 import { alarms } from '../store.mjs'
 import { defaults, when } from '../dates.mjs'
 import { normalizeExam } from '../exams.mjs'
+import { courseNameKey } from '../course-name.mjs'
 import { learningPage, mirrorKey } from './records.mjs'
 import { preferredList } from './links.mjs'
 import { learningSites, sites } from './sites.mjs'
@@ -30,6 +31,18 @@ export function syncLearning(db, site, input, options = {}) {
 
 function matchRow(row, existing, byIdentity, mirrors, now) {
   if (existing.has(row.key)) return existing.get(row.key)
+  if (row.summaryOnly) {
+    const key = (s) => s.normalize('NFKC').replace(/\s/g, '').toLowerCase()
+    const title = key(row.title)
+    const matches = [...existing.values()].filter((t) => {
+      if (t.kind !== '考试' || t.learning.term !== row.term || key(t.title) !== title) return false
+      const name = courseNameKey(t.course)
+      return (
+        name && (name === courseNameKey(row.course) || (name.length >= 3 && title.includes(name)))
+      )
+    })
+    return matches.length === 1 ? matches[0] : undefined
+  }
   if (row.mirror && mirrors.get(row.mirror)) return mirrors.get(row.mirror)
   // A revised January deadline can move to a new term. Never combine yearly repeats.
   const near = (byIdentity.get(row.identity) || []).filter((t) => {
@@ -60,13 +73,15 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
       byIdentity.get(id).push(t)
     }
     const pending = rows.map((r) => ({ r, t: matchRow(r, existing, byIdentity, mirrors, now) }))
-    const observations = pending.map(({ r, t }) => ({
-      id: r.key,
-      label: r.label,
-      due: r.due || t?.learning.due || '',
-      previous: t?.learning.state || '',
-      previousDue: t?.learning.due || '',
-    }))
+    const observations = pending
+      .filter(({ r }) => !r.summaryOnly)
+      .map(({ r, t }) => ({
+        id: r.key,
+        label: r.label,
+        due: r.due || t?.learning.due || '',
+        previous: t?.learning.state || '',
+        previousDue: t?.learning.due || '',
+      }))
     const progress = new Map()
     if (observations.length) {
       const result = await db.engine.run({ now: Math.floor(now / 1000), observations })
@@ -79,6 +94,20 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
         updated = 0,
         total = 0
       for (const { t, r } of pending) {
+        const limitMinutes = r.limitMinutes || t?.learning.limitMinutes
+        const singleAttempt = r.singleAttempt || t?.learning.singleAttempt
+        const changedLimits =
+          !!t &&
+          (limitMinutes !== t.learning.limitMinutes || singleAttempt !== t.learning.singleAttempt)
+        if (r.summaryOnly) {
+          if (!t || t.kind !== '考试') continue
+          total++
+          if (changedLimits) {
+            db.put({ ...t, learning: { ...t.learning, limitMinutes, singleAttempt } })
+            updated++
+          }
+          continue
+        }
         const p = progress.get(r.key)
         if (
           !p ||
@@ -104,8 +133,17 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
           prior.due === remoteDue &&
           prior.state === p.state
         ) {
-          if (list !== source || (prior.via !== channel && list !== sites[site][0])) {
-            db.put({ ...t, link, learning: { ...prior, list, via: channel } })
+          if (
+            changedLimits ||
+            list !== source ||
+            (prior.via !== channel && list !== sites[site][0])
+          ) {
+            db.put({
+              ...t,
+              link,
+              learning: { ...prior, list, via: channel, limitMinutes, singleAttempt },
+            })
+            if (changedLimits) updated++
           }
           continue
         }
@@ -118,6 +156,8 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
         task.learning = {
           site,
           list,
+          limitMinutes,
+          singleAttempt,
           via: channel,
           key: prior?.key || r.key,
           identity: prior?.identity || r.identity,

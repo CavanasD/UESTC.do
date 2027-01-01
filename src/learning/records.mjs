@@ -88,8 +88,17 @@ export function learningPage(site, input, now = Date.now()) {
     const label = clean(x.label)
     const course = clean(x.course, 80) || fallback
     const due = deadline(x.due, now)
-    if (!due && !label) continue
     const kind = x.kind === '考试' ? '考试' : '待办'
+    const limitMinutes =
+      kind === '考试' &&
+      Number.isInteger(x.limitMinutes) &&
+      x.limitMinutes >= 1 &&
+      x.limitMinutes <= 480
+        ? x.limitMinutes
+        : undefined
+    const singleAttempt = (kind === '考试' && x.singleAttempt === true) || undefined
+    const summaryOnly = !!(x.summaryOnly === true && (limitMinutes || singleAttempt))
+    if (!due && !label && !summaryOnly) continue
     const term = termOf(due || date(now))
     const identity = digest([site, normalized(course), normalized(title), kind].join('|'))
     const mirror = mirrorKey(site, { course, title, kind, due })
@@ -101,6 +110,9 @@ export function learningPage(site, input, now = Date.now()) {
       identity: previous?.identity || identity,
       mirror: mirror || previous?.mirror || '',
       kind,
+      summaryOnly: summaryOnly && (!previous || previous.summaryOnly),
+      limitMinutes: limitMinutes || previous?.limitMinutes,
+      singleAttempt: singleAttempt || previous?.singleAttempt,
       course: previous?.course || course,
       title: previous?.title || title,
       term,
