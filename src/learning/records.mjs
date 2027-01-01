@@ -2,12 +2,7 @@ import { digest } from '../engine.mjs'
 import { date, parseTime, stamp, when } from '../dates.mjs'
 import { termOf } from '../terms.mjs'
 
-export const sites = {
-  学习通: ['https://i.chaoxing.com/', 'chaoxing.com', 'chaoxing.cn'],
-  '中国大学 MOOC': ['https://www.icourse163.org/', 'icourse163.org'],
-  雨课堂: ['https://www.yuketang.cn/web', 'yuketang.cn'],
-}
-export const learningSites = Object.keys(sites)
+import { sites } from './sites.mjs'
 const clean = (txt, n = 120) =>
   typeof txt === 'string'
     ? txt

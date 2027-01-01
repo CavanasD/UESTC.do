@@ -24,6 +24,7 @@ import { Component, componentFile } from './component.mjs'
 import { Store } from './store.mjs'
 import { WeQ } from './weq.mjs'
 import { calendar, portals, schoolFeed, syncFeed, college } from './sources.mjs'
+import { BrowserBridge } from './learning/bridge.mjs'
 import { Portals, portalCommand } from './portal.mjs'
 import { advanceLearning, learningState } from './learning/sync.mjs'
 import { date, shift, when } from './dates.mjs'
@@ -126,6 +127,8 @@ async function main() {
   }
   const academic = new Academic(db, changed, notify, school)
   const study = new Portals(db, changed)
+  const browser = new BrowserBridge(db, changed)
+  if (browser.state().paired) void browser.start().catch(() => changed())
   ipcMain.handle('portal', portalCommand)
   const tray = new Tray(
     nativeImage.createFromPath(join(__dirname, 'tray.png')).resize({ width: 18, height: 18 }),
@@ -147,6 +150,8 @@ async function main() {
   )
   app.on('before-quit', () => {
     exiting = true
+    study.close()
+    browser.close()
     engine.close()
     weq.stop()
     academic.stop()
@@ -215,6 +220,7 @@ async function main() {
       feedErrors,
       checked: Object.fromEntries(['教务处', '学院'].map((n) => [n, db.get('feed:' + n)?.last])),
       learning: learningState(store),
+      browser: browser.state(),
       sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
       timetable: scheduleState(store),
       semester: academic.status().semester,
@@ -361,6 +367,14 @@ async function main() {
     }
     if (demo) throw Error('请先退出示例空间')
     switch (name) {
+      case 'pairBrowser':
+        return browser.pair()
+      case 'cancelBrowser':
+        return browser.cancel()
+      case 'removeBrowser':
+        return browser.clear()
+      case 'browserFolder':
+        return shell.openPath(join(app.isPackaged ? process.resourcesPath : __dirname, 'companion'))
       case 'syncAcademic':
         await academic.sync(true)
         return
