@@ -19,16 +19,27 @@ async function render() {
           minute: '2-digit',
         })
       : '打开作业或考试列表即可同步'
-    : '在桌面端「数据源 → 浏览器」中获取配对码'
+    : '在「设置 → 浏览器」获取配对码'
 }
 form.onsubmit = async (e) => {
   e.preventDefault()
-  const result = await chrome.runtime.sendMessage({
-    type: 'pair',
-    code: form.querySelector('input').value,
-  })
-  if (result.ok) await render()
-  else statusLine.textContent = result.error
+  const button = form.querySelector('button')
+  if (button.disabled) return
+  button.disabled = true
+  try {
+    const result = await chrome.runtime.sendMessage({
+      type: 'pair',
+      code: form.querySelector('input').value,
+    })
+    if (result.ok) {
+      form.reset()
+      await render()
+    } else statusLine.textContent = result.error
+  } catch {
+    statusLine.textContent = '请重新打开扩展'
+  } finally {
+    button.disabled = false
+  }
 }
 stopButton.onclick = async () => {
   await chrome.runtime.sendMessage({ type: 'stop' })
