@@ -68,11 +68,15 @@ async function evaluate(view, code) {
 
 // Login and background sync share exactly one school partition, independent of all other sources.
 export class ElectronSchool {
-  constructor(temporary = false) {
-    this.partition = session.fromPartition(temporary ? 'school-test' : 'persist:uestc-eams')
+  constructor(temporary = false, profile = 'local') {
+    const suffix = profile === 'local' ? '' : '-' + profile
+    this.partition = session.fromPartition(
+      (temporary ? 'school-test' : 'persist:uestc-eams') + suffix,
+    )
     this.partition.setPermissionCheckHandler(() => false)
     this.partition.setPermissionRequestHandler((_web, _permission, reply) => reply(false))
-    this.partition.on('will-download', (e) => e.preventDefault())
+    if (!this.partition.listenerCount('will-download'))
+      this.partition.on('will-download', (e) => e.preventDefault())
   }
   get child() {
     return !!(this.browser || this.worker)

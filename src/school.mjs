@@ -2,15 +2,21 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 
 export class School {
-  constructor(path, temporary = false) {
+  constructor(path, temporary = false, profile = 'local') {
     this.path = path
+    this.profile = profile
     this.temporary = temporary
     this.next = 0
     this.pending = new Map()
   }
   open() {
     if (this.child) return
-    const child = spawn(this.path, this.temporary ? ['--temporary'] : [], {
+    const args = this.temporary
+      ? ['--temporary']
+      : this.profile === 'local'
+        ? []
+        : ['--profile', this.profile]
+    const child = spawn(this.path, args, {
       stdio: ['pipe', 'pipe', 'ignore'],
     })
     this.child = child

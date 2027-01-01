@@ -22,7 +22,8 @@
     "test:academic": "npm run build && node tests/academic.mjs",
     "test:academic:portable": "electron tests/academic-electron.mjs",
     "core": "node tools/core.mjs",
-    "pretest": "npm run core"
+    "pretest": "npm run core",
+    "demo": "npm run build && electron . --demo"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

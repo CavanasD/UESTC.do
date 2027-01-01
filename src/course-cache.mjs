@@ -3,7 +3,7 @@ import { termOf, estimatedStart, validTerm, validMonday, starts } from './terms.
 import { readTables, semesterStart, applyAcademic } from './eams.mjs'
 export function currentTerm(db) {
   const monday = db.get('semester') || semesterStart()
-  return termOf(monday || date())
+  return db.get('demoTerm') || termOf(monday || date())
 }
 export function scheduleState(db) {
   const courses = db.get('courseCache', {})

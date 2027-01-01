@@ -73,7 +73,11 @@ class LocalSession {
     const accounts = await this.request('tools/call', { name: 'list_accounts', arguments: {} })
     if (!Array.isArray(accounts) || accounts.length !== 1 || !accounts[0].configId)
       throw Error('请在 WeQ 将专用令牌仅只读授权给当前一个账号')
-    const { configId, open } = accounts[0]
+    const { configId, open, uin, displayName } = accounts[0]
+    this.identity = {
+      qq: /^[1-9]\d{4,11}$/.test(String(uin)) ? String(uin) : '',
+      nickname: typeof displayName === 'string' ? displayName.trim().slice(0, 32) : '',
+    }
     const account = fingerprint(configId)
     if (expected && expected !== account) throw Error('WeQ 授权账号已更换，请断开后重新选群')
     if (!open) throw Error('请先在 WeQ 中打开已授权的账号')
