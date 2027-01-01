@@ -80,6 +80,10 @@ export class Workspace {
     const lessons = calendarLessons(db, tasks)
     const plan = await planFor(db, [...tasks, ...lessons]).catch(() => null)
     if (!this.active()) throw Error('用户已切换')
+    for (const t of tasks) {
+      const sequence = plan?.[t.id]?.sequence
+      if (sequence != null) t.sequence = sequence
+    }
     return {
       epoch: this.epoch,
       profile: this.id,
