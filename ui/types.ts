@@ -132,11 +132,21 @@ export type AppState = {
   bridge: { ready: boolean; checked: number; expires: number; error: string }
   assistant: AIConfig
   browser: { paired: boolean; last?: number; error?: string }
+  mooc: {
+    count: number
+    busy: boolean
+    connected?: boolean
+    enabled?: boolean
+    login?: boolean
+    checked?: number
+    failed?: number
+  }
   learning: Record<
     string,
     {
       last: number
       via: string
+      connected?: boolean
       courses: {
         name: string
         term: string

@@ -1,6 +1,6 @@
 // Runs unchanged in isolated Electron frames and in the browser companion.
 // Only visible task cards are projected, including a boolean for a personal mark.
-export function visibleLearning(doc, site) {
+export function visibleLearning(doc, site, courseCard) {
   const empty = { course: '', rows: [], courses: [] }
   if (
     Array.from(doc.querySelectorAll('input[type=password]')).some(
@@ -57,6 +57,7 @@ export function visibleLearning(doc, site) {
           total: ratio ? Number(ratio[2]) : null,
           ends: ends?.[1] || '',
           closed: ls.some((l) => l.endsWith('已结束')),
+          list: site === '中国大学 MOOC' ? courseCard?.(el.href) || '' : '',
         })
     }
   }
