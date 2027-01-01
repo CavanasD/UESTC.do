@@ -2,7 +2,6 @@ import { app, shell, dialog, systemPreferences } from 'electron'
 import { join } from 'node:path'
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { setFirstMonday, scheduleClasses, currentTerm } from './course-cache.mjs'
-import { schoolFeed, college } from './sources.mjs'
 const mac = process.platform === 'darwin'
 export async function integration(workspace, name, x) {
   const { db, window, profiles, school, active, bridge, browser, study, academic, weq } = workspace
@@ -71,20 +70,8 @@ export async function integration(workspace, name, x) {
       db.set('import:' + x, null)
       if (x === '成电教务') db.set('grades', null)
       return
-    case 'feed': {
-      const feeds = db.get('feeds', {})
-      if (!['教务处', '学院'].includes(x.name)) throw Error('来源无效')
-      if (x.remove) {
-        delete feeds[x.name]
-        db.set('feeds', feeds)
-        return
-      }
-      if (x.name === '教务处') x.url = schoolFeed
-      if (!college(x.url)) throw Error('仅支持电子科大官网的 HTTPS 通知栏目')
-      feeds[x.name] = { url: x.url, keywords: x.keywords }
-      db.set('feeds', feeds)
-      return workspace.syncFeed(x.name)
-    }
+    case 'feed':
+      return workspace.notices.configure(x)
     case 'localQQ': {
       if (!mac) throw Error('此原生功能目前仅支持 macOS')
       const picked = await dialog.showOpenDialog(window, {
