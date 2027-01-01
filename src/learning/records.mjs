@@ -1,0 +1,124 @@
+import { digest } from '../engine.mjs'
+import { date, parseTime, stamp, when } from '../dates.mjs'
+import { termOf } from '../terms.mjs'
+
+export const sites = {
+  学习通: ['https://i.chaoxing.com/', 'chaoxing.com', 'chaoxing.cn'],
+  '中国大学 MOOC': ['https://www.icourse163.org/', 'icourse163.org'],
+  雨课堂: ['https://www.yuketang.cn/web', 'yuketang.cn'],
+}
+export const learningSites = Object.keys(sites)
+const clean = (txt, n = 120) =>
+  typeof txt === 'string'
+    ? txt
+        .replace(/[\p{Cc}\u200b-\u200f]/gu, ' ')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .slice(0, n)
+    : ''
+const normalized = (text) => text.normalize('NFKC').replace(/\s/g, '').toLowerCase()
+const validTitle = (title) =>
+  title.length >= 2 &&
+  !/(?:验证码|密码登录|https?:\/\/|^暂无|^查看答案|^全部$|^截止时间|^前往测验|^请在截止时间)/.test(
+    title,
+  )
+const timePattern =
+  /(?:20\d\d[年./-])?\d{1,2}[月./-]\d{1,2}[日号]?(?:[T\s]*(?:周[一二三四五六日]\s*)?\d{1,2}[:：]\d\d(?::\d\d)?)?/
+function deadline(value, now) {
+  const raw = clean(value, 45)
+  if (!raw) return ''
+  if (
+    /^20\d\d-\d\d-\d\d(?:T\d\d:\d\d)?$/.test(raw) &&
+    Number.isFinite(stamp(raw)) &&
+    when(stamp(raw)).startsWith(raw)
+  )
+    return raw
+  const matched = raw.match(timePattern)?.[0]
+  return matched ? parseTime(matched.replace('T', ' '), now).due || '' : ''
+}
+export function courseKey(site, course, term) {
+  return digest([site, normalized(course), term].join('|'))
+}
+export function learningPage(site, input, now = Date.now()) {
+  if (!Object.hasOwn(sites, site)) throw Error('未知学习平台')
+  const rows = new Map(),
+    courses = new Map()
+  const fallback = clean(input?.course, 80)
+  for (const c of Array.isArray(input?.courses) ? input.courses.slice(0, 200) : []) {
+    const name = clean(c?.name, 80)
+    if (!validTitle(name)) continue
+    const ends = deadline(c.ends, now).slice(0, 10)
+    const good =
+      Number.isSafeInteger(c.done) &&
+      Number.isSafeInteger(c.total) &&
+      c.total > 0 &&
+      c.total <= 100000 &&
+      c.done >= 0 &&
+      c.done <= c.total
+    if (!good && !ends) continue
+    const schoolYear = name.match(/^(20\d\d)-20\d\d-([123])学期/)
+    const term = schoolYear ? schoolYear[1] + '-' + schoolYear[2] : termOf(ends || date(now))
+    const key = courseKey(site, name, term)
+    courses.set(key, {
+      name,
+      term,
+      done: good ? c.done : null,
+      total: good ? c.total : null,
+      ends,
+      closed: c.closed === true || !!(ends && ends < date(now)),
+    })
+  }
+  for (const x of Array.isArray(input?.rows) ? input.rows.slice(0, 600) : []) {
+    const title = clean(x?.title)
+    if (!validTitle(title)) continue
+    const label = clean(x.label)
+    const course = clean(x.course, 80) || fallback
+    const due = deadline(x.due, now)
+    if (!due && !label) continue
+    const kind = x.kind === '考试' ? '考试' : '待办'
+    const term = termOf(due || date(now))
+    const identity = digest([site, normalized(course), normalized(title), kind].join('|'))
+    const key = 'study:' + digest([identity, term].join('|'))
+    const previous = rows.get(key)
+    rows.set(key, {
+      key,
+      identity,
+      kind,
+      course,
+      title,
+      term,
+      link: sites[site][0],
+      due: due || previous?.due || '',
+      label: [previous?.label, label].filter(Boolean).join(' ').slice(0, 180),
+    })
+  }
+  return { rows: [...rows.values()], courses: Object.fromEntries(courses) }
+}
+
+// Compact text lists from older pages, separate from the structured card reader.
+export function pageRows(blocks, site, now = Date.now()) {
+  const rows = []
+  for (const block of blocks) {
+    const s = clean(block, 451)
+    if (s.length > 450 || !/(?:作业|测验|考试|报告|试卷|任务|测试|答辩)/.test(s)) continue
+    const label =
+      s
+        .match(
+          /已(?:提交|完成|过期|结束|交卷|批阅|批改|截止|退回|取消)|待批阅|可补交|未(?:完成|提交)|进行中|重新开放/g,
+        )
+        ?.join(' ') || ''
+    const part = s.split(/(?:截止|截至|结束)(?:时间|日期)?[:：]?/).at(-1)
+    const due = deadline(part, now)
+    const title = s
+      .split(/(?:提交)?(?:截止|截至|结束)(?:时间|日期)?[:：]?/)[0]
+      .split(timePattern)[0]
+      .replace(
+        /已(?:提交|完成|过期|结束|交卷|批阅|批改|退回|取消)|待批阅|可补交|未(?:完成|提交)|进行中|重新开放/g,
+        '',
+      )
+      .trim()
+    if (!title || (!due && !label)) continue
+    rows.push({ title, due, label, kind: /考试|试卷/.test(title) ? '考试' : '待办' })
+  }
+  return learningPage(site, { rows }, now).rows
+}

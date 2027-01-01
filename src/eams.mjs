@@ -260,6 +260,7 @@ export function applyAcademic(db, rows) {
             ...old,
             title,
             due: r.due,
+            ends: r.ends || '',
             place: r.place || old.place,
             notes: old.notes === prev.notes ? r.notes : old.notes,
           }
