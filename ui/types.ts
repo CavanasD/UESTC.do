@@ -167,7 +167,7 @@ export type AppState = {
       }[]
     }
   >
-  feeds: Record<string, { url: string; keywords: string }>
+  feeds: Record<string, { url: string; keywords: string; browser?: boolean }>
   feedErrors: Record<string, string>
   checked: Record<string, number>
   sites: Record<string, number>

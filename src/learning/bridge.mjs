@@ -94,7 +94,7 @@ export class BrowserBridge {
     if (
       !pairing &&
       (!binding ||
-        !['/learning', '/unpair'].includes(req.url) ||
+        !['/learning', '/notices', '/unpair'].includes(req.url) ||
         origin !== binding.origin ||
         digest(req.headers.authorization || '') !== binding.grant)
     )
@@ -133,6 +133,15 @@ export class BrowserBridge {
       this.changed()
       return
     }
+    const active = () => v === this.version && this.binding === binding
+    if (req.url === '/notices') {
+      const count = await this.onNotices?.(input.list, input.links, active)
+      if (!active() || count == null) return send(403)
+      binding.last = Date.now()
+      this.db.set('companion', binding)
+      this.changed()
+      return send(200, { count })
+    }
     if (input?.login === true && Object.hasOwn(sites, input.site)) {
       if (loginRequired(this.db, input.site, 'browser')) this.changed()
       return send(200, { login: true })
@@ -143,7 +152,6 @@ export class BrowserBridge {
       !Array.isArray(input.courses)
     )
       return send(422)
-    const active = () => v === this.version && this.binding === binding
     const report = await syncLearning(this.db, input.site, input, { active, via: 'browser' })
     if (!active()) return send(403)
     binding.last = Date.now()

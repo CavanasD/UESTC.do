@@ -2,14 +2,27 @@ import { courseCard } from '../src/learning/links.mjs'
 import { visibleLearning } from '../src/learning/reader.mjs'
 import { siteOf } from '../src/learning/sites.mjs'
 
+import { computingLists } from '../src/notices/catalog.mjs'
+import { visibleLinks } from '../src/notices/reader.mjs'
+
+const publicList = window.top === window && computingLists.includes(location.href)
 const site = siteOf(location.href)
 let last = '',
   running = false,
   timer
 async function deliver() {
-  if (!site || document.hidden || running || !chrome.runtime?.id) return
+  if ((!site && !publicList) || document.hidden || running || !chrome.runtime?.id) return
   running = true
   try {
+    if (publicList) {
+      const links = visibleLinks()
+      if (!links.length) return
+      const signature = JSON.stringify(links)
+      if (signature === last) return
+      const ack = await chrome.runtime.sendMessage({ type: 'notices', links })
+      if (ack?.ok) last = signature
+      return
+    }
     const page = visibleLearning(document, site, courseCard)
     if (page.login) {
       if (
@@ -38,12 +51,12 @@ const queue = () => {
   clearTimeout(timer)
   timer = setTimeout(deliver, 900)
 }
-if (site) {
+if (site || publicList) {
   document.addEventListener('visibilitychange', queue)
   window.addEventListener('pageshow', queue)
   window.addEventListener('hashchange', queue)
   const changes = new MutationObserver(queue)
   changes.observe(document.body, { subtree: true, childList: true, characterData: true })
-  setInterval(deliver, 30000)
+  if (site) setInterval(deliver, 30000)
   queue()
 }

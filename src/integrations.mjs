@@ -71,6 +71,10 @@ export async function integration(workspace, name, x) {
       if (x === '成电教务') db.set('grades', null)
       return
     case 'feed':
+      if (x.browser) {
+        if (!browser.state().paired) throw Error('请先配对浏览器')
+        return shell.openExternal(workspace.notices.viaBrowser(x.name))
+      }
       return workspace.notices.configure(x)
     case 'localQQ': {
       if (!mac) throw Error('此原生功能目前仅支持 macOS')

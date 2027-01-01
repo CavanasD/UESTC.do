@@ -71,8 +71,7 @@ export async function syncFeed(
   url,
   keywords = '',
   active = () => true,
-  readList,
-  signal,
+  { readList, signal, browser = false } = {},
 ) {
   if (!college(url)) throw Error('请填写电子科大官网的 HTTPS 通知列表地址')
   const preset = computingLists.includes(url)
@@ -108,7 +107,7 @@ export async function syncFeed(
   return db.transaction(() => {
     const count = db.ingest(fresh.slice().reverse(), name)
     const feeds = db.get('feeds', {})
-    feeds[name] = { url, keywords }
+    feeds[name] = { url, keywords, ...(browser ? { browser: true } : {}) }
     db.set('feeds', feeds)
     if (first) for (const row of selected) db.mark(row.key)
     db.set('feed:' + name, {
