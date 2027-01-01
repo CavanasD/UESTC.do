@@ -1,6 +1,8 @@
 import { courseList } from '../src/learning/links.mjs'
 import { syncOrigin, siteOf } from '../src/learning/sites.mjs'
 
+import { computingLists } from '../src/notices/catalog.mjs'
+
 const storage = chrome.storage.local
 const init = storage.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
 async function post(path, body, grant) {
@@ -35,7 +37,16 @@ async function handle(message, sender) {
     await storage.clear()
     return { ok: true }
   }
-  if (!['page', 'login'].includes(message.type) || !sender.tab) return {}
+  if (!sender.tab) return {}
+  if (message.type === 'notices' && !sender.frameId && computingLists.includes(sender.url)) {
+    const { grant } = await storage.get('grant')
+    if (!grant) return {}
+    const result = await post('/notices', { list: sender.url, links: message.links }, grant)
+    if (result)
+      await storage.set({ last: { site: '学院公告', count: result.count, at: Date.now() } })
+    return { ok: !!result }
+  }
+  if (!['page', 'login'].includes(message.type)) return {}
   const site = siteOf(sender.url)
   if (!site) return {}
   const { grant } = await storage.get('grant')

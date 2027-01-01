@@ -76,7 +76,7 @@ export function Settings({
         ) : tab === '学习平台' ? (
           <Platforms browser={() => choose('浏览器')} />
         ) : tab === '校园公告' ? (
-          <Feeds />
+          <Feeds pair={() => choose('浏览器')} />
         ) : tab === '浏览器' ? (
           <Browser />
         ) : (
