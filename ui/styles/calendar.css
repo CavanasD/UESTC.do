@@ -893,3 +893,29 @@
   text-decoration: line-through;
   color: var(--muted);
 }
+.time-grid.resizing,
+.block .stretch {
+  cursor: ns-resize;
+}
+.block .stretch {
+  position: absolute;
+  inset: auto 0 0;
+  height: 8px;
+  display: grid;
+  place-items: center;
+}
+.stretch::before {
+  content: '';
+  background: currentColor;
+  border-radius: 3px;
+  width: 18px;
+  height: 2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.block:hover .stretch::before {
+  opacity: 0.4;
+}
+.block .stretch:hover::before {
+  opacity: 0.9;
+}
