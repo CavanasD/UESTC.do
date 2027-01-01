@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { ModelPicker } from './ModelPicker'
-import { ArrowRight, Sparkles, RefreshCw, Settings2, Check, Clock3 } from 'lucide-react'
-import { useCampus, duration, errorText } from '../model'
-import { Modal, Close, Spinner, Select, Switch, Button, Empty } from '../components/controls'
-import type { Proposal } from '../types'
+import { RefreshCw, Check } from 'lucide-react'
+import { useCampus, errorText } from '../model'
+import { Spinner, Select, Switch, Button } from '../components/controls'
 const protocols = {
   auto: '自动检测',
   chat: 'Chat Completions',
@@ -251,119 +250,5 @@ export function AI() {
         </div>
       </section>
     </>
-  )
-}
-export function Organize({ ids, onClose }: { ids: string[]; onClose: () => void }) {
-  const { s, run, byId, settings } = useCampus()
-  const [items, show] = useState<Proposal[]>([])
-  const [busy, wait] = useState(false),
-    [error, tell] = useState('')
-  const [selected, pick] = useState<string[]>([])
-  const tasks = ids
-    .map((id) => byId.get(id))
-    .filter(
-      (t) => t && ['inbox', 'open', 'late'].includes(t.state) && !['日程', '课程'].includes(t.kind),
-    )
-  const request = async () => {
-    wait(true)
-    tell('')
-    try {
-      const rows = await run(
-        'organize',
-        tasks.map((t) => t.id),
-      )
-      show(rows)
-      pick(rows.filter((p) => p.bucket === '行动').map((p) => p.id))
-    } catch (e) {
-      tell(errorText(e))
-    } finally {
-      wait(false)
-    }
-  }
-  const apply = async () => {
-    try {
-      await run('applyAI', selected, '已应用 ' + selected.length + ' 条建议', true)
-      onClose()
-    } catch {}
-  }
-  return (
-    <Modal label="整理建议" className="organize" onClose={onClose}>
-      <header className="dialog-head">
-        <Sparkles />
-        <h2>整理建议</h2>
-        <div className="grow" />
-        <Button label="配置模型" onClick={() => settings('智能整理')}>
-          <Settings2 />
-        </Button>
-        <Close action={onClose} />
-      </header>
-      {busy ? (
-        <Empty icon={<Spinner />}>正在整理 {tasks.length} 项</Empty>
-      ) : (
-        <>
-          <section className="main-scroll">
-            {items.length
-              ? items.map((p) => (
-                  <label className="proposal" key={p.id}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(p.id)}
-                      onChange={(e) =>
-                        pick(
-                          e.target.checked
-                            ? [...selected, p.id]
-                            : selected.filter((id) => id !== p.id),
-                        )
-                      }
-                    />
-                    <div>
-                      <small>{byId.get(p.id)?.title}</small>
-                      <strong>{p.title}</strong>
-                      <small>
-                        {p.bucket} · {p.reason}
-                        {p.minutes ? ' · ' + duration(p.minutes) : ''}
-                      </small>
-                    </div>
-                  </label>
-                ))
-              : tasks.map((t) => (
-                  <div key={t.id} className="proposal">
-                    <Clock3 size={15} />
-                    <div>
-                      <strong>{t.title}</strong>
-                      <small>
-                        {[t.course, t.due?.replace('T', ' '), s.plan?.[t.id]?.reason]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </small>
-                    </div>
-                  </div>
-                ))}
-            {!tasks.length && <Empty>暂无可整理的待办</Empty>}
-          </section>
-          {error && <p className="warning">{error}</p>}
-          <footer className="dialog-foot">
-            <div className="grow minor">
-              {s.assistant.model || '本机分析'}
-              {!items.length && s.assistant.model && <small>仅发送标题、课程和日期</small>}
-            </div>
-            {items.length ? (
-              <button className="primary" disabled={!selected.length} onClick={apply}>
-                应用 {selected.length} 项
-              </button>
-            ) : s.assistant.model ? (
-              <button className="primary" disabled={!tasks.length} onClick={request}>
-                生成建议
-                <ArrowRight />
-              </button>
-            ) : (
-              <button className="primary" onClick={() => settings('智能整理')}>
-                选择模型
-              </button>
-            )}
-          </footer>
-        </>
-      )}
-    </Modal>
   )
 }

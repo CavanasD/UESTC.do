@@ -37,28 +37,37 @@ export async function reserve(db, selection, active = () => true) {
   const tasks = db.all()
   const plans = await planFor(db, [...tasks, ...calendarLessons(db, tasks)])
   if (!active()) throw Error('用户已切换')
-  const { id, start, end } = selection
-  const plan = plans[id]
-  if (
-    revision !== db.revision ||
-    !plan?.blocks?.some((b) => b.start === start && b.end === end) ||
-    stamp(start) <= Date.now()
-  ) {
-    throw Error('空档有变化，请重新选择')
-  }
-  const task = db.one(id)
-  return db.edit(() => {
-    const t = db.save(
-      {
-        title: '专注 · ' + task.title,
-        kind: '日程',
-        course: task.course,
-        due: start,
-        ends: end,
-        reminders: [stamp(start) - Date.now() >= 5 * 60000 ? 5 : 0],
-      },
-      { source: '专注安排' },
+  const slots = Array.isArray(selection) ? selection : [selection]
+  if (!slots.length || slots.length > 512) throw Error('请选择专注时段')
+  const keys = new Set()
+  const now = Date.now()
+  for (const { id, start, end } of slots) {
+    const key = JSON.stringify([id, start, end])
+    if (
+      revision !== db.revision ||
+      keys.has(key) ||
+      !plans[id]?.blocks?.some((b) => b.start === start && b.end === end) ||
+      stamp(start) <= now
     )
-    return db.put({ ...t, parentId: task.id })
+      throw Error('空档有变化，请重新选择')
+    keys.add(key)
+  }
+  return db.edit(() => {
+    const entries = slots.map(({ id, start, end }) => {
+      const task = db.one(id)
+      const t = db.save(
+        {
+          title: '专注 · ' + task.title,
+          kind: '日程',
+          course: task.course,
+          due: start,
+          ends: end,
+          reminders: [stamp(start) - now >= 5 * 60000 ? 5 : 0],
+        },
+        { source: '专注安排', now },
+      )
+      return db.put({ ...t, parentId: task.id })
+    })
+    return Array.isArray(selection) ? entries.length : entries[0]
   })
 }
