@@ -22,6 +22,7 @@ import {
   stateOf,
   labels,
   isDone,
+  confirmed,
   isPast,
   displayKind,
   syncTime,
@@ -40,7 +41,7 @@ export function Tick({ task: t }: { task: Task }) {
   const [checking, animate] = useState(false)
   const pending = useRef(false)
   const past = isPast(s, t)
-  const locked = t.virtual || past || t.state === 'submitted' || t.state === 'inbox'
+  const locked = t.virtual || past || confirmed(t) || t.state === 'submitted' || t.state === 'inbox'
   const description = t.virtual || locked ? '查看' : done ? '恢复' : '完成'
   const action = async () => {
     if (locked) return edit(t)

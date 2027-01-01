@@ -15,6 +15,7 @@ import {
   stateOf,
   isActive,
   isPast,
+  isCandidate,
   groupBy,
   matches,
   ordered,
@@ -35,7 +36,7 @@ export function Tasks() {
   const [selection, pick] = useState<Set<string>>(null)
   const [limit, more] = useState(100)
   const today = now.slice(0, 10)
-  const items = s.tasks.filter((t) => !['inbox', 'dismissed'].includes(t.state))
+  const items = s.tasks.filter((t) => !isCandidate(t))
   const from = (t: Task) => (t.source?.startsWith('QQ') ? 'QQ 群聊' : t.source?.split(' · ')[0])
   const sources = Array.from(new Set(items.map(from))).filter(Boolean)
   const list = items.filter(
