@@ -1,5 +1,6 @@
 import { app, shell, dialog, systemPreferences } from 'electron'
 import { join } from 'node:path'
+import { copyFileSync, mkdirSync } from 'node:fs'
 import { setFirstMonday, scheduleClasses, currentTerm } from './course-cache.mjs'
 import { schoolFeed, college } from './sources.mjs'
 const mac = process.platform === 'darwin'
@@ -24,8 +25,25 @@ export async function integration(workspace, name, x) {
       return browser.cancel()
     case 'removeBrowser':
       return browser.clear()
-    case 'browserFolder':
-      return shell.openPath(join(app.isPackaged ? process.resourcesPath : __dirname, 'companion'))
+    case 'browserFolder': {
+      // Chrome binds an unpacked extension to its path. Keep that path stable
+      // when the user switches builds or moves the desktop app.
+      const source = join(app.isPackaged ? process.resourcesPath : __dirname, 'companion')
+      const dest = join(app.getPath('userData'), 'Browser', 'companion')
+      mkdirSync(dest, { recursive: true, mode: 0o700 })
+      for (const name of [
+        'manifest.json',
+        'popup.html',
+        'popup.js',
+        'worker.js',
+        'list.js',
+        'icon.png',
+      ])
+        copyFileSync(join(source, name), join(dest, name))
+      const problem = await shell.openPath(dest)
+      if (problem) throw Error('无法打开扩展目录')
+      return
+    }
     case 'syncAcademic':
       await academic.sync(true)
       return

@@ -94,7 +94,7 @@ export class BrowserBridge {
     if (
       !pairing &&
       (!binding ||
-        req.url !== '/learning' ||
+        !['/learning', '/unpair'].includes(req.url) ||
         origin !== binding.origin ||
         digest(req.headers.authorization || '') !== binding.grant)
     )
@@ -119,6 +119,19 @@ export class BrowserBridge {
       this.cancel()
       this.changed()
       return send(200, { grant })
+    }
+    if (req.url === '/unpair') {
+      if (binding !== this.binding) return send(403)
+      send(200, { ok: true })
+      this.binding = null
+      this.db.set('companion', null)
+      if (!this.challenge) {
+        this.version++
+        this.server?.close()
+        this.server = this.ready = null
+      }
+      this.changed()
+      return
     }
     if (
       !Object.hasOwn(sites, input.site) ||

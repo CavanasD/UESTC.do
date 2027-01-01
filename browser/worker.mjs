@@ -30,6 +30,8 @@ async function handle(message, sender) {
     return { ok: true }
   }
   if (local && message.type === 'stop') {
+    const { grant } = await storage.get('grant')
+    if (grant) await post('/unpair', {}, grant).catch(() => {})
     await storage.clear()
     return { ok: true }
   }
