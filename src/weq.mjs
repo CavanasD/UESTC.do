@@ -105,14 +105,21 @@ export class WeQ {
     const rev = this.revision
     await this.checkVault(rev)
     const secret = credential.trim()
-    const { account, groups } = await localWeQ(port, secret, null, async (client, account) => ({
-      account,
-      groups: await client.groups(),
-    }))
+    const { account, groups, identity } = await localWeQ(
+      port,
+      secret,
+      null,
+      async (client, account) => ({
+        account,
+        groups: await client.groups(),
+        identity: client.identity,
+      }),
+    )
     if (rev !== this.revision) throw Error('连接已取消')
     if (!groups.length) throw Error('WeQ 未返回群列表，请核对账号')
     const sealed = (await this.vault.encryptStringAsync(secret)).toString('base64')
     if (rev !== this.revision) throw Error('连接已取消')
+    this.onIdentity?.(account, identity)
     this.disconnect()
     this.db.set('weq', { mode: 'desktop', port, account, sealed })
     this.allowed = new Map(groups.map((g) => [g.id, g.name]))
@@ -129,7 +136,11 @@ export class WeQ {
       throw Error('无法打开已保存的 WeQ 授权，请解锁系统密钥存储或重新连接')
     }
     if (rev !== this.revision) throw Error('连接已取消')
-    return localWeQ(port, secret, account, read)
+    return localWeQ(port, secret, account, (client, id) => {
+      if (rev !== this.revision) throw Error('连接已取消')
+      this.onIdentity?.(id, client.identity)
+      return read(client, id)
+    })
   }
   async directory() {
     const { mode, file, account } = this.db.get('weq', {})
