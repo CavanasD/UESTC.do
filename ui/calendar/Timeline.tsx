@@ -1,5 +1,13 @@
 import { usePeek } from './Peek'
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react'
 import { Clock3, TriangleAlert, Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
 import type { Task } from '../types'
 import {
@@ -158,7 +166,7 @@ export function Timeline({
         smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
     })
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const earliest = Math.min(1440, ...spans.map((t) => t.start))
     const reference =
       isCurrent && current >= 420 && current < 1350 ? Math.min(earliest, current) : earliest
