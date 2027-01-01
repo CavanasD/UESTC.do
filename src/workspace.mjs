@@ -16,6 +16,7 @@ import { scheduleState, calendarLessons } from './course-cache.mjs'
 import { integration } from './integrations.mjs'
 import { seedDemo } from './demo.mjs'
 import { Organizer } from './ai/organizer.mjs'
+import { reserve, routineFrom, standardRoutine } from './planning.mjs'
 import { date } from './dates.mjs'
 
 const mac = process.platform === 'darwin'
@@ -68,6 +69,7 @@ export class Workspace {
       calendar: '周',
       zoom: 56,
       history: true,
+      routine: standardRoutine,
       ...this.db.get('preferences', {}),
     }
   }
@@ -229,6 +231,8 @@ export class Workspace {
     switch (name) {
       case 'state':
         return this.state()
+      case 'reserve':
+        return reserve(db, x, this.active)
       case 'repeat':
         return db.edit(() => db.repeat(x.data, x.count, x.every))
       case 'save':
@@ -272,6 +276,7 @@ export class Workspace {
         if ([44, 56, 80].includes(x.zoom)) prefs.zoom = x.zoom
         for (const key of ['notifications', 'weekends', 'focus', 'history'])
           if (typeof x[key] === 'boolean') prefs[key] = x[key]
+        if (x.routine) prefs.routine = routineFrom(prefs.routine, x.routine)
         db.set('preferences', prefs)
         return prefs
       }

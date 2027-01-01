@@ -140,6 +140,19 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
   const hasClock = v.due?.length === 16
   const day = v.due?.slice(0, 10) || ''
   const schedule = !!v.ends || isFixed(v)
+  const plan = !fresh && s.plan?.[initial.id]
+  const suggested = plan?.blocks?.[0]
+  const unchanged =
+    initial.due === v.due &&
+    initial.title === v.title &&
+    initial.course === v.course &&
+    initial.kind === v.kind &&
+    initial.notes === v.notes &&
+    initial.place === v.place &&
+    !!initial.important === !!v.important &&
+    (initial.minutes || 0) === (v.minutes || 0) &&
+    initial.link === v.link &&
+    initial.reminders?.join() === v.reminders?.join()
   const courses = Array.from(
     new Set([
       ...s.tasks.map((x) => x.course),
@@ -389,7 +402,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
               onChange={(e) => change({ place: e.target.value })}
             />
           </label>
-          {!schedule && v.kind !== '通知' && (
+          {!schedule && ['待办', '考试'].includes(v.kind) && (
             <div className="field">
               <Timer />
               <label>预计耗时</label>
@@ -398,9 +411,40 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                 value={String(v.minutes || 0)}
                 options={Array.from(new Set([0, 15, 30, 45, 60, 90, 120, 180, 240, v.minutes || 0]))
                   .sort((a, b) => a - b)
-                  .map((n) => [String(n), n ? duration(n) : '自动'] as [string, string])}
+                  .map(
+                    (n) =>
+                      [
+                        String(n),
+                        n
+                          ? duration(n)
+                          : plan?.estimated && !v.minutes
+                            ? '自动 · ' + duration(plan.estimated)
+                            : '自动',
+                      ] as [string, string],
+                  )}
                 onChange={(n) => change({ minutes: Number(n) })}
               />
+            </div>
+          )}
+          {suggested && unchanged && !schedule && (
+            <div className="field slot-suggestion">
+              <Sparkles />
+              <span>
+                {relative(suggested.start)} {clock(suggested.start)}–{clock(suggested.end)}
+              </span>
+              <div className="grow" />
+              <button
+                type="button"
+                className="link"
+                onClick={async () => {
+                  try {
+                    await run('reserve', { id: initial.id, ...suggested }, '已安排专注时间', true)
+                    onClose()
+                  } catch {}
+                }}
+              >
+                安排专注
+              </button>
             </div>
           )}
           {hasClock && (

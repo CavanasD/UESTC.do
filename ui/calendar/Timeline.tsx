@@ -81,7 +81,7 @@ function Block({
         .join(' · ')}
       onPointerDown={(e) => {
         e.stopPropagation()
-        if (!done && !t.virtual && t.source === '手动添加') grab(e, t)
+        if (!done && !t.virtual && (t.source === '手动添加' || !!t.parentId)) grab(e, t)
       }}
       onClick={(e) => {
         e.stopPropagation()
