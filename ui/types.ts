@@ -43,6 +43,8 @@ export type Task = {
   notes: string
   link: string
   course: string
+  examNotice?: {title: string; link: string}
+  noticeFor?: string
   examType?: string
   examTerm?: string
   examEnd?: string
@@ -165,7 +167,7 @@ export type AppState = {
       }[]
     }
   >
-  feeds: Record<string, { url: string; keywords: string }>
+  feeds: Record<string, { url: string; keywords: string; browser?: boolean }>
   feedErrors: Record<string, string>
   checked: Record<string, number>
   sites: Record<string, number>

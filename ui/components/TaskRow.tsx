@@ -27,6 +27,7 @@ import {
   confirmed,
   isPast,
   displayKind,
+  publicationDate,
   syncTime,
   shortTitle,
   tint,
@@ -253,21 +254,36 @@ export function TaskRow({
     </div>
   )
 }
+export function ExamNotice({ task: t }: { task: Task }) {
+  const { run } = useCampus()
+  if (!t.examNotice) return null
+  const { title, link } = t.examNotice
+  return (
+    <button type="button" className="link" title={title} onClick={() => run('open', link)}>
+      学院公告 <ArrowUpRight size={13} />
+    </button>
+  )
+}
+
 export function SourceInfo({ task: t }: { task: Task }) {
   const { run } = useCampus()
   return (
     <footer className="source-info">
       <span>{t.source}</span>
       <time>
-        {t.sent
-          ? syncTime(t.sent * 1000)
-          : t.learning
-            ? syncTime(t.learning.changed)
-            : clock(t.due)}
+        {publicationDate(t)
+          ? t.notes
+          : t.sent
+            ? syncTime(t.sent * 1000)
+            : t.learning
+              ? syncTime(t.learning.changed)
+              : clock(t.due)}
       </time>
+      <ExamNotice task={t} />
       {t.link && (
         <button type="button" onClick={() => run('open', t.learning ? { task: t.id } : t.link)}>
-          打开来源 <ArrowUpRight size={13} />
+          {t.examNotice ? '教务系统' : publicationDate(t) ? '查看原文' : '打开来源'}{' '}
+          <ArrowUpRight size={13} />
         </button>
       )}
     </footer>

@@ -1,88 +1,17 @@
-import { load } from 'cheerio'
 import ICAL from 'ical.js'
 import { createHash } from 'node:crypto'
 import { EAMS } from './eams.mjs'
 import { sites } from './learning/sites.mjs'
 export { pageRows } from './learning/records.mjs'
 import { stamp, when } from './dates.mjs'
-import { readLimited } from './component.mjs'
-export const schoolFeed = 'https://www.jwc.uestc.edu.cn/tzgg/xsswgg.htm'
+export { schoolFeed } from './notices/catalog.mjs'
 export const portals = {
   成电教务: [EAMS, 'eams.uestc.edu.cn', 'idas.uestc.edu.cn'],
   ...sites,
 }
-export function allowed(url, domains) {
-  try {
-    const u = new URL(url)
-    return (
-      u.protocol === 'https:' &&
-      !u.username &&
-      !u.password &&
-      !u.port &&
-      domains.some((domain) => u.hostname === domain || u.hostname.endsWith('.' + domain))
-    )
-  } catch {
-    return false
-  }
-}
-export function college(url) {
-  return allowed(url, ['uestc.edu.cn'])
-}
+export { allowed, college } from './links.mjs'
+export { notices, noticeRows, syncFeed } from './notices/feed.mjs'
 const hash = (s) => createHash('sha256').update(s).digest('hex')
-export function notices(html, url) {
-  const $ = load(html),
-    rows = new Map()
-  $('a[href]').each((i, a) => {
-    const el = $(a),
-      href = el.attr('href')
-    if (!href || !URL.canParse(href, url)) return
-    const u = new URL(href, url)
-    if (
-      !college(u.href) ||
-      !/(\/info\/\d+\/|\/content\/|\/\d{4,}[^/]*\.html?$|\/\d{4}\/\d+\/|\/[^/]*\d{3,}\/page\.htm)/i.test(
-        u.pathname,
-      )
-    )
-      return
-    const title = (el.attr('title') || el.find('p').first().text() || el.text())
-      .trim()
-      .replace(/\s+/g, ' ')
-      .replace(/\s*20\d\d[-./]\d\d[-./]\d\d$/, '')
-    if (title.length < 6 || title.length > 180) return
-    const published = el
-      .closest('li,tr')
-      .text()
-      .match(/20\d{2}[-./]\d{1,2}[-./]\d{1,2}/)?.[0]
-    rows.set(u.href, {
-      key: 'web:' + hash(u.href + title),
-      title,
-      kind: '通知',
-      link: u.href,
-      notes: published ? '发布于 ' + published : '',
-    })
-  })
-  return [...rows.values()].slice(0, 30)
-}
-export async function syncFeed(db, name, url, keywords = '', active = () => true) {
-  if (!college(url)) throw Error('请填写电子科大官网的 HTTPS 通知列表地址')
-  const html = (
-    await readLimited(
-      await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(12000) }),
-      3000000,
-    )
-  ).toString()
-  if (!active()) return 0
-  let rows = notices(html, url)
-  if (!rows.length) throw Error('未识别到通知，请检查是否为学院的通知列表页')
-  const words = keywords.split(/[，,\s]+/).filter(Boolean)
-  if (words.length) rows = rows.filter((r) => words.some((w) => r.title.includes(w)))
-  const prev = db.get('feed:' + name)
-  const first = !prev || prev.url !== url || prev.keywords !== keywords
-  const count = db.ingest(first ? rows.slice(0, 5) : rows, name)
-  if (first) for (const r of rows.slice(5)) db.mark(r.key)
-  db.set('feed:' + name, { url, keywords, last: Date.now() })
-  return count
-}
 export function calendar(text, now = Date.now()) {
   const cal = new ICAL.Component(ICAL.parse(text)),
     rows = []

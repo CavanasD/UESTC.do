@@ -193,7 +193,7 @@ export function Browser() {
         )}
         {s.browser.error && <p className="warning">{s.browser.error}</p>}
       </section>
-      <small>打开课程、作业或考试列表时，同步可见任务和个人进度。</small>
+      <small>打开课程、作业、考试或已订阅的学院栏目时同步。</small>
     </>
   )
 }

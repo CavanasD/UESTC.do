@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { ExamNotice } from '../components/TaskRow'
 import { createPortal } from 'react-dom'
 import { MapPin, Clock3, ArrowUpRight, Pencil, Plus, Check, Undo2, ChevronLeft } from 'lucide-react'
 import {
@@ -215,6 +216,7 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
         {event.focusFor
           ? '建议专注'
           : [origin(item), state !== 'open' && labels[state]].filter(Boolean).join(' · ')}
+        {!parent && !event.focusFor && <ExamNotice task={item} />}
         {conflict && !isPast(s, item) && (
           <span className="alert">与「{eventTitle(conflict)}」冲突</span>
         )}
@@ -239,7 +241,7 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
               void run('open', item.learning ? { task: item.id } : item.link).catch(() => {})
             }}
           >
-            来源
+            {item.examNotice ? '教务系统' : '来源'}
             <ArrowUpRight />
           </button>
         )}
