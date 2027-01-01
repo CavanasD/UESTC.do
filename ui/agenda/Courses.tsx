@@ -37,6 +37,7 @@ import {
   labels,
 } from '../model'
 import { Header, Empty, Tabs, Button, Select, Arrows, Popup, Spinner } from '../components/controls'
+import { Grades } from './Grades'
 import type { Lesson, Task } from '../types'
 
 function Exams({ term }: { term: string }) {
@@ -218,7 +219,14 @@ export function Courses() {
       ? []
       : Array.from({ length: 10 }, (_, i) => start + 1 - i).flatMap((y) => [y + '-1', y + '-2'])
     const keys = Array.from(
-      new Set([tm.current, term, ...tm.terms, ...Object.keys(tm.courses), ...years]),
+      new Set([
+        tm.current,
+        term,
+        ...tm.terms,
+        ...(s.academic.gradeTerms || []),
+        ...Object.keys(tm.courses),
+        ...years,
+      ]),
     )
       .sort()
       .reverse()
@@ -229,12 +237,12 @@ export function Courses() {
           string,
         ],
     )
-  }, [term, tm.terms, tm.courses])
+  }, [term, tm.terms, tm.courses, tm.current, s.academic.gradeTerms, s.demo, today])
   const view = async (key: string, force = false) => {
     load(true)
     tell('')
     try {
-      await run('viewTerm', { key, force })
+      await run('viewTerm', { key, force, fetchClasses: tab === '课程' })
     } catch (e) {
       tell(e.message.split('Error: ').at(-1))
     } finally {
@@ -292,7 +300,12 @@ export function Courses() {
           onChange={view}
           options={options}
         />
-        <Tabs label="课表视图" value={tab} onChange={select} items={['课程', '考试', '选课']} />
+        <Tabs
+          label="课表视图"
+          value={tab}
+          onChange={select}
+          items={['课程', '考试', '选课', '成绩']}
+        />
         {shown && !s.demo && (
           <Button label="学期设置" onClick={(e) => open(menu ? null : e.currentTarget)}>
             <Settings2 />
@@ -332,7 +345,9 @@ export function Courses() {
           </div>
         </Popup>
       )}
-      {tab === '考试' ? (
+      {tab === '成绩' ? (
+        <Grades key={term} term={term} />
+      ) : tab === '考试' ? (
         <Exams term={term} />
       ) : tab === '选课' ? (
         <div className="main-scroll course-log">
