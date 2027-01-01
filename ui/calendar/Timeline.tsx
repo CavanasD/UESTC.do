@@ -74,6 +74,7 @@ function Block({
         calendarTint(stack?.find((x) => x.kind === '考试') || t) +
         (move ? ' moving' : '') +
         (crowded ? ' crowded' : '') +
+        (height >= 82 ? ' spacious' : '') +
         (done ? ' elapsed' : '') +
         (!fixed ? ' point' : '') +
         (!long ? ' short' : '') +

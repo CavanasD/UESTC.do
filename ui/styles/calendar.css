@@ -306,11 +306,13 @@
   font-weight: 600;
   flex: 1;
 }
+.block.spacious .block-label strong,
 .block.crowded .block-label strong {
   white-space: normal;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .block.crowded.short .block-label strong {

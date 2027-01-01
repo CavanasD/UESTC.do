@@ -21,6 +21,7 @@ export function PlanChoices({ tasks }: { tasks: Task[] }) {
   const [busy, wait] = useState(false)
   const chosen = rows.filter((row) => selection.has(row.key))
   const amount = chosen.reduce((sum, r) => sum + (stamp(r.end) - stamp(r.start)) / 60000, 0)
+  const courses = new Set(rows.map((r) => r.task.course).filter(Boolean))
   const short = tasks.filter((task) => s.plan?.[task.id]?.unscheduled > 0)
   const save = async () => {
     if (!chosen.length || busy) return
@@ -62,7 +63,12 @@ export function PlanChoices({ tasks }: { tasks: Task[] }) {
                 <time>
                   {clock(row.start)}–{clock(row.end)}
                 </time>
-                <span>{row.task.title}</span>
+                <span title={row.task.title}>{row.task.title}</span>
+                {courses.size > 1 &&
+                  row.task.course &&
+                  !row.task.title.includes(row.task.course) && (
+                    <small title={row.task.course}>{row.task.course}</small>
+                  )}
               </label>
             ))}
           </div>
