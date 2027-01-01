@@ -1,3 +1,4 @@
+import { binaryName } from '../src/engine.mjs'
 import { target } from './targets.mjs'
 import { packager } from '@electron/packager'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -50,7 +51,11 @@ const paths = await packager({
   overwrite: true,
   appBundleId: 'campus.uestcdo.desktop',
   asar: true,
-  extraResource: mac ? ['build/CampusSchool'] : [],
+  extraResource: [
+    join('build', 'companion'),
+    join('build', binaryName),
+    ...(mac ? ['build/CampusSchool'] : []),
+  ],
   platform,
   arch,
   icon: mac ? 'build/app.icns' : windows ? 'build/app.ico' : undefined,
@@ -63,7 +68,9 @@ const paths = await packager({
       !!p &&
       (!/^\/(build(\/|$)|package\.json$)/.test(p) ||
         p.includes('app.iconset') ||
-        p.endsWith('/CampusSchool'))
+        p.startsWith('/build/companion') ||
+        p.endsWith('/CampusSchool') ||
+        p.endsWith('/' + binaryName))
     )
   },
 })

@@ -1,7 +1,7 @@
 {
   "name": "uestc-do",
   "productName": "UESTC.do",
-  "version": "0.3.0-dev.0",
+  "version": "0.3.0-dev.2",
   "description": "成电个人日程、待办与本地群提醒",
   "private": true,
   "type": "module",
@@ -20,7 +20,10 @@
     "smoke:release": "node tests/smoke.mjs --packaged",
     "test:portals": "npm run build && node tests/portals.mjs",
     "test:academic": "npm run build && node tests/academic.mjs",
-    "test:academic:portable": "electron tests/academic-electron.mjs"
+    "test:academic:portable": "electron tests/academic-electron.mjs",
+    "core": "node tools/core.mjs",
+    "pretest": "npm run core",
+    "demo": "npm run build && electron . --demo"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

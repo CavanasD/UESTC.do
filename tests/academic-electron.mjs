@@ -10,7 +10,11 @@ import { runAcademicCase } from './academic-case.mjs'
 const dir = mkdtempSync(join(tmpdir(), 'campus-portable-'))
 app.setPath('userData', dir)
 app.on('window-all-closed', () => {})
-app.on('quit', () => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }))
+app.on('quit', () => {
+  try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) } catch { /* Chromium may still hold its temporary files on Windows. */ }
+})
+const timeout = setTimeout(() => { console.error('教务窗口超时'); app.exit(1) }, 90000)
+timeout.unref()
 async function testPortable() {
   assert.ok(schoolPage(EAMS))
   assert.ok(schoolPage(SCHOOL_AUTH))
@@ -47,7 +51,7 @@ async function testPortable() {
 app
   .whenReady()
   .then(testPortable)
-  .then(() => app.quit())
+  .then(() => app.exit(0))
   .catch((e) => {
     console.error(e)
     app.exit(1)

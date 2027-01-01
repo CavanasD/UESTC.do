@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Store } from '../src/store.mjs'
+import { syncLearning, advanceLearning } from '../src/learning/sync.mjs'
 import { parseTime, extract, stamp } from '../src/dates.mjs'
 import { calendar, notices, pageRows, gradeChanges, college } from '../src/sources.mjs'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -29,7 +30,10 @@ test('待办重启保留、合并更新、取消旧闹钟和完成后停止提�
     db.db.close()
     db = new Store(p)
     assert.equal(db.one(task.id).title, '报告')
-    const change = db.save({ title: '延期', due: '2099-01-04T12:00' }, { source: '群通知', inbox: true })
+    const change = db.save(
+      { title: '延期', due: '2099-01-04T12:00' },
+      { source: '群通知', inbox: true },
+    )
     const updated = db.merge(change.id, task.id, change)
     assert.equal(db.all().length, 1)
     assert.equal(
@@ -70,7 +74,8 @@ test('公告、成绩、学习平台列表独立去重，首次成绩只建基�
     ['第一次作业 截止时间 2027-01-03 17:00', '已提交作业 2027-02-06 18:00'],
     '学习通',
   )
-  assert.equal(tasks.length, 1)
+  assert.equal(tasks.length, 2)
+  assert.equal(tasks[1].label, '已提交')
   assert.equal(tasks[0].due, '2027-01-03T17:00')
   gradeChanges(db, [['离散数学', '88']])
   assert.equal(db.all().length, 1)
@@ -255,5 +260,37 @@ test('期中与期末分别去重，升级保留提醒和自定义标题，已�
   assert.equal(moved.state, 'open')
   assert.ok(!moved.examEnd)
   assert.ok(moved.alarms.length)
+  db.db.close()
+})
+
+test('学习进度以任务为单位更新，退回、延期、截止和重复读取保留个人编辑', async () => {
+  const db = new Store()
+  const now = Date.parse('2027-01-04T12:00:00+08:00')
+  const read = (label, due = '2027/01/05 18:00') =>
+    syncLearning(
+      db,
+      '学习通',
+      { course: '课程甲', rows: [{ title: '实验三', label, due }] },
+      { now },
+    )
+  await read('未提交')
+  const task = db.all()[0]
+  assert.ok(task.alarms.length)
+  db.save({ ...task, notes: '自定义备注', title: '实验个人版' })
+  await read('已提交')
+  assert.equal(db.one(task.id).state, 'submitted')
+  assert.deepEqual(db.one(task.id).alarms, [])
+  await read('已结束')
+  assert.equal(db.one(task.id).state, 'submitted')
+  await read('退回待修改', '2027/01/06 17:00')
+  assert.ok(db.one(task.id).alarms.length)
+  assert.equal(await advanceLearning(db, now + 3 * 86400000), 1)
+  assert.equal(db.one(task.id).state, 'expired')
+  await read('已完成')
+  assert.equal(db.one(task.id).state, 'done')
+  assert.equal(db.one(task.id).notes, '自定义备注')
+  assert.equal(db.one(task.id).title, '实验个人版')
+  assert.equal((await read('已完成')).updated, 0)
+  assert.equal(db.all().length, 1)
   db.db.close()
 })

@@ -7,6 +7,7 @@ import { Resvg } from '@resvg/resvg-js'
 import { componentFile } from '../src/component.mjs'
 rmSync('build', { recursive: true, force: true })
 mkdirSync('build')
+await import('./core.mjs')
 const { mac } = target()
 if (mac) {
   buildSchool('build/CampusSchool')
@@ -47,4 +48,20 @@ await build({
   minify: true,
   target: 'chrome140',
   outfile: 'build/app.js',
+})
+
+mkdirSync('build/companion')
+for (const file of ['manifest.json', 'popup.html', 'popup.js'])
+  copyFileSync('browser/' + file, 'build/companion/' + file)
+writeFileSync(
+  'build/companion/icon.png',
+  new Resvg(logo, { fitTo: { mode: 'width', value: 128 } }).render().asPng(),
+)
+await build({
+  entryPoints: ['browser/list.mjs', 'browser/worker.mjs'],
+  bundle: true,
+  platform: 'browser',
+  format: 'iife',
+  target: 'chrome116',
+  outdir: 'build/companion',
 })

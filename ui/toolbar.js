@@ -1,6 +1,7 @@
 const name = new URL(location).searchParams.get('name')
 document.querySelector('b').textContent = name
 campusPortal.host((host) => (document.querySelector('span').textContent = host))
+campusPortal.status((s) => (document.querySelector('p').textContent = s))
 for (const btn of document.querySelectorAll('button'))
   btn.onclick = async () => {
     const p = document.querySelector('p')

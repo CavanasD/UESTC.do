@@ -1,0 +1,9 @@
+[package]
+name = "agenda-worker"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+agenda-core = { path = "../agenda-core" }
+serde_json.workspace = true

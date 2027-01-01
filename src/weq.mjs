@@ -1,3 +1,4 @@
+import { ingestMessages, forgetContext } from './messages.mjs'
 import { createHash } from 'node:crypto'
 import { statSync, watch } from 'node:fs'
 import { basename, dirname } from 'node:path'
@@ -30,6 +31,7 @@ export class WeQ {
     return {
       mode,
       connected: !!mode,
+      unlocking: !!this.unlocking,
       groups: this.db.get('selected', []),
       missing: this.db.get('missing', []),
       last: this.db.get('lastQQ'),
@@ -49,6 +51,9 @@ export class WeQ {
   }
   stop() {
     this.revision++
+    this.unlocking = false
+    this.needsReview = false
+    forgetContext(this.db)
     clearTimeout(this.timer)
     this.timer = null
     clearInterval(this.interval)
@@ -74,6 +79,12 @@ export class WeQ {
       } catch {}
     }
     this.interval = setInterval(run, mode === 'notices' ? 3500 : 45000)
+    // Migrate old candidates after the first successful incremental read,
+    // even if WeQ or the system vault was unavailable at startup.
+    this.needsReview =
+      mode === 'desktop' &&
+      !this.db.get('qqReviewV1') &&
+      this.db.all().some((t) => t.state === 'inbox' && !t.sent && t.source.startsWith('QQ · '))
     run()
   }
   disconnect() {
@@ -104,14 +115,21 @@ export class WeQ {
     const rev = this.revision
     await this.checkVault(rev)
     const secret = credential.trim()
-    const { account, groups } = await localWeQ(port, secret, null, async (client, account) => ({
-      account,
-      groups: await client.groups(),
-    }))
+    const { account, groups, identity } = await localWeQ(
+      port,
+      secret,
+      null,
+      async (client, account) => ({
+        account,
+        groups: await client.groups(),
+        identity: client.identity,
+      }),
+    )
     if (rev !== this.revision) throw Error('连接已取消')
     if (!groups.length) throw Error('WeQ 未返回群列表，请核对账号')
     const sealed = (await this.vault.encryptStringAsync(secret)).toString('base64')
     if (rev !== this.revision) throw Error('连接已取消')
+    this.onIdentity?.(account, identity)
     this.disconnect()
     this.db.set('weq', { mode: 'desktop', port, account, sealed })
     this.allowed = new Map(groups.map((g) => [g.id, g.name]))
@@ -120,15 +138,33 @@ export class WeQ {
   async desktop(read) {
     const rev = this.revision
     const { port, account, sealed } = this.db.get('weq', {})
-    await this.checkVault(rev)
+    const pending = setTimeout(() => {
+      if (rev !== this.revision) return
+      this.unlocking = true
+      this.changed()
+    }, 1800)
     let secret
     try {
-      secret = (await this.vault.decryptStringAsync(Buffer.from(sealed, 'base64'))).result
-    } catch {
-      throw Error('无法打开已保存的 WeQ 授权，请解锁系统密钥存储或重新连接')
+      await this.checkVault(rev)
+      const decrypted = await this.vault
+        .decryptStringAsync(Buffer.from(sealed, 'base64'))
+        .catch(() => {
+          throw Error('无法打开已保存的 WeQ 授权，请解锁系统密钥存储或重新连接')
+        })
+      secret = decrypted.result
+    } finally {
+      clearTimeout(pending)
+      if (rev === this.revision && this.unlocking) {
+        this.unlocking = false
+        this.changed()
+      }
     }
     if (rev !== this.revision) throw Error('连接已取消')
-    return localWeQ(port, secret, account, read)
+    return localWeQ(port, secret, account, (client, id) => {
+      if (rev !== this.revision) throw Error('连接已取消')
+      this.onIdentity?.(id, client.identity)
+      return read(client, id)
+    })
   }
   async directory() {
     const { mode, file, account } = this.db.get('weq', {})
@@ -222,7 +258,83 @@ export class WeQ {
       ]
     })
   }
+  async recheck() {
+    const rev = this.revision
+    if (this.review && this.reviewRev === rev) return this.review
+    const { mode, groups } = this.state()
+    if (mode !== 'desktop' || !groups.length) throw Error('请先选择 WeQ 课程群')
+    const active = () => rev === this.revision
+    const requireCurrent = () => {
+      if (!active()) throw Error('连接已取消')
+    }
+    this.needsReview = false
+    this.reviewRev = rev
+    this.review = (async () => {
+      if (this.pollingRev === rev && this.polling) await this.polling
+      requireCurrent()
+      const since = Math.floor(Date.now() / 1000) - 30 * 86400
+      const report = { checked: 0, added: 0, updated: 0 }
+      let failed
+      await this.desktop(async (client, account) => {
+        for (const g of groups) {
+          requireCurrent()
+          const group = { ...g, since: Math.max(g.since, since) }
+          const events = []
+          const visited = new Set()
+          let before = '',
+            size = 0
+          try {
+            do {
+              requireCurrent()
+              if (visited.has(before) || visited.size >= 300)
+                throw Error('群记录分页过多，请稍后重试')
+              visited.add(before)
+              const page = await client.messages(group, before)
+              requireCurrent()
+              for (const event of page.events) {
+                size += event.text.length
+                if (size > 12_000_000) throw Error('群记录过多，请缩短同步范围')
+                events.push(event)
+              }
+              before = page.next
+            } while (before)
+            report.added += await ingestMessages(
+              this.db,
+              { events },
+              account,
+              [group],
+              active,
+              report,
+            )
+          } catch (e) {
+            requireCurrent()
+            failed = e
+          }
+        }
+      })
+      requireCurrent()
+      if (failed) throw failed
+      this.db.set('qqReviewV1', { ...report, at: Date.now() })
+      this.error = ''
+      return report
+    })()
+      .catch((e) => {
+        if (active()) this.error = e.message
+        throw e
+      })
+      .finally(() => {
+        if (active()) {
+          this.review = null
+          this.changed()
+        }
+      })
+    return this.review
+  }
   async poll() {
+    if (this.review && this.reviewRev === this.revision) {
+      await this.review
+      return 0
+    }
     if (this.polling && this.pollingRev === this.revision) return this.polling
     const rev = this.revision
     this.pollingRev = rev
@@ -261,7 +373,14 @@ export class WeQ {
               if (rev !== this.revision) return
               const { events, next, skipped } = await client.messages(group, state.before)
               if (rev !== this.revision) return
-              const count = this.db.messages({ events }, account, [group])
+              const count = await ingestMessages(
+                this.db,
+                { events },
+                account,
+                [group],
+                () => rev === this.revision,
+              )
+              if (rev !== this.revision) return
               n += count
               state.latest = Math.max(state.latest, ...events.map((e) => e.sendTime))
               state.checked = Date.now()
@@ -302,11 +421,12 @@ export class WeQ {
       const events = all
         .filter((e) => !prev.has(e.msgId))
         .map((e) => ({ ...e, msgId: e.msgId + ':' + Math.floor(start / 3600000) }))
-      this.db.set(
-        'banners',
-        all.map((e) => e.msgId),
-      )
-      n = this.db.messages({ events }, account, groups)
+      n = await ingestMessages(this.db, { events }, account, groups, () => rev === this.revision)
+      if (rev === this.revision)
+        this.db.set(
+          'banners',
+          all.map((e) => e.msgId),
+        )
     } else {
       if (account !== identity(file)) throw Error('本地库已更换，请重新选群')
       for (let i = 0; i < groups.length; i += 8) {
@@ -315,11 +435,13 @@ export class WeQ {
           .map((g) => ({ ...g, since: Math.max(g.since, Math.floor((last || 0) / 1000) - 90) }))
         const result = await this.bridge.run({ op: 'poll', file, groups: batch })
         if (rev !== this.revision || identity(file) !== account) return n
-        n += this.db.messages(result, account, batch)
+        n += await ingestMessages(this.db, result, account, batch, () => rev === this.revision)
       }
     }
+    if (rev !== this.revision) return 0
     const recover = !!this.error
-    this.db.set('lastQQ', start)
+    this.db.set('lastQQ', Date.now())
+    if (mode === 'desktop' && this.needsReview) void this.recheck().catch(() => {})
     this.error = ''
     if (n || recover || !last || mode !== 'notices') this.changed()
     if (n) this.incoming(n)

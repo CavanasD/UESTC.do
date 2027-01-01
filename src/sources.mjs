@@ -2,14 +2,14 @@ import { load } from 'cheerio'
 import ICAL from 'ical.js'
 import { createHash } from 'node:crypto'
 import { EAMS } from './eams.mjs'
-import { extract, parseTime, stamp, when } from './dates.mjs'
+import { sites } from './learning/sites.mjs'
+export { pageRows } from './learning/records.mjs'
+import { stamp, when } from './dates.mjs'
 import { readLimited } from './component.mjs'
 export const schoolFeed = 'https://www.jwc.uestc.edu.cn/tzgg/xsswgg.htm'
 export const portals = {
   成电教务: [EAMS, 'eams.uestc.edu.cn', 'idas.uestc.edu.cn'],
-  学习通: ['https://i.chaoxing.com/', 'chaoxing.com', 'chaoxing.cn'],
-  '中国大学 MOOC': ['https://www.icourse163.org/', 'icourse163.org'],
-  雨课堂: ['https://www.yuketang.cn/web', 'yuketang.cn'],
+  ...sites,
 }
 export function allowed(url, domains) {
   try {
@@ -63,7 +63,7 @@ export function notices(html, url) {
   })
   return [...rows.values()].slice(0, 30)
 }
-export async function syncFeed(db, name, url, keywords = '') {
+export async function syncFeed(db, name, url, keywords = '', active = () => true) {
   if (!college(url)) throw Error('请填写电子科大官网的 HTTPS 通知列表地址')
   const html = (
     await readLimited(
@@ -71,6 +71,7 @@ export async function syncFeed(db, name, url, keywords = '') {
       3000000,
     )
   ).toString()
+  if (!active()) return 0
   let rows = notices(html, url)
   if (!rows.length) throw Error('未识别到通知，请检查是否为学院的通知列表页')
   const words = keywords.split(/[，,\s]+/).filter(Boolean)
@@ -98,7 +99,9 @@ export function calendar(text, now = Date.now()) {
       const details = event.getOccurrenceDetails(occurrence)
       const time = details.startDate
       const ms =
-        time.zone.tzid === 'floating' ? stamp(time.toString().slice(0, 16)) : time.toJSDate().getTime()
+        time.zone.tzid === 'floating'
+          ? stamp(time.toString().slice(0, 16))
+          : time.toJSDate().getTime()
       if (ms > stop) break
       if (ms < start) continue
       const due = time.isDate ? time.toString().slice(0, 10) : when(ms),
@@ -113,39 +116,6 @@ export function calendar(text, now = Date.now()) {
     }
   }
   return rows
-}
-export function pageRows(blocks, source) {
-  const rows = new Map()
-  for (const block of blocks) {
-    const line = block.trim().replace(/\s+/g, ' ')
-    if (
-      line.length < 3 ||
-      line.length > 450 ||
-      /已完成|已提交|已批阅|已结束|查看成绩|验证码|密码登录/.test(line)
-    )
-      continue
-    const data = extract(line)
-    const after = line.split(/截止(?:时间|日期)?[：:]?/).at(-1)
-    const time = parseTime(after)
-    if (!time.due) time.due = parseTime(line).due
-    if (
-      !time.due ||
-      !/(?:周|星期|明天|今天|后天|今晚|\d{1,2}[月/.\-]\d{1,2})/.test(line) ||
-      (!data && source !== '成电教务')
-    )
-      continue
-    const title = (data?.title || line).slice(0, 96)
-    const kind = data?.kind || '课程'
-    rows.set(title + time.due, {
-      title,
-      kind,
-      notes: line,
-      due: time.due,
-      link: portals[source][0],
-      key: 'portal:' + hash(source + line),
-    })
-  }
-  return [...rows.values()].slice(0, 100)
 }
 export function gradeChanges(db, rows) {
   const old = db.get('grades')

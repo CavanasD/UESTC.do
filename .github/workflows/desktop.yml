@@ -1,9 +1,13 @@
 name: Desktop
 on:
   pull_request:
-  push:
-    branches: [dev, main]
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -19,10 +23,10 @@ jobs:
     env:
       UESTC_SMOKE_OFFLINE: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -33,10 +37,16 @@ jobs:
       - if: runner.os == 'macOS'
         run: node tests/academic.mjs
       - if: runner.os != 'Linux'
+        timeout-minutes: 3
         run: npm run test:academic:portable
       - if: runner.os != 'Linux'
         run: npm run smoke:release
       - if: runner.os == 'Linux'
         run: |
+          node -e "require('electron')"
+          for helper in node_modules/electron/dist/chrome-sandbox release/*/*-linux-*/chrome-sandbox; do
+            sudo chown root:root "$helper"
+            sudo chmod 4755 "$helper"
+          done
           xvfb-run -a npm run test:academic:portable
           xvfb-run -a npm run smoke:release

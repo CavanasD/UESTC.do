@@ -1,6 +1,7 @@
+import { defaultEngine } from './engine.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import { stamp, defaults, when, extract, shift } from './dates.mjs'
+import { stamp, defaults, when, shift } from './dates.mjs'
 const clean = (s, n = 120) => (typeof s === 'string' ? s.trim().slice(0, n) : '')
 export function validate(d) {
   const title = clean(d.title)
@@ -22,10 +23,29 @@ export function validate(d) {
     ),
   ].slice(0, 10)
   const link = clean(d.link, 2048)
-  if (link && (!URL.canParse(link) || new URL(link).protocol !== 'https:'))
+  if (
+    link &&
+    (!URL.canParse(link) ||
+      new URL(link).protocol !== 'https:' ||
+      new URL(link).username ||
+      new URL(link).password)
+  )
     throw Error('请使用 HTTPS 链接')
+  const ends = clean(d.ends, 16)
+  if (
+    ends &&
+    (due.length !== 16 ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(ends) ||
+      !Number.isFinite(stamp(ends)) ||
+      when(stamp(ends)) !== ends ||
+      ends <= due)
+  )
+    throw Error('结束时间需晚于开始时间')
   return {
     title,
+    ends,
+    minutes: Number.isInteger(d.minutes) ? Math.min(480, Math.max(0, d.minutes)) : 0,
+    important: !!d.important,
     due,
     kind,
     reminders,
@@ -35,7 +55,7 @@ export function validate(d) {
     notes: clean(d.notes, 1800),
   }
 }
-function alarms(task, now) {
+export function alarms(task, now) {
   if (!task.due || task.due.length === 10 || task.state !== 'open') return []
   const end = stamp(task.due)
   if (end < now) return []
@@ -43,11 +63,17 @@ function alarms(task, now) {
   return [...new Set(times.map((t) => Math.max(t, now)))]
 }
 export class Store {
-  constructor(file = ':memory:') {
+  constructor(file = ':memory:', engine = defaultEngine) {
+    this.engine = engine
+    this.revision = 0
     this.db = new DatabaseSync(file)
     this.db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY,v TEXT);
  CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY,body TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS focus_parent ON tasks(json_extract(body,'$.parentId')) WHERE json_extract(body,'$.parentId') IS NOT NULL;
+ CREATE INDEX IF NOT EXISTS pending_alarm ON tasks(json_extract(body,'$.alarms[0]')) WHERE json_extract(body,'$.state')='open';
+ CREATE INDEX IF NOT EXISTS pending_deadline ON tasks(json_extract(body,'$.state'),json_extract(body,'$.due'))
+   WHERE json_extract(body,'$.due')>'' AND (json_type(body,'$.learning') IS NOT NULL OR json_extract(body,'$.state')='inbox');
  CREATE TABLE IF NOT EXISTS seen (k TEXT PRIMARY KEY,created INTEGER NOT NULL);`)
     this.db
       .prepare('DELETE FROM seen WHERE k LIKE ? AND created < ?')
@@ -58,10 +84,13 @@ export class Store {
     return r ? JSON.parse(r.v) : other
   }
   set(k, v) {
+    if (k === 'courseCache') this.revision++
     this.db.prepare('INSERT OR REPLACE INTO kv VALUES(?,?)').run(k, JSON.stringify(v))
   }
   transaction(fn) {
+    if (this.inTransaction) return fn()
     this.db.exec('BEGIN IMMEDIATE')
+    this.inTransaction = true
     try {
       const result = fn()
       this.db.exec('COMMIT')
@@ -69,7 +98,43 @@ export class Store {
     } catch (e) {
       this.db.exec('ROLLBACK')
       throw e
+    } finally {
+      this.inTransaction = false
     }
+  }
+  snapshot(id) {
+    return this.db.prepare('SELECT body FROM tasks WHERE id=?').get(id)?.body
+  }
+  touch(id) {
+    if (this.delta && !this.delta.has(id)) this.delta.set(id, this.snapshot(id))
+  }
+  edit(fn) {
+    const delta = (this.delta = new Map())
+    try {
+      const result = this.transaction(fn)
+      if (delta.size) {
+        this.undoLog = {
+          time: Date.now(),
+          items: [...delta].map(([id, before]) => ({ id, before, after: this.snapshot(id) })),
+        }
+      }
+      return result
+    } finally {
+      this.delta = null
+    }
+  }
+  undo() {
+    const entry = this.undoLog
+    if (!entry || Date.now() - entry.time > 30000) throw Error('已超过撤销时间')
+    this.transaction(() => {
+      for (const { id, after } of entry.items)
+        if (this.snapshot(id) !== after) throw Error('事项已更新，无法撤销')
+      for (const { id, before } of entry.items) {
+        if (before == null) this.remove(id)
+        else this.put(JSON.parse(before))
+      }
+    })
+    this.undoLog = null
   }
   all() {
     return this.db
@@ -82,13 +147,55 @@ export class Store {
     if (!r) throw Error('该事项已删除')
     return JSON.parse(r.body)
   }
+  before(state, wall) {
+    return this.db
+      .prepare(
+        "SELECT body FROM tasks WHERE json_extract(body,'$.state')=? AND json_extract(body,'$.due')>'' AND (json_type(body,'$.learning') IS NOT NULL OR json_extract(body,'$.state')='inbox') AND json_extract(body,'$.due')<?",
+      )
+      .all(state, wall)
+      .map((row) => JSON.parse(row.body))
+      .filter((t) => t.due < wall.slice(0, t.due.length))
+  }
+  expireMessages(now) {
+    const rows = this.before('inbox', when(now)).filter((t) => {
+      if (!t.messageId || t.reviewed || t.change) return false
+      if (t.due.length === 10) return true
+      if (t.ends) return stamp(t.ends) <= now
+      const duration = { 考试: 120, 课程: 95, 日程: 60 }[t.kind] || 0
+      return stamp(t.due) + duration * 60000 <= now
+    })
+    if (rows.length)
+      this.transaction(() => {
+        for (const t of rows) this.put({ ...t, state: 'expired', alarms: [] })
+      })
+    return rows.length
+  }
+  releaseBookings(t) {
+    if (t.parentId) return
+    const children = this.db
+      .prepare("SELECT body FROM tasks WHERE json_extract(body,'$.parentId')=?")
+      .all(t.id)
+    for (const row of children) {
+      const slot = JSON.parse(row.body)
+      if (slot.state !== 'open' || !slot.ends || stamp(slot.ends) <= Date.now()) continue
+      const terminal = !['open', 'late'].includes(t.state)
+      const invalid = t.state !== 'late' && t.due && slot.ends.slice(0, t.due.length) > t.due
+      if (terminal || invalid) this.put({ ...slot, state: 'cancelled', alarms: [] })
+    }
+  }
   put(t) {
+    this.touch(t.id)
+    this.revision++
     this.db
       .prepare('INSERT INTO tasks VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body')
       .run(t.id, JSON.stringify(t))
+    this.releaseBookings(t)
     return t
   }
   remove(id) {
+    this.releaseBookings({ id })
+    this.touch(id)
+    this.revision++
     this.db.prepare('DELETE FROM tasks WHERE id=?').run(id)
   }
   save(d, opts = {}) {
@@ -101,11 +208,31 @@ export class Store {
       state: opts.inbox ? 'inbox' : 'open',
       change: !!opts.change,
       ...old,
-      ...validate(d),
+      ...validate({ ...old, ...d }),
     }
-    if (opts.accept) t.state = 'open'
-    if (old?.kind === '考试' && (old.due !== t.due || t.kind !== old.kind)) {
-      delete t.examEnd
+    if (opts.accept) {
+      if (old?.decision?.action === 'cancel') throw Error('请在收件箱选择要取消的安排')
+      if (old && old.state !== 'inbox' && !(old.state === 'archived' && old.source === '成电教务'))
+        throw Error('收件箱已更新')
+      t.state = 'open'
+    }
+    if (t.parentId) {
+      if (t.kind !== '日程' || !t.ends) throw Error('专注时段需要起止时间')
+      if (old.due !== t.due || old.ends !== t.ends) {
+        const parent = this.one(t.parentId)
+        if (!['open', 'late'].includes(parent.state)) throw Error('关联待办已结束')
+        if (
+          parent.state !== 'late' &&
+          parent.due &&
+          t.ends.slice(0, parent.due.length) > parent.due
+        )
+          throw Error('专注时段超出截止时间')
+      }
+    }
+    if (old && t.source.startsWith('QQ · ') && !opts.analysis) t.reviewed = true
+    if (t.kind === '考试' && t.ends) t.examEnd = t.ends
+    if (old?.kind === '考试' && (old.due !== t.due || old.ends !== t.ends || t.kind !== old.kind)) {
+      if (!t.ends || t.kind !== '考试') delete t.examEnd
       if (t.state === 'archived') t.state = 'open'
       if (t.kind !== '考试') {
         delete t.examType
@@ -139,6 +266,9 @@ export class Store {
       for (let i = 0; i < count; i++) {
         const task = this.save({
           ...first,
+          ends: first.ends
+            ? shift(first.ends.slice(0, 10), 7 * i * every) + first.ends.slice(10)
+            : '',
           due: shift(first.due.slice(0, 10), 7 * i * every) + first.due.slice(10),
         })
         this.put({ ...task, series })
@@ -158,8 +288,28 @@ export class Store {
       t.alarms = [Date.now() + 600000, ...t.alarms.filter((a) => a > Date.now() + 660000)]
       return this.put(t)
     }
+    if (op === 'accept' && t.state === 'inbox') return this.save(t, { accept: true })
+    if (op === 'dismiss' && t.state === 'inbox') {
+      t.state = 'dismissed'
+      t.alarms = []
+      return this.put(t)
+    }
+    if (op === 'restore' && ['expired', 'dismissed'].includes(t.state) && !t.learning) {
+      t.state = 'inbox'
+      t.reviewed = true
+      t.alarms = []
+      return this.put(t)
+    }
     if (!['done', 'open'].includes(op)) throw Error('无效操作')
     t.state = op
+    if (t.learning) {
+      if (['done', 'submitted', 'cancelled'].includes(t.learning.state))
+        throw Error('平台已确认状态')
+      t.localDone = op === 'done'
+      if (op === 'open') t.state = t.learning.state
+    }
+    if (op === 'done') t.completedAt = Date.now()
+    else delete t.completedAt
     t.alarms = alarms(t, Date.now())
     return this.put(t)
   }
@@ -167,15 +317,34 @@ export class Store {
     return this.transaction(() => {
       const a = this.one(candidate),
         b = this.one(target)
-      if (a.state !== 'inbox' || b.state !== 'open') throw Error('合并对象状态已变化')
+      if (a.state !== 'inbox' || !['open', 'late'].includes(b.state) || b.parentId)
+        throw Error('合并对象状态已变化')
+      if (a.decision?.action === 'cancel') {
+        this.remove(candidate)
+        return this.put({
+          ...b,
+          state: 'cancelled',
+          alarms: [],
+          notes: [a.notes, b.notes].filter(Boolean).join('\n\n').slice(0, 1800),
+        })
+      }
+      const delta = d.due && b.due ? stamp(d.due) - stamp(b.due) : 0
+      const priorEnd = b.examEnd || b.ends
+      const end =
+        d.ends ||
+        ((d.due || b.due).length === 16 && priorEnd && Number.isFinite(delta)
+          ? when(stamp(priorEnd) + delta)
+          : '')
       const result = this.save({
         ...b,
+        ends: end,
         due: d.due || b.due,
         place: d.place || b.place,
         link: d.link || b.link,
         notes: [d.notes, b.notes].filter(Boolean).join('\n\n'),
       })
-      result.source = [...new Set([...b.source.split(' · '), a.source])].join(' · ')
+      if (b.kind === '考试' && end) result.examEnd = end
+      if (!b.source.includes(a.source)) result.source = [b.source, a.source].join(' · ')
       this.remove(candidate)
       return this.put(result)
     })
@@ -198,40 +367,20 @@ export class Store {
     })
     return n
   }
-  messages(result, account, groups) {
-    let n = 0
-    const missing = new Set(result.gaps || [])
-    this.transaction(() => {
-      for (const e of result.events.sort((a, b) => a.sendTime - b.sendTime)) {
-        const group = groups.find((g) => g.id === e.convId)
-        if (!group) continue
-        if (e.type === 'mass') {
-          missing.add(e.convId)
-          continue
-        }
-        if (e.sendTime < group.since) continue
-        const k = 'qq:' + account + ':' + group.id + ':' + e.msgId
-        if (this.seen(k)) continue
-        const d = extract(e.text, e.sendTime * 1000)
-        if (d) {
-          if (d.link && !URL.canParse(d.link)) d.link = ''
-          this.save(
-            { ...d, course: group.course },
-            { source: 'QQ · ' + group.name, inbox: true, change: d.change },
-          )
-          n++
-        }
-        this.mark(k)
-      }
-      if (missing.size) this.set('missing', [...new Set([...this.get('missing', []), ...missing])])
-    })
-    return n
-  }
   tick(now, send) {
     const batch = []
-    for (const t of this.all()) {
-      if (t.state !== 'open' || !t.alarms.some((n) => n <= now)) continue
-      if (!(['课程', '考试'].includes(t.kind) && stamp(t.due) < now - 600000)) batch.push(t)
+    const ready = this.db
+      .prepare(
+        "SELECT body FROM tasks WHERE json_extract(body,'$.state')='open' AND json_extract(body,'$.alarms[0]')<=?",
+      )
+      .all(now)
+    for (const row of ready) {
+      const t = JSON.parse(row.body)
+      if (
+        !(t.deadlineOnly && stamp(t.due) < now) &&
+        !(['日程', '课程', '考试'].includes(t.kind) && stamp(t.due) < now - 600000)
+      )
+        batch.push(t)
       else {
         t.alarms = []
         this.put(t)
