@@ -43,6 +43,7 @@ jobs:
         run: npm run smoke:release
       - if: runner.os == 'Linux'
         run: |
+          node -e "require('electron')"
           for helper in node_modules/electron/dist/chrome-sandbox release/*/*-linux-*/chrome-sandbox; do
             sudo chown root:root "$helper"
             sudo chmod 4755 "$helper"
