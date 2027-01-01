@@ -113,7 +113,7 @@ export class Workspace {
       mooc: this.study.courses.state(tasks),
       browser: this.browser.state(),
       sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
-      timetable: scheduleState(db),
+      timetable: scheduleState(db, tasks),
       semester: academic.status().semester,
       academic: { ...academic.status(), event: this.schoolEvent },
     }
