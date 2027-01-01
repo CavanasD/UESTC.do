@@ -1,7 +1,13 @@
-use crate::{Task, time};
+use crate::{
+    Task,
+    capacity::{HORIZON, MIN_SESSION, Routine, STEP, Supply, conflicts},
+    effort::Effort,
+    optimizer::{Job, schedule},
+    time,
+};
 use chrono::{Duration, NaiveDateTime, NaiveTime};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashMap;
 
 #[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -9,7 +15,7 @@ pub struct Slot {
     pub start: String,
     pub end: String,
 }
-#[derive(Serialize, Debug)]
+#[derive(Serialize, Debug, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
     pub id: String,
@@ -17,12 +23,14 @@ pub struct Plan {
     pub priority: i32,
     pub reason: &'static str,
     pub conflict: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conflict_with: Option<String>,
     pub slack: Option<i64>,
+    pub estimated: i64,
+    pub reserved: i64,
+    pub unscheduled: i64,
     pub blocks: Vec<Slot>,
 }
-
-type Range = (i64, i64);
-const HORIZON: i64 = 7 * 1440;
 
 fn busy(t: &Task) -> bool {
     !t.deadline_only && (matches!(t.kind.as_str(), "课程" | "考试" | "日程") || !t.end.is_empty())
@@ -31,10 +39,11 @@ fn duration(t: &Task) -> i64 {
     match t.kind.as_str() {
         "课程" => 95,
         "考试" => 120,
+        _ if t.minutes == 0 => 60,
         _ => i64::from(t.minutes.clamp(15, 480)),
     }
 }
-fn interval(t: &Task, zero: NaiveDateTime) -> Option<Range> {
+fn interval(t: &Task, zero: NaiveDateTime) -> Option<(i64, i64)> {
     if !busy(t) || t.due.len() != 16 {
         return None;
     }
@@ -44,13 +53,12 @@ fn interval(t: &Task, zero: NaiveDateTime) -> Option<Range> {
         .unwrap_or_else(|| start + Duration::minutes(duration(t)));
     Some(((start - zero).num_minutes(), (end - zero).num_minutes()))
 }
-
 fn lifecycle(t: &Task, now: NaiveDateTime, passed: bool) -> &'static str {
     match t.state.as_str() {
         "done" => "done",
         "submitted" => "submitted",
         "cancelled" => "cancelled",
-        "archived" => "ended",
+        "archived" | "ended" => "ended",
         "expired" => "expired",
         "late" => "late",
         "inbox" => "inbox",
@@ -62,190 +70,172 @@ fn lifecycle(t: &Task, now: NaiveDateTime, passed: bool) -> &'static str {
     }
 }
 
-// Scan sorted half-open intervals. The furthest-reaching active span is enough to
-// flag both sides of every overlap without materializing a quadratic pair matrix.
-fn conflicts(windows: &[(i64, i64, usize)]) -> HashSet<usize> {
-    let mut result = HashSet::new();
-    let mut edge = (i64::MIN, 0);
-    for &(s, e, id) in windows {
-        if s < edge.0 {
-            result.insert(edge.1);
-            result.insert(id);
-        }
-        if e > edge.0 {
-            edge = (e, id)
-        }
+fn rank(t: &Task, state: &str, delta: i64, fixed: bool) -> (i32, &'static str) {
+    if !matches!(state, "open" | "late" | "overdue") {
+        return (0, "");
     }
-    result
-}
-fn availability(windows: &[(i64, i64, usize)], start: i64) -> BTreeMap<i64, i64> {
-    let mut spans = Vec::new();
-    let mut cursor = start;
-    for d in 0..7 {
-        for (s, e) in [(480, 720), (810, 1080), (1140, 1350)] {
-            let a = (d * 1440 + s).max(start);
-            let b = d * 1440 + e;
-            if a < b {
-                spans.push((a, b))
-            }
+    let (priority, reason) = if fixed {
+        if delta <= 0 {
+            (99, "进行中")
+        } else if delta <= 60 {
+            (95, "即将开始")
+        } else if t.kind == "考试" && delta <= 2880 {
+            (84, "临近考试")
+        } else if delta <= 360 {
+            (68, "今天的安排")
+        } else {
+            (38, "已排定")
         }
-    }
-    let mut free = BTreeMap::new();
-    let mut i = 0;
-    for (s, e) in spans {
-        cursor = cursor.max(s);
-        while i < windows.len() && windows[i].1 + 10 <= cursor {
-            i += 1
-        }
-        for &(a, b, _) in &windows[i..] {
-            if a - 10 >= e {
-                break;
-            }
-            if a - 10 - cursor >= 15 {
-                free.insert(cursor, a - 10);
-            }
-            cursor = cursor.max(b + 10);
-            if cursor >= e {
-                break;
-            }
-        }
-        if e - cursor >= 15 {
-            free.insert(cursor, e);
-        }
-    }
-    free
+    } else if state == "late" {
+        (89, "可补交")
+    } else if delta < 0 {
+        (82, "已逾期")
+    } else if delta <= 120 {
+        (92, "两小时内截止")
+    } else if delta <= 1440 {
+        (72, "一天内截止")
+    } else if delta <= 4320 {
+        (51, "三天内截止")
+    } else if delta != i64::MAX {
+        (32, "已安排")
+    } else {
+        (18, "待安排")
+    };
+    let weight = if t.important { 12 } else { 0 }
+        + if t.deadline_only && t.kind == "考试" {
+            8
+        } else {
+            0
+        };
+    ((priority + weight).min(100), reason)
 }
 
-// Slack is computed from cumulative demand by deadline. It includes other work
-// due earlier, so two assignments cannot both claim the same free hour.
-pub fn arrange(tasks: &[Task], now: NaiveDateTime) -> Vec<Plan> {
+fn jobs(
+    tasks: &[Task],
+    plans: &mut [Plan],
+    zero: NaiveDateTime,
+    minute: i64,
+    booked: HashMap<&str, i64>,
+) -> Vec<Job> {
+    let effort = Effort::learn(tasks);
+    let mut jobs = Vec::new();
+    for (i, (t, plan)) in tasks.iter().zip(plans.iter_mut()).enumerate() {
+        if !matches!(plan.state, "open" | "late" | "overdue")
+            || busy(t)
+            || !matches!(t.kind.as_str(), "待办" | "考试")
+        {
+            continue;
+        }
+        let estimate = effort.estimate(t);
+        plan.estimated = estimate;
+        plan.reserved = booked.get(t.id.as_str()).copied().unwrap_or(0);
+        if plan.reserved >= estimate {
+            continue;
+        }
+        let deadline = match time::read(&t.due).map(|d| (d - zero).num_minutes()) {
+            Some(d) if d >= minute && d <= HORIZON => d,
+            // A makeup is actionable, but the original cut-off is no longer a deadline.
+            // Give it a planning window only. Never invent a displayed due date.
+            _ if plan.state == "late" => minute + 1440,
+            _ => continue,
+        };
+        let minutes = ((estimate - plan.reserved + STEP - 1) / STEP * STEP).max(MIN_SESSION);
+        plan.unscheduled = minutes;
+        let atomic = t.kind == "考试" && t.deadline_only;
+        let utility = i64::from(plan.priority);
+        // A missed exam or a pinned priority is more costly than a routine task.
+        let value = utility * utility + 4000 * i64::from(t.important) + 18000 * i64::from(atomic);
+        jobs.push(Job {
+            id: i,
+            deadline,
+            minutes,
+            atomic,
+            value,
+        });
+    }
+    jobs.sort_by(|a, b| {
+        a.deadline
+            .cmp(&b.deadline)
+            .then(b.value.cmp(&a.value))
+            .then(tasks[a.id].id.cmp(&tasks[b.id].id))
+    });
+    jobs
+}
+
+pub fn arrange(tasks: &[Task], now: NaiveDateTime, routine: Routine) -> Vec<Plan> {
+    let routine = routine.bounded();
     let zero = now.date().and_time(NaiveTime::MIN);
     let minute = time::minute_of_day(now);
     let mut spans = Vec::new();
-    let mut work = Vec::new();
     let mut result = Vec::with_capacity(tasks.len());
+    let mut booked = HashMap::new();
     for (i, t) in tasks.iter().enumerate() {
         let range = interval(t, zero);
         let state = lifecycle(t, now, range.is_some_and(|(_, e)| e <= minute));
-        let active = matches!(state, "open" | "late" | "overdue");
-        let due = time::read(&t.due).map(|d| (d - zero).num_minutes());
-        let delta = due.map(|d| d - minute).unwrap_or(i64::MAX);
-        let (mut priority, reason) = if !active {
-            (0, "")
-        } else if let Some((s, e)) = range {
-            spans.push((s, e, i));
-            if s <= minute {
-                (99, "进行中")
-            } else if delta <= 60 {
-                (95, "即将开始")
-            } else if t.kind == "考试" && delta <= 2880 {
-                (84, "临近考试")
-            } else {
-                (38, "已排定")
+        let delta = time::read(&t.due).map_or(i64::MAX, |d| (d - zero).num_minutes() - minute);
+        if let Some((start, end)) = range {
+            if state == "open" {
+                spans.push((start, end, i))
             }
-        } else if state == "late" {
-            (89, "可补交")
-        } else if delta < 0 {
-            (82, "已逾期")
-        } else if delta <= 120 {
-            (92, "两小时内截止")
-        } else if delta <= 1440 {
-            (72, "一天内截止")
-        } else if delta <= 4320 {
-            (51, "三天内截止")
-        } else if due.is_some() {
-            (32, "已安排")
-        } else {
-            (18, "待安排")
-        };
-        if active && t.important {
-            priority += 12
+            if !t.parent_id.is_empty() && matches!(state, "open" | "done") {
+                *booked.entry(t.parent_id.as_str()).or_insert(0) += end - start;
+            }
         }
-        if active && !busy(t) && t.kind != "通知" && delta >= 0 && due.is_some_and(|d| d <= HORIZON)
-        {
-            work.push((
-                due.unwrap(),
-                i64::from(if t.minutes == 0 {
-                    45
-                } else {
-                    t.minutes.clamp(15, 480)
-                }),
-                i,
-            ));
-        }
+        let (priority, reason) = rank(t, state, delta, range.is_some());
         result.push(Plan {
             id: t.id.clone(),
             state,
-            priority: priority.min(100),
+            priority,
             reason,
-            conflict: false,
-            slack: None,
-            blocks: vec![],
+            ..Default::default()
         });
     }
-    spans.sort_unstable();
-    for i in conflicts(&spans) {
-        result[i].conflict = true;
-        result[i].reason = "时间冲突";
-        result[i].priority = (result[i].priority + 10).min(100);
+    spans.sort_unstable_by(|a, b| (a.0, a.1, &tasks[a.2].id).cmp(&(b.0, b.1, &tasks[b.2].id)));
+    for (i, other) in conflicts(&spans, tasks.len()).into_iter().enumerate() {
+        if let Some(other) = other {
+            result[i].conflict = true;
+            result[i].conflict_with = Some(tasks[other].id.clone());
+            result[i].reason = "时间冲突";
+            result[i].priority = (result[i].priority + 10).min(100);
+        }
     }
-    let mut free = availability(&spans, ((minute + 5) / 5) * 5);
-    let mut capacity = 0;
+    let supply = Supply::from_busy(&spans, ((minute + STEP) / STEP) * STEP, routine);
+    let work = jobs(tasks, &mut result, zero, minute, booked);
     let mut demand = 0;
-    let mut avail = free.iter().peekable();
-    work.sort_by_key(|&(due, _, i)| (due, !tasks[i].important, &tasks[i].id));
-    for &(due, effort, i) in &work {
-        demand += effort;
-        while let Some(&(&s, &e)) = avail.peek() {
-            if e > due {
-                break;
+    // All tasks with the same deadline share the same slack; UUID order must
+    // never determine which one is warned about a shortage.
+    for set in work.chunk_by(|a, b| a.deadline == b.deadline) {
+        demand += set.iter().map(|j| j.minutes).sum::<i64>();
+        let slack = supply.before(set[0].deadline).0 - demand;
+        for j in set {
+            let p = &mut result[j.id];
+            p.slack = Some(slack);
+            if slack < 0 {
+                p.priority = p.priority.max(94);
+                p.reason = "可用时间不足"
+            } else if slack < 60 {
+                p.priority = p.priority.max(88);
+                p.reason = "空档紧张"
             }
-            capacity += e - s;
-            avail.next();
-        }
-        let partial = avail.peek().map_or(0, |&(&s, &e)| (e.min(due) - s).max(0));
-        let slack = capacity + partial - demand;
-        result[i].slack = Some(slack);
-        if slack < 0 {
-            result[i].priority = 98;
-            result[i].reason = "可用时间不足"
-        } else if slack < 60 {
-            result[i].priority = result[i].priority.max(88);
-            result[i].reason = "空档紧张"
         }
     }
-    work.sort_by_key(|&(due, _, i)| {
-        (
-            due / 60,
-            std::cmp::Reverse(result[i].priority),
-            due,
-            &tasks[i].id,
-        )
-    });
-    for (due, effort, i) in work {
-        let mut remaining = effort;
-        while remaining > 0 {
-            // Prefer one continuous block, otherwise use a bounded split.
-            let size = remaining.min(90);
-            let slot = free
-                .range(..due)
-                .find(|(s, e)| (**e).min(due) - **s >= size)
-                .or_else(|| free.range(..due).find(|(s, e)| (**e).min(due) - **s >= 15));
-            let Some((&start, &until)) = slot else { break };
-            let end = (start + size).min(until).min(due);
-            free.remove(&start);
-            if until - end >= 20 {
-                free.insert(end + 5, until);
-            }
-            result[i].blocks.push(Slot {
-                start: time::fmt(zero + Duration::minutes(start)),
-                end: time::fmt(zero + Duration::minutes(end)),
-            });
-            remaining -= end - start;
-        }
-        if remaining > 0 {
-            result[i].priority = result[i].priority.max(93);
-            result[i].reason = "空档不足"
+    for slot in schedule(tasks, &work, &supply, routine) {
+        let p = &mut result[slot.id];
+        p.unscheduled -= slot.end - slot.start;
+        p.blocks.push(Slot {
+            start: time::fmt(zero + Duration::minutes(slot.start)),
+            end: time::fmt(zero + Duration::minutes(slot.end)),
+        });
+    }
+    for j in work {
+        let p = &mut result[j.id];
+        if p.unscheduled > 0 {
+            p.priority = p.priority.max(97);
+            p.reason = if j.atomic {
+                "缺少连续空档"
+            } else {
+                "空档不足"
+            };
         }
     }
     result
