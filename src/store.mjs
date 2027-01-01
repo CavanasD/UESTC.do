@@ -80,6 +80,7 @@ export class Store {
     return r ? JSON.parse(r.v) : other
   }
   set(k, v) {
+    if (k === 'courseCache') this.revision++
     this.db.prepare('INSERT OR REPLACE INTO kv VALUES(?,?)').run(k, JSON.stringify(v))
   }
   transaction(fn) {
@@ -168,8 +169,9 @@ export class Store {
       ...validate({ ...old, ...d }),
     }
     if (opts.accept) t.state = 'open'
+    if (t.kind === '考试' && t.ends) t.examEnd = t.ends
     if (old?.kind === '考试' && (old.due !== t.due || t.kind !== old.kind)) {
-      delete t.examEnd
+      if (!t.ends || t.kind !== '考试') delete t.examEnd
       if (t.state === 'archived') t.state = 'open'
       if (t.kind !== '考试') {
         delete t.examType

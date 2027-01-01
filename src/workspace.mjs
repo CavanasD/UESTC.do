@@ -12,7 +12,7 @@ import { BrowserBridge } from './learning/bridge.mjs'
 import { advanceLearning, learningState } from './learning/sync.mjs'
 import { Engine, binaryName, planFor, facts } from './engine.mjs'
 import { calendar, portals, syncFeed } from './sources.mjs'
-import { scheduleState } from './course-cache.mjs'
+import { scheduleState, calendarLessons } from './course-cache.mjs'
 import { integration } from './integrations.mjs'
 import { seedDemo } from './demo.mjs'
 import { Organizer } from './ai/organizer.mjs'
@@ -71,7 +71,8 @@ export class Workspace {
   async state() {
     const { db, academic } = this
     const tasks = db.all()
-    const plan = await planFor(db, tasks).catch(() => null)
+    const lessons = calendarLessons(db, tasks)
+    const plan = await planFor(db, [...tasks, ...lessons]).catch(() => null)
     if (!this.active()) throw Error('用户已切换')
     return {
       epoch: this.epoch,
@@ -82,6 +83,7 @@ export class Workspace {
       demo: this.demo,
       version: app.getVersion(),
       tasks,
+      lessons,
       plan,
       assistant: this.organizer.state(),
       weq: this.weq.state(),
