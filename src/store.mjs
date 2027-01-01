@@ -83,7 +83,9 @@ export class Store {
     this.db.prepare('INSERT OR REPLACE INTO kv VALUES(?,?)').run(k, JSON.stringify(v))
   }
   transaction(fn) {
+    if (this.inTransaction) return fn()
     this.db.exec('BEGIN IMMEDIATE')
+    this.inTransaction = true
     try {
       const result = fn()
       this.db.exec('COMMIT')
@@ -91,7 +93,43 @@ export class Store {
     } catch (e) {
       this.db.exec('ROLLBACK')
       throw e
+    } finally {
+      this.inTransaction = false
     }
+  }
+  snapshot(id) {
+    return this.db.prepare('SELECT body FROM tasks WHERE id=?').get(id)?.body
+  }
+  touch(id) {
+    if (this.delta && !this.delta.has(id)) this.delta.set(id, this.snapshot(id))
+  }
+  edit(fn) {
+    const delta = (this.delta = new Map())
+    try {
+      const result = this.transaction(fn)
+      if (delta.size) {
+        this.undoLog = {
+          time: Date.now(),
+          items: [...delta].map(([id, before]) => ({ id, before, after: this.snapshot(id) })),
+        }
+      }
+      return result
+    } finally {
+      this.delta = null
+    }
+  }
+  undo() {
+    const entry = this.undoLog
+    if (!entry || Date.now() - entry.time > 30000) throw Error('已超过撤销时间')
+    this.transaction(() => {
+      for (const { id, after } of entry.items)
+        if (this.snapshot(id) !== after) throw Error('事项已更新，无法撤销')
+      for (const { id, before } of entry.items) {
+        if (before == null) this.remove(id)
+        else this.put(JSON.parse(before))
+      }
+    })
+    this.undoLog = null
   }
   all() {
     return this.db
@@ -105,6 +143,7 @@ export class Store {
     return JSON.parse(r.body)
   }
   put(t) {
+    this.touch(t.id)
     this.revision++
     this.db
       .prepare('INSERT INTO tasks VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body')
@@ -112,6 +151,7 @@ export class Store {
     return t
   }
   remove(id) {
+    this.touch(id)
     this.revision++
     this.db.prepare('DELETE FROM tasks WHERE id=?').run(id)
   }
@@ -185,6 +225,17 @@ export class Store {
       t.alarms = [Date.now() + 600000, ...t.alarms.filter((a) => a > Date.now() + 660000)]
       return this.put(t)
     }
+    if (op === 'accept' && t.state === 'inbox') return this.save(t, { accept: true })
+    if (op === 'dismiss' && t.state === 'inbox') {
+      t.state = 'dismissed'
+      t.alarms = []
+      return this.put(t)
+    }
+    if (op === 'restore' && ['expired', 'dismissed'].includes(t.state) && !t.learning) {
+      t.state = 'inbox'
+      t.alarms = []
+      return this.put(t)
+    }
     if (!['done', 'open'].includes(op)) throw Error('无效操作')
     t.state = op
     if (t.learning) t.localDone = op === 'done'
@@ -198,13 +249,31 @@ export class Store {
       const a = this.one(candidate),
         b = this.one(target)
       if (a.state !== 'inbox' || b.state !== 'open') throw Error('合并对象状态已变化')
+      if (a.decision?.action === 'cancel') {
+        this.remove(candidate)
+        return this.put({
+          ...b,
+          state: 'cancelled',
+          alarms: [],
+          notes: [a.notes, b.notes].filter(Boolean).join('\n\n').slice(0, 1800),
+        })
+      }
+      const delta = stamp(d.due || '') - stamp(b.due || '')
+      const priorEnd = b.examEnd || b.ends
+      const end =
+        d.ends ||
+        ((d.due || b.due).length === 16 && priorEnd && Number.isFinite(delta)
+          ? when(stamp(priorEnd) + delta)
+          : '')
       const result = this.save({
         ...b,
+        ends: end,
         due: d.due || b.due,
         place: d.place || b.place,
         link: d.link || b.link,
         notes: [d.notes, b.notes].filter(Boolean).join('\n\n'),
       })
+      if (b.kind === '考试' && end) result.examEnd = end
       result.source = [...new Set([...b.source.split(' · '), a.source])].join(' · ')
       this.remove(candidate)
       return this.put(result)
