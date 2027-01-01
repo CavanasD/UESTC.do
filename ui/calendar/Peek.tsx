@@ -231,7 +231,7 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
             className="link"
             onClick={() => {
               close()
-              void run('open', item.link).catch(() => {})
+              void run('open', item.learning ? { task: item.id } : item.link).catch(() => {})
             }}
           >
             来源

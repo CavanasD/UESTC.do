@@ -1,3 +1,4 @@
+import { courseList } from '../src/learning/links.mjs'
 import { syncOrigin, siteOf } from '../src/learning/sites.mjs'
 
 const storage = chrome.storage.local
@@ -42,7 +43,13 @@ async function handle(message, sender) {
     sender.frameId && site === '学习通'
       ? sender.tab.title?.replace(/^(个人空间|课程|作业|考试|学习通)$/, '')
       : ''
-  const result = await post('/learning', { site, course: top || course, rows, courses }, grant)
+  const list =
+    courseList(site, sender.url) || (sender.frameId && courseList(site, sender.tab.url)) || ''
+  const result = await post(
+    '/learning',
+    { site, course: top || course, list, rows, courses },
+    grant,
+  )
   if (!result) return {}
   await storage.set({ last: { site, count: result.count, at: Date.now() } })
   return { ok: true }
