@@ -70,6 +70,7 @@ export class Store {
     this.db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY,v TEXT);
  CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY,body TEXT NOT NULL);
+ CREATE INDEX IF NOT EXISTS focus_parent ON tasks(json_extract(body,'$.parentId')) WHERE json_extract(body,'$.parentId') IS NOT NULL;
  CREATE TABLE IF NOT EXISTS seen (k TEXT PRIMARY KEY,created INTEGER NOT NULL);`)
     this.db
       .prepare('DELETE FROM seen WHERE k LIKE ? AND created < ?')
@@ -143,15 +144,30 @@ export class Store {
     if (!r) throw Error('该事项已删除')
     return JSON.parse(r.body)
   }
+  releaseBookings(t) {
+    if (t.parentId) return
+    const children = this.db
+      .prepare("SELECT body FROM tasks WHERE json_extract(body,'$.parentId')=?")
+      .all(t.id)
+    for (const row of children) {
+      const slot = JSON.parse(row.body)
+      if (slot.state !== 'open' || !slot.ends || stamp(slot.ends) <= Date.now()) continue
+      const terminal = !['open', 'late'].includes(t.state)
+      const invalid = t.state !== 'late' && t.due && slot.ends.slice(0, t.due.length) > t.due
+      if (terminal || invalid) this.put({ ...slot, state: 'cancelled', alarms: [] })
+    }
+  }
   put(t) {
     this.touch(t.id)
     this.revision++
     this.db
       .prepare('INSERT INTO tasks VALUES(?,?) ON CONFLICT(id) DO UPDATE SET body=excluded.body')
       .run(t.id, JSON.stringify(t))
+    this.releaseBookings(t)
     return t
   }
   remove(id) {
+    this.releaseBookings({ id })
     this.touch(id)
     this.revision++
     this.db.prepare('DELETE FROM tasks WHERE id=?').run(id)

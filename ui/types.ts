@@ -7,6 +7,10 @@ export type Plan = {
   priority: number
   reason: string
   conflict: boolean
+  conflictWith?: string
+  estimated: number
+  reserved: number
+  unscheduled: number
   slack: number | null
   blocks: Slot[]
 }
@@ -66,6 +70,7 @@ export type Task = {
   week?: number
   virtual?: boolean
   focusFor?: string
+  parentId?: string
 }
 export type Lesson = Pick<
   Task,
@@ -107,6 +112,7 @@ export type AppState = {
     calendar: '日' | '周' | '月' | '时间线'
     zoom: number
     history: boolean
+    routine: { start: number; end: number; target: number; session: number; transit: number }
   }
   tasks: Task[]
   lessons: Task[]

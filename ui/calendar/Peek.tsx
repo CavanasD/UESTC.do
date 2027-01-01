@@ -108,6 +108,7 @@ function EventDetails({ anchor, event, close }: Selection & { close: () => void 
     state !== 'submitted' &&
     !['课程', '考试'].includes(item.kind)
   const date = event.due
+  const conflict = byId.get(s.plan?.[item.id]?.conflictWith)
   return createPortal(
     <div
       ref={ref}
@@ -136,7 +137,9 @@ function EventDetails({ anchor, event, close }: Selection & { close: () => void 
         {event.focusFor
           ? '建议专注'
           : [origin(item), state !== 'open' && labels[state]].filter(Boolean).join(' · ')}
-        {s.plan?.[item.id]?.conflict && !isPast(s, item) && <span className="alert">时间冲突</span>}
+        {conflict && !isPast(s, item) && (
+          <span className="alert">与「{eventTitle(conflict)}」冲突</span>
+        )}
       </div>
       <footer>
         {item.link && (
@@ -162,7 +165,23 @@ function EventDetails({ anchor, event, close }: Selection & { close: () => void 
           <Pencil />
           {item.virtual ? '课程详情' : '编辑'}
         </button>
-        {actionable ? (
+        {event.focusFor ? (
+          <button
+            className="primary"
+            onClick={() => {
+              close()
+              run(
+                'reserve',
+                { id: event.focusFor, start: event.due, end: event.ends },
+                '已安排专注时间',
+                true,
+              )
+            }}
+          >
+            <Check />
+            采用时段
+          </button>
+        ) : actionable ? (
           <button
             className="plain"
             onClick={() => {

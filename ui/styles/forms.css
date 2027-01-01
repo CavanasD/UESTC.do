@@ -789,3 +789,31 @@ dialog .toast {
 .setting-nav button.active:hover:not(:disabled) {
   background: var(--active-rail);
 }
+
+.routine {
+  background: var(--subtle);
+  padding: 6px 13px;
+  border-radius: 10px;
+  animation: page-in 0.19s var(--ease);
+  margin: 3px 0 8px;
+}
+.routine .setting-row {
+  min-height: 39px;
+  padding: 3px 0;
+  font-size: 12.5px;
+}
+.routine .select {
+  background: var(--paper);
+  border: 1px solid var(--outline);
+  height: 28px;
+}
+.field.slot-suggestion {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.slot-suggestion svg.lucide {
+  color: var(--accent);
+}
+.slot-suggestion button {
+  font-size: 12.5px;
+}
