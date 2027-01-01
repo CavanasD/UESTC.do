@@ -75,7 +75,7 @@ function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void })
           className="quiet"
           onClick={() => {
             onClose()
-            goto('日历', initial.due.slice(0, 10))
+            goto('日历', { id: initial.id, at: initial.due })
           }}
         >
           日历 <ArrowUpRight />
@@ -107,7 +107,7 @@ function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void })
 }
 
 export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: () => void }) {
-  const { s, run, organize } = useCampus()
+  const { s, run, organize, goto } = useCampus()
   const fresh = !initial.id,
     inbox =
       initial.state === 'inbox' &&
@@ -460,7 +460,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                 onClick={async () => {
                   try {
                     await run('reserve', { id: initial.id, ...suggested }, '已安排专注时间', true)
-                    onClose()
+                    goto('日历', { id: initial.id, at: suggested.start })
                   } catch {}
                 }}
               >

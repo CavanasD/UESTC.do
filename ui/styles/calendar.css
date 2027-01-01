@@ -325,6 +325,14 @@
 .block.crowded time {
   display: none;
 }
+.block.compact {
+  justify-content: center;
+  padding-block: 1px;
+  line-height: 1.28;
+}
+.block.compact > time {
+  margin-top: 0;
+}
 .block.short,
 .block.point {
   justify-content: center;
@@ -343,6 +351,19 @@
 
 .block.collision svg {
   color: var(--alert);
+}
+.block.revealed {
+  animation: reveal-event 1.45s ease-out;
+}
+@keyframes reveal-event {
+  0%,
+  34% {
+    background-color: color-mix(in srgb, var(--tint) 22%, var(--bg));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 66%, transparent);
+  }
+  100% {
+    box-shadow: inset 0 0 0 1px transparent;
+  }
 }
 .block.moving {
   opacity: 0.42;
@@ -793,9 +814,6 @@
     display: none;
   }
   .bar .demo-flag {
-    display: none;
-  }
-  .block.short .block-label time {
     display: none;
   }
 }

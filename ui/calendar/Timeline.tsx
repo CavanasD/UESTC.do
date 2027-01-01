@@ -1,6 +1,7 @@
 import { usePeek } from './Peek'
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,7 +10,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { Clock3, TriangleAlert, Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
-import type { Task } from '../types'
+import type { Task, CalendarTarget } from '../types'
 import {
   clock,
   useCampus,
@@ -38,11 +39,13 @@ function Block({
   scale,
   move,
   grab,
+  reveal,
   day,
 }: {
   span: Layout
   scale: number
   move: boolean
+  reveal: boolean
   day: string
   grab: (e: PointerEvent, t: Task, resize?: boolean) => void
 }) {
@@ -51,7 +54,7 @@ function Block({
   const { task: t, stack } = span
   const height = ((span.until - span.start) * scale) / 60 - 2
   const alert = !isPast(s, t) && !isDone(s, t) && !!s.plan?.[t.id]?.conflict
-  const long = height >= 46
+  const long = height >= 38
   const crowded = span.lanes > span.width
   const end = endOf(t)
   const label = stack
@@ -83,8 +86,10 @@ function Block({
         'block ' +
         calendarTint(stack?.find((x) => x.kind === '考试') || t) +
         (move ? ' moving' : '') +
+        (reveal ? ' revealed' : '') +
         (crowded ? ' crowded' : '') +
         (height >= 82 ? ' spacious' : '') +
+        (long && height < 46 ? ' compact' : '') +
         (done ? ' elapsed' : '') +
         mark +
         (!fixed ? ' point' : '') +
@@ -143,12 +148,14 @@ export function Timeline({
   tasks,
   scale,
   selectDate,
+  target,
   jump,
 }: {
   dates: string[]
   tasks: Task[]
   scale: number
   selectDate: (d: string) => void
+  target: CalendarTarget | null
   jump: number
 }) {
   const { s, now, day, pick, edit, run } = useCampus()
@@ -199,15 +206,20 @@ export function Timeline({
         smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
     })
   }
+  const onResize = useEffectEvent(checkEdges)
   useLayoutEffect(() => {
     const earliest = Math.min(1440, ...spans.map((t) => t.start))
     const reference =
       isCurrent && current >= 420 && current < 1350 ? Math.min(earliest, current) : earliest
     scroll(reference >= 1440 ? 480 : reference, false, 0.095)
-    const observer = new ResizeObserver(checkEdges)
+    const observer = new ResizeObserver(onResize)
     observer.observe(scroller.current)
     return () => observer.disconnect()
   }, [key, scale])
+  useLayoutEffect(() => {
+    if (target && dates.includes(target.at.slice(0, 10)) && clock(target.at))
+      scroll(minutesOf(target.at), false, 0.35)
+  }, [target, key, scale])
   useEffect(() => {
     checkEdges()
   }, [spans])
@@ -388,6 +400,11 @@ export function Timeline({
                       span={l}
                       scale={scale}
                       move={preview?.task?.id === l.task.id}
+                      reveal={
+                        !!target &&
+                        target.at === l.task.due &&
+                        (target.id === l.task.id || target.id === l.task.parentId)
+                      }
                       grab={begin}
                     />
                   ))}
