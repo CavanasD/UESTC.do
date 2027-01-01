@@ -29,6 +29,12 @@ private let dashboard = """
 private let ephemeral = CommandLine.arguments.contains("--temporary")
 private let dataStore: WKWebsiteDataStore = {
   if ephemeral { return .nonPersistent() }
+  if let index = CommandLine.arguments.firstIndex(of: "--profile") {
+    guard #available(macOS 14.0, *), index + 1 < CommandLine.arguments.count,
+      let profile = UUID(uuidString: CommandLine.arguments[index + 1])
+    else { return .nonPersistent() }
+    return WKWebsiteDataStore(forIdentifier: profile)
+  }
   if #available(macOS 14.0, *) {
     return WKWebsiteDataStore(
       forIdentifier: UUID(uuidString: "CCE7B91B-208A-4FD6-A19A-17E0E56E0EEB")!)

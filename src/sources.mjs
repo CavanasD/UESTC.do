@@ -63,7 +63,7 @@ export function notices(html, url) {
   })
   return [...rows.values()].slice(0, 30)
 }
-export async function syncFeed(db, name, url, keywords = '') {
+export async function syncFeed(db, name, url, keywords = '', active = () => true) {
   if (!college(url)) throw Error('请填写电子科大官网的 HTTPS 通知列表地址')
   const html = (
     await readLimited(
@@ -71,6 +71,7 @@ export async function syncFeed(db, name, url, keywords = '') {
       3000000,
     )
   ).toString()
+  if (!active()) return 0
   let rows = notices(html, url)
   if (!rows.length) throw Error('未识别到通知，请检查是否为学院的通知列表页')
   const words = keywords.split(/[，,\s]+/).filter(Boolean)
