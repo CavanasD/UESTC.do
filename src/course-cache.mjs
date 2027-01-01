@@ -90,3 +90,34 @@ export function scheduleClasses(db, key) {
   }))
   return applyAcademic(db, rows)
 }
+
+// Only verified timetables block the planner. Viewing a different semester never arms alerts.
+export function calendarLessons(db, tasks) {
+  const occupied = new Set(
+    tasks.filter((t) => t.kind === '课程').map((t) => (t.course || t.title) + '|' + t.due),
+  )
+  const index = db.get('academicIndex', {})
+  const result = []
+  for (const entry of Object.values(db.get('courseCache', {}))) {
+    if (entry.estimated) continue
+    for (const lesson of entry.lessons) {
+      const slot = lesson.course + '|' + lesson.due
+      if (occupied.has(slot) || index[lesson.identity]) continue
+      occupied.add(slot)
+      result.push({
+        ...lesson,
+        id: 'class:' + entry.key + ':' + lesson.identity,
+        source: '成电教务',
+        kind: '课程',
+        state: 'open',
+        courseTerm: entry.key,
+        created: 0,
+        virtual: true,
+        notes: '',
+        link: '',
+        reminders: [],
+      })
+    }
+  }
+  return result
+}
