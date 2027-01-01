@@ -28,7 +28,7 @@ import {
   ClipboardPen,
   Undo2,
 } from 'lucide-react'
-import type { AppState, View, Task, Setting, Run, Profile } from './types'
+import type { AppState, View, Task, Setting, Run, Profile, CalendarTarget } from './types'
 import {
   Campus,
   useCampus,
@@ -267,6 +267,7 @@ function App() {
   const [s, set] = useState<AppState>(null)
   const [view, page] = useState<View>('今天'),
     [day, pick] = useState(date()),
+    [calendarTarget, locate] = useState<CalendarTarget>(null),
     [now, tick] = useState(when())
   const [overlay, show] = useState<Overlay>(null),
     [problem, fail] = useState('')
@@ -286,6 +287,7 @@ function App() {
       if (seq !== number.current) return
       if (epoch.current && epoch.current !== data.epoch) {
         page('今天')
+        locate(null)
         pick(date())
         show(null)
         banner(null)
@@ -357,10 +359,11 @@ function App() {
     [s?.demo],
   )
   const close = () => show(null)
-  const goto = useCallback((v: View, next?: string) => {
+  const goto = useCallback((v: View, next?: string | CalendarTarget) => {
     show(null)
     page(v)
-    if (next) pick(next)
+    locate(v === '日历' && typeof next === 'object' ? next : null)
+    if (next) pick(typeof next === 'string' ? next : next.at.slice(0, 10))
     else if (v === '今天') pick(date())
   }, [])
   const search = useCallback(() => show({ kind: 'search' }), [])
@@ -456,6 +459,7 @@ function App() {
         pick,
         edit,
         goto,
+        calendarTarget,
         settings,
         notify,
         organize,

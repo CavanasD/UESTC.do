@@ -29,7 +29,7 @@ export function PlanChoices({ tasks, review }: { tasks: Task[]; review: boolean 
     try {
       const batch = chosen.map(({ task, start, end }) => ({ id: task.id, start, end }))
       await run('reserve', batch, '已安排 ' + batch.length + ' 个时段', true)
-      goto('日历', batch[0].start.slice(0, 10))
+      goto('日历', { id: batch[0].id, at: batch[0].start })
     } catch {
       await run('state').catch(() => {})
     } finally {
