@@ -20,6 +20,7 @@ import {
   days,
   groupBy,
   calendarTint,
+  calendarMark,
   eventTitle,
   ordered,
   clock,
@@ -98,7 +99,7 @@ function Month({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
               </Button>
               {visible.map((t) => (
                 <button
-                  className={'pill ' + calendarTint(t) + (isDone(s, t) ? ' complete' : '')}
+                  className={'pill ' + calendarTint(t) + calendarMark(s, t)}
                   key={t.id}
                   title={[eventTitle(t), timeSpan(t), t.place].filter(Boolean).join(' · ')}
                   onClick={(e) => {
@@ -157,11 +158,7 @@ function Schedule({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void })
               {rows.map((t) => (
                 <button
                   key={t.id}
-                  className={
-                    'agenda-line ' +
-                    calendarTint(t) +
-                    (isDone(s, t) ? ' past complete' : isPast(s, t) ? ' past' : '')
-                  }
+                  className={'agenda-line ' + calendarTint(t) + calendarMark(s, t)}
                   onClick={(e) => peek(e.currentTarget, t)}
                 >
                   <time>{timeSpan(t) || '全天'}</time>
@@ -195,7 +192,7 @@ function Schedule({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void })
         )}
       </div>
       <aside className="today-side">
-        <Mini value={day} onPick={pick} />
+        <Mini value={day} onPick={pick} events={tasks} />
       </aside>
     </div>
   )
@@ -378,7 +375,7 @@ export function Calendar() {
               <Timeline dates={range} tasks={tasks} selectDate={open} scale={zoom} jump={jump} />
               {mode === '日' && (
                 <aside className="today-side day-tools">
-                  <Mini value={day} onPick={pick} />
+                  <Mini value={day} onPick={pick} events={physical} />
                   <div className="day-summary">
                     <h3>{monthDay(day)}</h3>
                     {physical
@@ -399,8 +396,12 @@ export function Calendar() {
 }
 function DayPill({ task: t }: { task: Task }) {
   const peek = usePeek()
+  const { s } = useCampus()
   return (
-    <button className={'day-pill ' + calendarTint(t)} onClick={(e) => peek(e.currentTarget, t)}>
+    <button
+      className={'day-pill ' + calendarTint(t) + calendarMark(s, t)}
+      onClick={(e) => peek(e.currentTarget, t)}
+    >
       <i />
       <span>{eventTitle(t)}</span>
       <time>{clock(t.due) || '全天'}</time>
