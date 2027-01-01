@@ -40,6 +40,9 @@ export const isActive = (s: AppState, t: Task) =>
 export const isDone = (s: AppState, t: Task) => ['done', 'submitted'].includes(stateOf(s, t))
 export const isPast = (s: AppState, t: Task) =>
   ['expired', 'ended', 'cancelled', 'archived'].includes(stateOf(s, t))
+export const isCandidate = (t: Task) =>
+  ['inbox', 'dismissed'].includes(t.state) || (t.state === 'expired' && t.source?.startsWith('QQ'))
+export const confirmed = (t: Task) => ['done', 'submitted', 'cancelled'].includes(t.learning?.state)
 export const labels: Record<string, string> = {
   open: '待完成',
   overdue: '逾期',

@@ -108,7 +108,10 @@ function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void })
 export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: () => void }) {
   const { s, run } = useCampus()
   const fresh = !initial.id,
-    inbox = initial.state === 'inbox'
+    inbox =
+      initial.state === 'inbox' &&
+      initial.decision?.action !== 'cancel' &&
+      !initial.decision?.related
   const kind = initial.kind || '待办'
   const [v, set] = useState<Task>(
     () =>
@@ -124,7 +127,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
         minutes: 0,
         reminders: [...defaults[kind]],
         ...initial,
-        ends: initial.examEnd || initial.ends || '',
+        ends: initial.examEnd || initial.ends || (fresh && isFixed(initial) ? endOf(initial) : ''),
         examEnd: '',
       }) as Task,
   )
@@ -171,6 +174,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
     change({ due: newDate, ends: next.ends })
   }
   const changeKind = (name: string) => {
+    if (v.parentId) return
     const data = { ...v, kind: name, ends: '' }
     const ends = isFixed(data) && hasClock ? v.ends || endOf(data) : ''
     if (name !== '课程') weekly(1)
@@ -182,6 +186,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
       return
     }
     let stopped = false
+    suggest(null)
     const timer = setTimeout(async () => {
       try {
         const result = await window.campus.invoke('analyze', { text: v.title, course: v.course })
@@ -195,12 +200,16 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
   }, [auto, v.title, v.course])
   const apply = () => {
     if (!tip) return
+    const kind = tip.kind === '待办' && v.kind !== '待办' ? v.kind : tip.kind
+    const scheduled = { due: tip.due, kind }
+    const previous = retime(v, tip.due)
     change({
+      title: tip.title || v.title,
       due: tip.due,
-      kind: tip.kind,
-      ends: tip.end || '',
+      kind,
+      ends: tip.end || (isFixed(scheduled) ? previous.ends || endOf(scheduled) : ''),
       place: tip.place || v.place,
-      reminders: [...defaults[tip.kind]],
+      reminders: kind === v.kind ? v.reminders : [...defaults[kind]],
     })
     smart(false)
   }
@@ -251,13 +260,17 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
         }}
       >
         <header className="dialog-head">
-          <Select
-            className={'kind-picker ' + tint(v)}
-            options={kinds}
-            label="事项类型"
-            value={v.kind}
-            onChange={changeKind}
-          />
+          {v.parentId ? (
+            <span className="tag aqua">专注时段</span>
+          ) : (
+            <Select
+              className={'kind-picker ' + tint(v)}
+              options={kinds}
+              label="事项类型"
+              value={v.kind}
+              onChange={changeKind}
+            />
+          )}
           {!fresh && <span className="minor">{labels[stateOf(s, initial as Task)]}</span>}
           <div className="grow" />
           <Button
@@ -285,7 +298,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
             <div className="smart-line">
               <button type="button" className="link" onClick={apply}>
                 <Sparkles />
-                {relative(tip.due)} {clock(tip.due)} {tip.place}
+                {relative(tip.due)} {clock(tip.due)} {tip.end && '–' + clock(tip.end)} {tip.place}
                 <ArrowRight />
               </button>
               <Button label="忽略建议" onClick={() => smart(false)}>

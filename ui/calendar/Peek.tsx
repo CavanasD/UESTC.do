@@ -7,6 +7,7 @@ import {
   labels,
   stateOf,
   isPast,
+  confirmed,
   origin,
   relative,
   timeSpan,
@@ -105,6 +106,7 @@ function EventDetails({ anchor, event, close }: Selection & { close: () => void 
   const actionable =
     !item.virtual &&
     !isPast(s, item) &&
+    !confirmed(item) &&
     state !== 'submitted' &&
     !['课程', '考试'].includes(item.kind)
   const date = event.due

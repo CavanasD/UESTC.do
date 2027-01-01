@@ -33,6 +33,7 @@ import {
   Campus,
   useCampus,
   isActive,
+  isCandidate,
   matches,
   ordered,
   eventTitle,
@@ -347,10 +348,10 @@ function App() {
     [perform],
   )
   const [toastRoot, mountToast] = useState<HTMLElement>(document.body)
-  useLayoutEffect(
-    () => mountToast(document.querySelector('dialog[open]') || document.body),
-    [overlay],
-  )
+  useLayoutEffect(() => {
+    if (overlay) banner(null)
+    mountToast(document.querySelector('dialog[open]') || document.body)
+  }, [overlay])
   const edit = useCallback((task: Partial<Task> = {}) => show({ kind: 'edit', task }), [])
   const settings = useCallback(
     (tab: Setting = '通用') => show({ kind: 'settings', tab: s?.demo ? '通用' : tab }),
@@ -421,7 +422,7 @@ function App() {
     () =>
       s
         ? [...s.tasks, ...s.lessons]
-            .filter((t) => t.due && !['inbox', 'dismissed', 'cancelled'].includes(t.state))
+            .filter((t) => t.due && !isCandidate(t) && t.state !== 'cancelled')
             .sort(ordered)
         : [],
     [s],

@@ -817,3 +817,6 @@ dialog .toast {
 .slot-suggestion button {
   font-size: 12.5px;
 }
+dialog.editor .toast {
+  bottom: 68px;
+}
