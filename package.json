@@ -19,7 +19,8 @@
     "typecheck": "tsc --noEmit --noUnusedLocals",
     "smoke:release": "node tests/smoke.mjs --packaged",
     "test:portals": "npm run build && node tests/portals.mjs",
-    "test:academic": "npm run build && node tests/academic.mjs"
+    "test:academic": "npm run build && node tests/academic.mjs",
+    "test:academic:portable": "electron tests/academic-electron.mjs"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",
