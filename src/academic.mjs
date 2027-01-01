@@ -3,6 +3,7 @@ import { timetableTerm } from './term-reader.mjs'
 import { validTerm } from './terms.mjs'
 import {
   cacheClasses,
+  classRows,
   currentTerm,
   firstMonday,
   rememberTerms,
@@ -370,6 +371,7 @@ export class Academic {
       start = Date.now(),
       found = new Set(),
       rows = new Map(),
+      capturedTerms = new Set(),
       grades = new Map(),
       logs = new Map()
     db.set('eams', { ...before, attempt: start, problem: '' })
@@ -396,8 +398,9 @@ export class Academic {
       const first = firstMonday(db, actual)
       const page = readTables(data.tables, first, menu?.selected)
       if (page.modules.includes('课表')) {
-        cacheClasses(db, actual, page.rows, first)
-        if (actual !== currentTerm(db)) page.rows = page.rows.filter((r) => r.kind !== '课程')
+        const current = actual === currentTerm(db)
+        if (cacheClasses(db, actual, page.rows, first, false, current)) capturedTerms.add(actual)
+        page.rows = page.rows.filter((r) => r.kind !== '课程' || (current && r.due?.length !== 16))
       }
       const exams = page.modules.includes('考试')
       if (
@@ -476,6 +479,7 @@ export class Academic {
         }
       }
       if (!valid()) return
+      for (const key of capturedTerms) for (const r of classRows(db, key)) rows.set(r.key, r)
       const changed = applyAcademic(db, [...rows.values()]) + applyElections(db, [...logs.values()])
       if (found.has('成绩') && !grades.size && !db.get('grades')) db.set('grades', {})
       const entries = [...grades.values()]

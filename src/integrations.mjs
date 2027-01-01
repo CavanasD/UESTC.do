@@ -48,9 +48,9 @@ export async function integration(workspace, name, x) {
       await academic.sync(true)
       return
     case 'useTerm':
-      return scheduleClasses(db, x)
+      return typeof x === 'string' ? scheduleClasses(db, x) : scheduleClasses(db, x.key, x.lead)
     case 'semester':
-      setFirstMonday(db, x.key || currentTerm(db), x.first || x)
+      db.transaction(() => setFirstMonday(db, x.key || currentTerm(db), x.first || x))
       if (!x.key || x.key === currentTerm(db)) void academic.sync(true)
       return
     case 'moocFollow':
