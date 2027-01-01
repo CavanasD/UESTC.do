@@ -47,7 +47,7 @@ export function noticeRows(links, url) {
       .replace(/\s+/g, ' ')
       .replace(/\s*20\d\d[-./]\d\d[-./]\d\d$/, '')
     if (title.length < 6 || title.length > 180) continue
-    const raw = text.match(/20\d{2}[-./]\d{1,2}[-./]\d{1,2}/)?.[0]
+    const raw = text.match(/20\d{2}[-./]\d{1,2}[-./]\d{1,2}/g)?.at(-1)
     const day = raw
       ?.split(/[-./]/)
       .map((part) => part.padStart(2, '0'))

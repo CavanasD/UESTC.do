@@ -943,3 +943,10 @@ label.slot-row:hover {
 .slot-row.unfilled small {
   color: var(--alert);
 }
+.source-info button + button {
+  margin-left: 0;
+}
+.source-info .link {
+  padding: 0;
+  font-size: inherit;
+}

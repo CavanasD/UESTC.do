@@ -99,6 +99,10 @@ export function calendarTint(t: Task) {
   if (t.kind === '日程') return 'aqua'
   return 'amber'
 }
+export const publicationDate = (t: Task) =>
+  t.kind === '通知' && ['教务科', '学生科', '学院', '教务处'].includes(t.source)
+    ? t.notes?.match(/^发布于 (20\d\d-\d\d-\d\d)$/)?.[1]
+    : ''
 export const origin = (t: Task) =>
   t.source?.replace('中国大学 MOOC', '慕课').replace('QQ · ', '') || ''
 const natural = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
