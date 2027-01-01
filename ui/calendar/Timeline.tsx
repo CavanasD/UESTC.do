@@ -29,7 +29,7 @@ import { stamp } from '../../src/dates.mjs'
 import { columns, rect, slot, type Layout } from './layout'
 import { Button } from '../components/controls'
 
-type Drag = { index: number; start: number; end: number; task?: Task }
+type Drag = { index: number; start: number; end: number; task?: Task; resize?: boolean }
 function Block({
   span,
   scale,
@@ -41,7 +41,7 @@ function Block({
   scale: number
   move: boolean
   day: string
-  grab: (e: PointerEvent, t: Task) => void
+  grab: (e: PointerEvent, t: Task, resize?: boolean) => void
 }) {
   const { s } = useCampus()
   const peek = usePeek()
@@ -59,6 +59,8 @@ function Block({
   const focus = !!t.focusFor
   const ongoing = t.due.slice(0, 10) < day
   const done = (stack || [t]).every((x) => isDone(s, x) || isPast(s, x))
+  const mutable = !stack && !done && !t.virtual && (t.source === '手动添加' || !!t.parentId)
+  const resizable = mutable && fixed && !ongoing && end.startsWith(day) && height >= 28
   const style: CSSProperties = {
     top: (span.start * scale) / 60 + 1,
     height: Math.max(22, height),
@@ -91,7 +93,7 @@ function Block({
       }
       onPointerDown={(e) => {
         e.stopPropagation()
-        if (!stack && !done && !t.virtual && (t.source === '手动添加' || !!t.parentId)) grab(e, t)
+        if (mutable) grab(e, t, resizable && (e.target as Element).classList.contains('stretch'))
       }}
       onClick={(e) => {
         e.stopPropagation()
@@ -113,6 +115,7 @@ function Block({
       {height >= (crowded ? 60 : 64) && (
         <small>{focus ? '建议专注' : t.place || (!label.includes(t.course) && t.course)}</small>
       )}
+      {resizable && <i className="stretch" aria-hidden="true" title="调整结束时间" />}
     </button>
   )
 }
@@ -192,7 +195,7 @@ export function Timeline({
   useEffect(() => {
     if (jump && isCurrent) scroll(current, true, 0.38)
   }, [jump])
-  const begin = (e: PointerEvent, t?: Task) => {
+  const begin = (e: PointerEvent, t?: Task, resize = false) => {
     if (e.button !== 0 || !e.isPrimary || document.querySelector('.event-info')) return
     const el = grid.current,
       box = el.getBoundingClientRect()
@@ -206,13 +209,18 @@ export function Timeline({
       id: e.pointerId,
       threshold: false,
       delta: a.minute - start,
-      drag: { index: a.index, start, end: start + len, task: t },
+      drag: { index: a.index, start, end: start + len, task: t, resize },
     }
   }
   const previewAt = (e: PointerEvent) => {
     const g = gesture.current
     const a = rect(dates, e.clientX, e.clientY, grid.current.getBoundingClientRect(), scale)
     const { start, end, task } = g.drag
+    if (g.drag.resize) {
+      const box = grid.current.getBoundingClientRect()
+      const last = e.clientY >= box.bottom - scale / 8 ? 1440 : a.minute
+      return { ...g.drag, end: Math.max(start + 15, last) }
+    }
     const len = end - start
     const m = Math.max(0, Math.min(a.minute - g.delta, 1440 - len))
     return task
@@ -244,14 +252,18 @@ export function Timeline({
   const finish = (e: PointerEvent) => {
     const g = gesture.current
     if (!g || g.id !== e.pointerId) return
-    const { index, start, end, task } = g.threshold ? previewAt(e) : g.drag
+    const { index, start, end, task, resize } = g.threshold ? previewAt(e) : g.drag
     cancel()
     if (!g.threshold && task) return
     const date = dates[index],
       due = slot(date, start)
     pick(date)
     if (task) {
-      if (due !== task.due)
+      if (resize && slot(date, end) !== endOf(task))
+        void run('save', { data: { ...task, ends: slot(date, end) } }, '时长已更新', true).catch(
+          () => {},
+        )
+      else if (due !== task.due)
         void run('save', { data: retime(task, due) }, '时间已更新', true).catch(() => {})
     } else edit({ due, ends: slot(date, Math.min(end, 1440)), kind: '日程' })
   }
@@ -339,7 +351,9 @@ export function Timeline({
               ))}
             </div>
             <div
-              className={'time-grid' + (preview ? ' dragging' : '')}
+              className={
+                'time-grid' + (preview ? ' dragging' : '') + (preview?.resize ? ' resizing' : '')
+              }
               ref={grid}
               onPointerDown={(e) => begin(e)}
               onPointerMove={change}
