@@ -20,6 +20,7 @@ import {
 import { defaults, date, stamp, when, shift } from '../../src/dates.mjs'
 import {
   useCampus,
+  examRules,
   relative,
   timeSpan,
   clock,
@@ -416,7 +417,13 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
               onChange={(e) => change({ place: e.target.value })}
             />
           </label>
-          {!schedule && ['待办', '考试'].includes(v.kind) && (
+          {examRules(v) && (
+            <div className="field">
+              <Timer />
+              <span>{examRules(v)}</span>
+            </div>
+          )}
+          {!schedule && !v.learning?.limitMinutes && ['待办', '考试'].includes(v.kind) && (
             <div className="field">
               <Timer />
               <label>预计耗时</label>
