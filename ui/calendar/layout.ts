@@ -1,0 +1,121 @@
+import type { AppState, Task } from '../types'
+import { atMinutes, endOf, isFixed } from '../model'
+import { stamp } from '../../src/dates.mjs'
+
+export type Layout = {
+  task: Task
+  start: number
+  end: number
+  lane: number
+  lanes: number
+  width: number
+  until: number
+}
+export type DayColumn = { day: string; allDay: Task[]; spans: Layout[] }
+
+export function focusEvents(s: AppState, byId: Map<string, Task>) {
+  if (!s.preferences.focus) return []
+  const items: Task[] = []
+  for (const [id, plan] of Object.entries(s.plan || {})) {
+    const task = byId.get(id)
+    if (!task) continue
+    for (const b of plan.blocks)
+      items.push({
+        ...task,
+        id: id + '@' + b.start,
+        due: b.start,
+        ends: b.end,
+        examEnd: '',
+        state: 'open',
+        kind: '日程',
+        deadlineOnly: false,
+        focusFor: id,
+        virtual: true,
+      })
+  }
+  return items
+}
+
+// Stable interval partitioning within each overlap cluster. Short cards reserve
+// their physical hit target. A card can expand into idle lanes on its right.
+export function lanes(items: Layout[]) {
+  items.sort((a, b) => a.start - b.start || b.until - a.until || a.task.id.localeCompare(b.task.id))
+  let edge = 0
+  let group: Layout[][] = []
+  function finish() {
+    const count = group.length
+    for (const lane of group)
+      for (const x of lane) {
+        x.lanes = count
+        for (let i = x.lane + 1; i < count; i++) {
+          const other = group[i]
+          let lo = 0,
+            hi = other.length
+          while (lo < hi) {
+            const mid = (lo + hi) >> 1
+            if (other[mid].until <= x.start) lo = mid + 1
+            else hi = mid
+          }
+          if (lo < other.length && other[lo].start < x.until) break
+          x.width++
+        }
+      }
+    group = []
+  }
+  for (const span of items) {
+    if (span.start >= edge) finish()
+    const lane = group.findIndex((a) => a.at(-1).until <= span.start)
+    span.lane = lane === -1 ? group.length : lane
+    if (lane === -1) group.push([span])
+    else group[lane].push(span)
+    edge = Math.max(edge, span.until)
+  }
+  finish()
+  return items
+}
+export function columns(days: string[], tasks: Task[], scale: number): DayColumn[] {
+  const range = days.map((day) => ({
+    day,
+    zero: stamp(day),
+    spans: [] as Layout[],
+    allDay: [] as Task[],
+  }))
+  const end = range.at(-1).zero + 86400000
+  for (const task of tasks) {
+    if (!task.due) continue
+    if (task.due.length === 10) {
+      range.find((d) => d.day === task.due)?.allDay.push(task)
+      continue
+    }
+    const time = stamp(task.due)
+    if (!Number.isFinite(time) || time >= end) continue
+    const finish = isFixed(task) ? stamp(endOf(task)) : time + 60000
+    if (finish <= range[0].zero || !Number.isFinite(finish)) continue
+    for (const d of range) {
+      const start = Math.max(0, (time - d.zero) / 60000),
+        stop = Math.min(1440, (finish - d.zero) / 60000)
+      if (start >= stop) continue
+      const min = (24 * 60) / scale
+      const offset = Math.min(start, 1440 - min)
+      d.spans.push({
+        task,
+        start: offset,
+        end: stop,
+        until: Math.max(stop, offset + min),
+        lane: 0,
+        width: 1,
+        lanes: 1,
+      })
+    }
+  }
+  return range.map((d) => ({ day: d.day, spans: lanes(d.spans), allDay: d.allDay }))
+}
+export const slot = (day: string, m: number) => atMinutes(day, Math.max(0, Math.min(1440, m)))
+export function rect(day: string[], x: number, y: number, box: DOMRect, scale: number) {
+  const i = Math.max(
+    0,
+    Math.min(day.length - 1, Math.floor(((x - box.left) / box.width) * day.length)),
+  )
+  const m = Math.round(((y - box.top) * 4) / scale) * 15
+  return { index: i, minute: Math.max(0, Math.min(m, 1425)) }
+}
