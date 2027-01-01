@@ -81,6 +81,11 @@ export function eventTitle(t: Task) {
   return label + ' · ' + base
 }
 // A small, consistent palette across the week, month, agenda and mini calendar.
+export function calendarMark(s: AppState, t: Task) {
+  if (isDone(s, t)) return ' past complete'
+  if (stateOf(s, t) === 'expired') return ' past expired'
+  return isPast(s, t) ? ' past' : ''
+}
 export function calendarTint(t: Task) {
   if (t.kind === '课程') return 'blue'
   if (t.kind === '考试') return 'rose'

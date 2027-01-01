@@ -12,7 +12,7 @@ import {
   relative,
   clock,
   monthDay,
-  isDone,
+  calendarMark,
   timeSpan,
   useCampus,
   weekDay,
@@ -151,9 +151,7 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
             return (
               <button
                 key={t.id}
-                className={
-                  'stack-entry ' + calendarTint(entry) + (isDone(s, entry) ? ' complete' : '')
-                }
+                className={'stack-entry ' + calendarTint(entry) + calendarMark(s, entry)}
                 onClick={() => choose(i)}
               >
                 <i />
