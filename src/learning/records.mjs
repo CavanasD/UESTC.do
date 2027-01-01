@@ -3,7 +3,7 @@ import { date, parseTime, stamp, when } from '../dates.mjs'
 import { termOf } from '../terms.mjs'
 import { courseNameKey } from '../course-name.mjs'
 
-import { courseList } from './links.mjs'
+import { courseList, preferredList } from './links.mjs'
 import { sites } from './sites.mjs'
 const clean = (txt, n = 120) =>
   typeof txt === 'string'
@@ -39,7 +39,13 @@ function deadline(value, now) {
   )
     return raw
   const matched = raw.match(timePattern)?.[0]
-  return matched ? parseTime(matched.replace('T', ' '), now).due || '' : ''
+  if (!matched) return ''
+  // During winter finals, yearless December deadlines are normally last month.
+  const time = matched.replace('T', ' ')
+  const due = parseTime(time, now).due || ''
+  if (due && !/^20\d\d[年./-]/.test(time) && stamp(due) > now + 183 * 86400000)
+    return parseTime(Number(due.slice(0, 4)) - 1 + '-' + time, now).due || ''
+  return due
 }
 export function courseKey(site, course, term) {
   return digest([site, normalized(course), term].join('|'))
@@ -98,7 +104,7 @@ export function learningPage(site, input, now = Date.now()) {
       course: previous?.course || course,
       title: previous?.title || title,
       term,
-      link: courseList(site, x.list) || list || previous?.link || sites[site][0],
+      link: preferredList(site, previous?.link, courseList(site, x.list) || list) || sites[site][0],
       due: due || previous?.due || '',
       label: [previous?.label, label].filter(Boolean).join(' ').slice(0, 180),
     })
