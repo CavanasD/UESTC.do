@@ -67,8 +67,32 @@ function commitPage(store, decisions, batch, fresh, previous) {
     const target = d.related.startsWith('@') ? related.get(d.related) : d.related
     outputs.add(d.id)
     if (old) related.set('@' + ref, old.id)
-    if (d.duplicate || (old && !editable(old))) continue
+    if (old && !editable(old)) continue
     const record = 'qq:item:' + ref
+    if (d.duplicate) {
+      if (target) related.set('@' + ref, target)
+      if (old && old.id !== target) {
+        store.put({
+          ...old,
+          messageId: d.id,
+          scope: message.scope,
+          sent: message.sent,
+          fragment: d.fragment,
+          state: 'dismissed',
+          alarms: [],
+          decision: {
+            action: d.action,
+            score: d.score,
+            ambiguous: false,
+            reasons: ['重复通知'],
+            related: target || '',
+          },
+        })
+        updated++
+      }
+      store.mark(record)
+      continue
+    }
     if (!old && store.seen(record)) continue
     if (
       !old &&
@@ -127,15 +151,18 @@ function commitPage(store, decisions, batch, fresh, previous) {
     related.set('@' + ref, task.id)
     changed.add(task.id)
     if (old) updated++
-    else added++
+    else if (info.state === 'inbox') added++
   }
   for (const m of batch) {
     const { key } = fresh.get(m.id)
-    // Preserve previously surfaced candidates when new evidence is inconclusive.
+    // Keep old low-confidence rows recoverable under History. A user's
+    // accepted, edited or explicitly restored task always wins.
     const old = previous.get(m.id + ':0')
     if (old && !old.sent && editable(old) && !outputs.has(m.id) && !changed.has(old.id)) {
       store.put({
         ...old,
+        state: 'dismissed',
+        alarms: [],
         sent: m.sent,
         scope: m.scope,
         messageId: m.id,
