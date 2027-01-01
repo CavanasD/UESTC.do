@@ -52,7 +52,7 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
         <span className={'tag ' + tint(t)}>{displayKind(t)}</span>
         <span>{origin(t)}</span>
         <div className="grow" />
-        {!history && (
+        {!history && !s.demo && (
           <Button label="智能整理" onClick={() => organize([t.id])}>
             <Sparkles />
           </Button>

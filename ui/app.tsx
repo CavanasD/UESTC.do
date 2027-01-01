@@ -52,7 +52,7 @@ import { Inbox } from './agenda/Inbox'
 import { Courses } from './agenda/Courses'
 import { Calendar } from './calendar/Calendar'
 import { Settings } from './settings/Settings'
-import { Organize } from './settings/AI'
+import { Organize } from './agenda/Organize'
 import './styles/base.css'
 import './styles/agenda.css'
 import './styles/calendar.css'
@@ -157,26 +157,24 @@ function Rail({ addUser }: { addUser: () => void }) {
       </div>
       <div className="grow" />
       <div className="rail-bottom">
+        <button
+          className="nav-button"
+          data-tip="智能整理"
+          aria-label="智能整理"
+          onClick={() => organize()}
+        >
+          <Sparkles />
+        </button>
         {!s.demo && (
-          <>
-            <button
-              className="nav-button"
-              data-tip="智能整理"
-              aria-label="智能整理"
-              onClick={() => organize()}
-            >
-              <Sparkles />
-            </button>
-            <button
-              className="nav-button"
-              data-tip="数据源"
-              aria-label="数据源"
-              onClick={() => settings('成电教务')}
-            >
-              <Layers3 />
-              {s.academic.expired && <i />}
-            </button>
-          </>
+          <button
+            className="nav-button"
+            data-tip="数据源"
+            aria-label="数据源"
+            onClick={() => settings('成电教务')}
+          >
+            <Layers3 />
+            {s.academic.expired && <i />}
+          </button>
         )}
         <button className="nav-button" data-tip="设置" aria-label="设置" onClick={() => settings()}>
           <Settings2 />
@@ -366,16 +364,12 @@ function App() {
   }, [])
   const search = useCallback(() => show({ kind: 'search' }), [])
   const organize = (ids?: string[]) => {
-    if (s.demo) {
-      notify('体验模式使用本机分析')
-      return
-    }
     const tasks = s.tasks
       .filter(
         (t) => ['inbox', 'open', 'late'].includes(t.state) && !['日程', '课程'].includes(t.kind),
       )
       .sort((a, b) => Number(b.state === 'inbox') - Number(a.state === 'inbox') || rank(s, a, b))
-    show({ kind: 'AI', ids: ids || tasks.slice(0, 18).map((t) => t.id) })
+    show({ kind: 'AI', ids: ids || tasks.map((t) => t.id) })
   }
   useEffect(() => {
     void refresh()
