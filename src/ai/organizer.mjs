@@ -1,5 +1,5 @@
 import { complete, discover, endpoint, magpie, modelName, protocols } from './provider.mjs'
-import { digest } from '../engine.mjs'
+import { digest } from '../keys.mjs'
 
 const defaults = { base: magpie, protocol: 'auto', model: '', automatic: false, checked: 0 }
 const prompt = [

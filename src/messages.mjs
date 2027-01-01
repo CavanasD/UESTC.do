@@ -1,4 +1,5 @@
-import { digest, facts } from './engine.mjs'
+import { digest } from './keys.mjs'
+import { facts } from './engine.mjs'
 import { extract as legacyCandidate, defaults } from './dates.mjs'
 import { courseNameKey } from './course-name.mjs'
 
