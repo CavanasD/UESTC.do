@@ -1,0 +1,298 @@
+import { createHash } from 'node:crypto'
+import { statSync, watch } from 'node:fs'
+import { basename, dirname } from 'node:path'
+import { localWeQ } from './weq-local.mjs'
+const hash = (s) => createHash('sha256').update(s).digest('hex')
+function identity(file) {
+  const st = statSync(file, { bigint: true })
+  return hash([file, st.dev, st.ino].join('/'))
+}
+export class WeQ {
+  constructor(db, bridge, changed, incoming = () => {}, vault) {
+    Object.assign(this, { db, bridge, changed, incoming, vault })
+    this.revision = 0
+    // Legacy integrations never silently grant the new component access.
+    if (db.get('weq')?.token) this.disconnect()
+  }
+  state() {
+    const { mode } = this.db.get('weq', {})
+    return {
+      mode,
+      connected: !!mode,
+      groups: this.db.get('selected', []),
+      missing: this.db.get('missing', []),
+      last: this.db.get('lastQQ'),
+      progress:
+        mode === 'desktop'
+          ? Object.fromEntries(
+              Object.entries(this.db.get('weqProgress', {})).map(([id, { latest, before, checked }]) => [
+                id,
+                { latest, checked, backfilling: !!before },
+              ]),
+            )
+          : undefined,
+      error: this.error,
+    }
+  }
+  stop() {
+    this.revision++
+    clearTimeout(this.timer)
+    this.timer = null
+    clearInterval(this.interval)
+    this.watcher?.close()
+  }
+  start() {
+    this.stop()
+    const { mode, file } = this.db.get('weq', {})
+    if (!mode || !this.state().groups.length) return
+    const run = () => {
+      if (this.bridge.status().ready) this.poll().catch(() => {})
+    }
+    if (mode === 'file') {
+      try {
+        this.watcher = watch(dirname(file), { persistent: false }, (_kind, name) => {
+          if (!name || !['nt_msg.db', 'nt_msg.db-wal'].includes(name) || this.timer) return
+          this.timer = setTimeout(() => {
+            this.timer = null
+            run()
+          }, 600)
+        })
+        this.watcher.on('error', () => this.watcher?.close())
+      } catch {}
+    }
+    this.interval = setInterval(run, mode === 'notices' ? 3500 : 45000)
+    run()
+  }
+  disconnect() {
+    this.stop()
+    this.error = ''
+    this.allowed = null
+    this.db.transaction(() => {
+      this.db.set('weq', {})
+      this.db.set('banners', [])
+      this.db.set('selected', [])
+      this.db.set('missing', [])
+      this.db.set('lastQQ', null)
+      this.db.set('weqProgress', {})
+    })
+  }
+  async connect(file) {
+    if (basename(file) !== 'nt_msg.db') throw Error('请选择 nt_msg.db 文件')
+    const account = identity(file)
+    const { groups } = await this.bridge.run({ op: 'groups', file })
+    if (account !== identity(file)) throw Error('数据文件已更换')
+    if (!groups?.length) throw Error('未发现有聊天记录的群')
+    this.disconnect()
+    this.db.set('weq', { mode: 'file', file, account })
+    this.allowed = new Map(groups.map((g) => [g.id, g.name]))
+    return groups
+  }
+  async pair(port, credential) {
+    if (!this.bridge.status().ready) throw Error('请更新本机组件')
+    if (!this.vault?.isEncryptionAvailable()) throw Error('系统钥匙串不可用，请解锁后重试')
+    const rev = this.revision
+    const secret = credential.trim()
+    const { account, groups } = await localWeQ(port, secret, null, async (client, account) => ({
+      account,
+      groups: await client.groups(),
+    }))
+    if (rev !== this.revision) throw Error('连接已取消')
+    if (!groups.length) throw Error('WeQ 未返回群列表，请核对账号')
+    const sealed = this.vault.encryptString(secret).toString('base64')
+    this.disconnect()
+    this.db.set('weq', { mode: 'desktop', port, account, sealed })
+    this.allowed = new Map(groups.map((g) => [g.id, g.name]))
+    return groups
+  }
+  desktop(read) {
+    const { port, account, sealed } = this.db.get('weq', {})
+    if (!this.bridge.status().ready) throw Error('请更新本机组件')
+    let secret
+    try {
+      secret = this.vault.decryptString(Buffer.from(sealed, 'base64'))
+    } catch {
+      throw Error('无法打开已保存的 WeQ 授权，请解锁钥匙串或重新连接')
+    }
+    return localWeQ(port, secret, account, read)
+  }
+  async directory() {
+    const { mode, file, account } = this.db.get('weq', {})
+    if (mode === 'desktop') {
+      const rev = this.revision
+      const groups = await this.desktop((client) => client.groups())
+      if (rev !== this.revision) throw Error('连接已更改')
+      this.allowed = new Map(groups.map((g) => [g.id, g.name]))
+      return groups
+    }
+    if (!file || account !== identity(file)) throw Error('数据文件已更换，请重新选择')
+    const { groups } = await this.bridge.run({ op: 'groups', file })
+    this.allowed = new Map(groups.map((g) => [g.id, g.name]))
+    return groups
+  }
+  select(rows, days = 0) {
+    const mode = this.state().mode
+    if (!['file', 'desktop'].includes(mode) || !this.allowed) throw Error('请先读取群列表')
+    if (
+      ![0, 7, 30].includes(days) ||
+      rows.length > 100 ||
+      new Set(rows.map((g) => g.id)).size !== rows.length
+    )
+      throw Error('请核对群和同步范围')
+    if (!rows.every((r) => this.allowed.has(r.id))) throw Error('请重新选择群')
+    const prev = this.state().groups
+    const groups = rows.map(({ id, course }) => ({
+      id,
+      name: this.allowed.get(id).slice(0, 100),
+      course: (course || '').slice(0, 80),
+      since:
+        prev.find((g) => g.id === id)?.since ||
+        Math.ceil(Date.now() / 1000) - (mode === 'desktop' ? days * 86400 : 0),
+    }))
+    this.db.set('selected', groups)
+    if (mode === 'desktop') {
+      const progress = this.db.get('weqProgress', {})
+      this.db.set(
+        'weqProgress',
+        Object.fromEntries(groups.filter((g) => progress[g.id]).map((g) => [g.id, progress[g.id]])),
+      )
+      this.db.set('lastQQ', null)
+    }
+    this.db.set(
+      'missing',
+      this.state().missing.filter((id) => groups.some((g) => g.id === id)),
+    )
+    this.start()
+  }
+  async notices(rows) {
+    const names = new Set(),
+      time = Math.floor(Date.now() / 1000)
+    if (!rows.length || rows.length > 100) throw Error('请填写 1 至 100 个群名')
+    const groups = rows.map((r) => {
+      const name = String(r.name || '')
+        .trim()
+        .slice(0, 100)
+      if (!name || names.has(name)) throw Error('群名不能为空或重复')
+      names.add(name)
+      return {
+        id: hash(name).slice(0, 20),
+        name,
+        course: String(r.course || '')
+          .trim()
+          .slice(0, 80),
+        since: time,
+      }
+    })
+    const snapshot = await this.bridge.run({ op: 'notices', names: [...names] })
+    this.disconnect()
+    this.db.set('weq', { mode: 'notices', account: 'qq-mac' })
+    this.db.set('selected', groups)
+    this.db.set(
+      'banners',
+      this.match(snapshot.notices, groups).map((e) => e.msgId),
+    )
+    this.start()
+  }
+  match(notices, groups) {
+    return notices.flatMap(({ name, text }) => {
+      const group = groups.find((g) => g.name === name)
+      if (!group || !text) return []
+      return [
+        {
+          type: 'message',
+          convId: group.id,
+          text,
+          sendTime: Math.floor(Date.now() / 1000),
+          msgId: hash(name + '\n' + text),
+        },
+      ]
+    })
+  }
+  async poll() {
+    if (this.polling && this.pollingRev === this.revision) return this.polling
+    const rev = this.revision
+    this.pollingRev = rev
+    this.polling = this.sync(rev)
+      .catch((e) => {
+        if (rev === this.revision) {
+          this.error = e.message
+          this.changed()
+        }
+        throw e
+      })
+      .finally(() => {
+        if (this.pollingRev === rev) this.polling = null
+      })
+    return this.polling
+  }
+  async sync(rev) {
+    const { mode, file, account } = this.db.get('weq', {}),
+      { groups, last } = this.state()
+    if (!mode || !groups.length) return 0
+    const start = Date.now()
+    let n = 0
+    if (mode === 'desktop') {
+      const progress = this.db.get('weqProgress', {})
+      let partial = false
+      await this.desktop(async (client) => {
+        for (const g of groups) {
+          if (rev !== this.revision) return
+          const state = progress[g.id] || { checked: 0, through: 0, latest: 0 }
+          const group = { ...g, since: Math.max(g.since, (state.through || 0) - 90) }
+          // Continue a busy group's previous backfill without advancing its watermark.
+          const cutoff = state.cutoff || Math.floor(start / 1000)
+          for (let i = 0; i < 20; i++) {
+            if (rev !== this.revision) return
+            const { events, next } = await client.messages(group, state.before)
+            if (rev !== this.revision) return
+            const count = this.db.messages({ events }, account, [group])
+            n += count
+            state.latest = Math.max(state.latest, ...events.map((e) => e.sendTime))
+            state.checked = Date.now()
+            state.before = next
+            state.cutoff = next ? cutoff : 0
+            if (!next) state.through = cutoff
+            progress[g.id] = state
+            this.db.set('weqProgress', progress)
+            if (!next) break
+          }
+          if (state.before) partial = true
+        }
+      })
+      if (rev !== this.revision) return 0
+      if (partial) {
+        this.changed()
+        if (n) this.incoming(n)
+        return n
+      }
+    } else if (mode === 'notices') {
+      const data = await this.bridge.run({ op: 'notices', names: groups.map((g) => g.name) })
+      if (rev !== this.revision) return 0
+      const prev = new Set(this.db.get('banners', []))
+      const all = this.match(data.notices, groups)
+      const events = all
+        .filter((e) => !prev.has(e.msgId))
+        .map((e) => ({ ...e, msgId: e.msgId + ':' + Math.floor(start / 3600000) }))
+      this.db.set(
+        'banners',
+        all.map((e) => e.msgId),
+      )
+      n = this.db.messages({ events }, account, groups)
+    } else {
+      if (account !== identity(file)) throw Error('本地库已更换，请重新选群')
+      for (let i = 0; i < groups.length; i += 8) {
+        const batch = groups
+          .slice(i, i + 8)
+          .map((g) => ({ ...g, since: Math.max(g.since, Math.floor((last || 0) / 1000) - 90) }))
+        const result = await this.bridge.run({ op: 'poll', file, groups: batch })
+        if (rev !== this.revision || identity(file) !== account) return n
+        n += this.db.messages(result, account, batch)
+      }
+    }
+    const recover = !!this.error
+    this.db.set('lastQQ', start)
+    this.error = ''
+    if (n || recover || !last || mode !== 'notices') this.changed()
+    if (n) this.incoming(n)
+    return n
+  }
+}

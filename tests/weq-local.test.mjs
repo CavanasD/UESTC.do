@@ -1,0 +1,70 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { weqFixture, sample } from './weq-fixture.mjs'
+import { WeQ } from '../src/weq.mjs'
+import { Store } from '../src/store.mjs'
+const vault = {
+  isEncryptionAvailable: () => true,
+  encryptString: (s) => Buffer.from(s.split('').reverse().join('')),
+  decryptString: (b) => b.toString().split('').reverse().join(''),
+}
+async function fixture(t) {
+  const { state, server } = await weqFixture()
+  const db = new Store()
+  const q = new WeQ(
+    db,
+    { status: () => ({ ready: true }) },
+    () => {},
+    () => {},
+    vault,
+  )
+  t.after(() => {
+    q.stop()
+    db.db.close()
+    server.closeAllConnections()
+    server.close()
+  })
+  const groups = await q.pair(server.address().port, sample)
+  return { q, db, state, groups }
+}
+test('本机 WeQ 只读选群、跨页补读，去重、跳过撤回和未选群，断开移除授权', async (t) => {
+  const { q, db, state, groups } = await fixture(t)
+  assert.equal(groups.length, 2)
+  assert.ok(!JSON.stringify(q.state()).includes(sample))
+  assert.ok(!JSON.stringify(db.get('weq')).includes(sample))
+  assert.equal(
+    state.calls.some((c) => c.name === 'get_messages'),
+    false,
+  )
+  assert.throws(() => q.select([{ id: '99999' }], 7), /重新选择/)
+  q.select([{ ...groups[0], course: '数据结构' }], 7)
+  assert.equal(await q.poll(), 2)
+  assert.equal(db.all().length, 2)
+  assert.ok(db.all().every((t) => t.course === '数据结构' && t.state === 'inbox' && !t.alarms.length))
+  assert.equal(db.all().filter((t) => t.change).length, 1)
+  assert.equal(await q.poll(), 0)
+  assert.equal(state.calls.filter((c) => c.name === 'get_messages').length, 3)
+  assert.equal(q.state().progress['10001'].latest, state.time - 4)
+  state.account = 'synthetic-2'
+  await assert.rejects(q.poll(), /已更换/)
+  assert.equal(state.calls.filter((c) => c.name === 'get_messages').length, 3)
+  assert.equal(state.closed, 4)
+  q.disconnect()
+  assert.deepEqual(db.get('weq'), {})
+  assert.equal(db.all().length, 2)
+})
+test('本机 WeQ 中断时保留翻页进度，重试后继续，拒绝错误会话类型', async (t) => {
+  const { q, db, state, groups } = await fixture(t)
+  state.fail = true
+  q.select([groups[0]], 7)
+  await assert.rejects(q.poll(), /查询失败/)
+  assert.ok(!q.state().last)
+  assert.equal(db.all().length, 1)
+  state.fail = false
+  assert.equal(await q.poll(), 1)
+  assert.equal(state.calls.at(-1).args.before, 'older')
+  assert.equal(db.all().length, 2)
+  state.kind = 'c2c'
+  await assert.rejects(q.poll(), /所选群不符/)
+  assert.equal(db.all().length, 2)
+})
