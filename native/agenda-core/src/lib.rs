@@ -36,6 +36,7 @@ pub struct Task {
     pub course: String,
     pub title: String,
     pub kind: String,
+    pub course_ends: String,
     pub state: String,
     pub due: String,
     pub end: String,
