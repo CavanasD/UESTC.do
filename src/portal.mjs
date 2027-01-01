@@ -2,12 +2,20 @@ import { BrowserWindow, WebContentsView, session } from 'electron'
 import { join } from 'node:path'
 import { allowed, portals } from './sources.mjs'
 import { digest } from './engine.mjs'
-import { courseList } from './learning/links.mjs'
+import { CourseSync, mooc } from './learning/course-sync.mjs'
+import { readCourse } from './learning/course-view.mjs'
+import { courseCard, courseList } from './learning/links.mjs'
 import { syncLearning } from './learning/sync.mjs'
 import { visibleLearning } from './learning/reader.mjs'
 
 const script = (name) =>
-  '(' + visibleLearning.toString() + ')(document,' + JSON.stringify(name) + ')'
+  '(' +
+  visibleLearning.toString() +
+  ')(document,' +
+  JSON.stringify(name) +
+  ',' +
+  courseCard.toString() +
+  ')'
 const blocked = /\b(login|passport|authserver|sso|idas|signin|answering|takeexam)\b/i
 const active = new Map()
 export async function portalCommand({ sender, senderFrame }, mode) {
@@ -27,6 +35,11 @@ export class Portals {
     this.db = db
     this.changed = changed
     this.profile = profile
+    this.courses = new CourseSync(
+      db,
+      (url, signal) => readCourse(this.partition(mooc), url, signal),
+      changed,
+    )
   }
   partition(name) {
     if (!Object.hasOwn(portals, name)) throw Error('来源无效')
@@ -37,17 +50,27 @@ export class Portals {
     )
   }
   close(name) {
+    if (!name) this.closing = true
+    if (name === mooc) this.courses.clear()
+    else if (!name) this.courses.stop()
     for (const entry of active.values())
       if (entry.owner === this && (!name || entry.name === name)) entry.win.destroy()
   }
   async clear(name) {
     this.close(name)
     await session.fromPartition(this.partition(name)).clearData()
+    if (this.closing) return
+    const info = this.db.get('learning:' + name, {})
+    this.db.set('learning:' + name, { ...info, connected: false })
     this.db.set('import:' + name, null)
   }
   open(name, href) {
     if (name === '成电教务' || !Object.hasOwn(portals, name)) throw Error('未知学习平台')
     const list = courseList(name, href)
+    if (name === mooc) {
+      this.courses.stop()
+      this.courses.browsing = true
+    }
     const found = Array.from(active.values()).find((a) => a.name === name && a.owner === this)
     if (found) {
       if (list && found.web.getURL() !== list && courseList(name, found.web.getURL()))
@@ -129,6 +152,7 @@ export class Portals {
         const result = await syncLearning(this.db, name, input, { active: live })
         if (!live()) return ''
         fingerprint = hash
+        if (name === mooc && (result.total || result.courses)) this.courses.connected()
         this.changed()
         const message =
           '已同步 · ' +
@@ -164,6 +188,10 @@ export class Portals {
       siteSession.off('will-download', blockDownload)
       active.delete(id)
       if (!web.isDestroyed()) web.close()
+      if (name === mooc && !this.closing) {
+        this.courses.browsing = false
+        void this.courses.refresh()
+      }
     })
     win.contentView.addChildView(view)
     const fit = () => {
@@ -190,7 +218,7 @@ export class Portals {
     win.webContents.on('will-navigate', (e) => e.preventDefault())
     win
       .loadFile(join(__dirname, 'portal.html'), { query: { name } })
-      .then(() => web.loadURL(list || url))
+      .then(() => web.loadURL(list || (name === mooc ? url + 'home.htm#/home/spocCourse' : url)))
       .catch(() => {
         if (!win.isDestroyed()) win.webContents.send('status', '连接失败，请刷新')
       })

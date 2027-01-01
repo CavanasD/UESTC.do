@@ -68,6 +68,7 @@ export function learningPage(site, input, now = Date.now()) {
     courses.set(key, {
       name,
       term,
+      list: courseList(site, c.list),
       done: good ? c.done : null,
       total: good ? c.total : null,
       ends,

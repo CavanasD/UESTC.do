@@ -128,6 +128,7 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
         for (const [key, course] of Object.entries(courses)) {
           const prior = info.courses?.[key]
           if (!prior) continue
+          if (!course.list && prior.list) course.list = prior.list
           if (course.total == null) {
             course.done = prior.done
             course.total = prior.total
@@ -137,7 +138,12 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
             course.closed ||= prior.closed
           }
         }
-        db.set('learning:' + site, { last: now, via, courses: { ...info.courses, ...courses } })
+        db.set('learning:' + site, {
+          last: now,
+          via,
+          connected: via === 'app' || !!info.connected,
+          courses: { ...info.courses, ...courses },
+        })
         db.set('import:' + site, now)
       }
       return { added, updated, total, courses: Object.keys(courses).length }
@@ -154,6 +160,7 @@ export function learningState(db) {
         {
           last: info.last,
           via: info.via,
+          connected: !!info.connected,
           courses: Object.values(info.courses || {}).sort((a, b) => b.term.localeCompare(a.term)),
         },
       ]
