@@ -4,3 +4,4 @@ export const computing = {
   学生科: 'https://www.scse.uestc.edu.cn/tzgg/xsk.htm',
 }
 export const computingLists = Object.values(computing)
+export const presets = { 教务处: schoolFeed, ...computing }
