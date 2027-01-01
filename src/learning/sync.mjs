@@ -1,7 +1,7 @@
 import { alarms } from '../store.mjs'
 import { defaults, when } from '../dates.mjs'
 import { normalizeExam } from '../exams.mjs'
-import { learningPage } from './records.mjs'
+import { learningPage, mirrorKey } from './records.mjs'
 import { learningSites } from './sites.mjs'
 
 const writes = new WeakMap()
@@ -14,8 +14,9 @@ export function syncLearning(db, site, input, options = {}) {
   return work
 }
 
-function matchRow(row, existing, byIdentity, now) {
+function matchRow(row, existing, byIdentity, mirrors, now) {
   if (existing.has(row.key)) return existing.get(row.key)
+  if (row.mirror && mirrors.get(row.mirror)) return mirrors.get(row.mirror)
   // A revised January deadline can move to a new term. Never combine yearly repeats.
   const near = (byIdentity.get(row.identity) || []).filter((t) => {
     if (!t.learning.due || !row.due) return !t.learning.due && now - t.created < 90 * 86400000
@@ -33,15 +34,18 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
   for (let attempt = 0; attempt < 4; attempt++) {
     const rev = db.revision
     const existing = new Map(),
+      mirrors = new Map(),
       byIdentity = new Map()
     for (const t of db.all()) {
       if (!t.learning || t.learning.site !== site) continue
       existing.set(t.learning.key, t)
+      const mirror = t.learning.mirror ?? mirrorKey(site, { ...t, due: t.learning.due })
+      if (mirror) mirrors.set(mirror, mirrors.has(mirror) ? null : t)
       const id = t.learning.identity
       if (!byIdentity.has(id)) byIdentity.set(id, [])
       byIdentity.get(id).push(t)
     }
-    const pending = rows.map((r) => ({ r, t: matchRow(r, existing, byIdentity, now) }))
+    const pending = rows.map((r) => ({ r, t: matchRow(r, existing, byIdentity, mirrors, now) }))
     const observations = pending.map(({ r, t }) => ({
       id: r.key,
       label: r.label,
@@ -62,7 +66,12 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
         total = 0
       for (const { t, r } of pending) {
         const p = progress.get(r.key)
-        if (!p || p.state === 'unknown' || (!t && db.seen(r.key))) continue
+        if (
+          !p ||
+          p.state === 'unknown' ||
+          (!t && (db.seen(r.key) || (r.mirror && db.seen('mirror:' + r.mirror))))
+        )
+          continue
         total++
         const prior = t?.learning
         const remoteDue = r.due || prior?.due || ''
@@ -85,8 +94,9 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
         task.localDone = localDone && state === 'done' && p.state !== 'done'
         task.learning = {
           site,
-          key: r.key,
-          identity: r.identity,
+          key: prior?.key || r.key,
+          identity: prior?.identity || r.identity,
+          mirror: r.mirror || prior?.mirror || '',
           term: r.term,
           state: p.state,
           reason: p.reason,
@@ -97,12 +107,25 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
         task.alarms = alarms(task, now)
         if (!t && task.alarms.some((a) => a > now)) task.alarms = task.alarms.filter((a) => a > now)
         db.mark(r.key)
+        if (r.mirror) db.mark('mirror:' + r.mirror)
         db.put(task)
         if (t) updated++
         else added++
       }
       if (total || Object.keys(courses).length) {
         const info = db.get('learning:' + site, {})
+        for (const [key, course] of Object.entries(courses)) {
+          const prior = info.courses?.[key]
+          if (!prior) continue
+          if (course.total == null) {
+            course.done = prior.done
+            course.total = prior.total
+          }
+          if (!course.ends) {
+            course.ends = prior.ends
+            course.closed ||= prior.closed
+          }
+        }
         db.set('learning:' + site, { last: now, via, courses: { ...info.courses, ...courses } })
         db.set('import:' + site, now)
       }
