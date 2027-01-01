@@ -197,7 +197,8 @@ export class Workspace {
   async refresh() {
     if (this.demo || !this.active()) return
     const { weq } = this
-    const qq = weq.state().connected && weq.available() && weq.state().groups.length
+    const state = weq.state()
+    const qq = state.connected && !state.unlocking && weq.available() && state.groups.length
     await Promise.allSettled([
       this.update(),
       this.academic.sync(true),
