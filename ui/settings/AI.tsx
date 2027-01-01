@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { ModelPicker } from './ModelPicker'
 import { ArrowRight, Sparkles, RefreshCw, Settings2, Check, Clock3 } from 'lucide-react'
 import { useCampus, duration, errorText } from '../model'
 import { Modal, Close, Spinner, Select, Switch, Button, Empty } from '../components/controls'
@@ -32,17 +33,37 @@ export function AI() {
     key: key.current.value,
     clearKey: clear,
   })
-  const job = async (which: string) => {
-    if (busy) return
+  const revision = useRef(0)
+  const timer = useRef<ReturnType<typeof setTimeout>>(null)
+  const saving = busy === 'configureAI'
+  const invalidate = (reset = false) => {
+    clearTimeout(timer.current)
+    revision.current++
+    wait('')
+    put(null)
+    if (reset) list([])
+  }
+  const job = async (which: 'models' | 'testAI' | 'configureAI', silent = false) => {
+    clearTimeout(timer.current)
+    const request = ++revision.current
     wait(which)
+    const config = cfg()
     try {
-      const result = await run(which, cfg())
+      const result =
+        which === 'configureAI'
+          ? await run(which, config)
+          : await window.campus.invoke(which, { ...config, reuse: silent })
+      if (request !== revision.current || !key.current) return
       if (which === 'models') {
-        list(result)
-        if (!result.includes(model))
-          set(result.find((n: string) => /^mistral\/deepseek-v4-1-flash/.test(n)) || result[0])
-        put(null)
-        notify('已获取 ' + result.length + ' 个模型')
+        const models = result as string[]
+        list(models)
+        if (!config.model) {
+          const preferred =
+            config.base === 'http://127.0.0.1:3425/v1' &&
+            models.find((n) => /^mistral\/deepseek-v4-1-flash/.test(n))
+          set(preferred || models[0] || '')
+        }
+        if (!silent) notify('已获取 ' + models.length + ' 个模型')
       } else {
         put(result)
         if (which === 'configureAI') {
@@ -53,25 +74,39 @@ export function AI() {
         }
       }
     } catch (e) {
-      put({ problem: errorText(e) })
+      if (request === revision.current && (!silent || !config.model)) put({ problem: errorText(e) })
     } finally {
-      wait('')
+      if (request === revision.current) wait('')
     }
   }
-  const preset = () => {
+  // The delayed action uses the latest form, never a previous URL/key pair.
+  const latest = useRef(job)
+  latest.current = job
+  const schedule = (action: 'models' | 'testAI', delay = 600) => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => void latest.current(action, true), delay)
+  }
+  useEffect(() => {
+    if (saved.model || saved.base === 'http://127.0.0.1:3425/v1') schedule('models', 300)
+    return () => {
+      revision.current++
+      clearTimeout(timer.current)
+    }
+  }, [])
+  const preset = (load = true) => {
+    invalidate(true)
     url('http://127.0.0.1:3425/v1')
     choose('auto')
     key.current.value = ''
-    put(null)
-    list([])
     set('')
     forget(true)
+    if (load) schedule('models', 60)
   }
   return (
     <>
       <div className="section-title">
         <h2>智能整理</h2>
-        <button className="plain" onClick={preset}>
+        <button className="plain" onClick={() => preset()} disabled={saving}>
           本机 Magpie
         </button>
       </div>
@@ -82,11 +117,14 @@ export function AI() {
             aria-label="API 地址"
             placeholder="https://…"
             value={base}
+            disabled={saving}
             onChange={(e) => {
+              invalidate(true)
               url(e.target.value)
-              put(null)
-              list([])
+              set('')
+              enable(false)
               if (key.current) key.current.value = ''
+              if (URL.canParse(e.target.value)) schedule('models')
             }}
           />
         </label>
@@ -100,11 +138,29 @@ export function AI() {
             placeholder={
               saved.hasKey && !clear && saved.base === base ? '已保存，留空沿用' : '可选'
             }
-            onChange={() => put(null)}
+            disabled={saving}
+            onChange={() => invalidate(true)}
+            onBlur={() => {
+              if (base && !saving && !models.length) schedule('models', 140)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                schedule('models', 10)
+              }
+            }}
           />
         </label>
         {saved.hasKey && saved.base === base && (
-          <button className="link" onClick={() => forget(!clear)}>
+          <button
+            className="link"
+            disabled={saving}
+            onClick={() => {
+              invalidate(true)
+              forget(!clear)
+              schedule('models', 100)
+            }}
+          >
             {clear ? '保留原密钥' : '移除原密钥'}
           </button>
         )}
@@ -115,52 +171,32 @@ export function AI() {
             label="API 协议"
             value={protocol}
             options={Object.entries(protocols)}
+            disabled={saving}
             onChange={(n) => {
+              invalidate(true)
               choose(n)
-              put(null)
+              schedule('models', 150)
             }}
           />
         </div>
-        <label>
-          模型
+        <div className="model-row">
+          <label htmlFor="model-id">模型</label>
           <div className="row">
-            <input
-              aria-label="模型 ID"
+            <ModelPicker
               value={model}
-              list="model-list"
-              placeholder="选择或输入模型 ID"
-              onChange={(e) => {
-                set(e.target.value)
-                put(null)
+              models={models}
+              disabled={saving}
+              change={(name, committed) => {
+                invalidate()
+                set(name)
+                if (committed && name.trim()) schedule('testAI', 550)
               }}
             />
-            <button
-              type="button"
-              className="plain"
-              disabled={!!busy || !base}
-              onClick={() => job('models')}
-            >
-              {busy === 'models' ? <Spinner /> : <RefreshCw />}获取模型
-            </button>
+            <Button label="获取模型" disabled={!!busy || !base} onClick={() => job('models')}>
+              {busy === 'models' ? <Spinner /> : <RefreshCw />}
+            </Button>
           </div>
-        </label>
-        {models.length > 0 && (
-          <Select
-            label="可用模型"
-            value={model}
-            options={models}
-            onChange={(n) => {
-              set(n)
-              put(null)
-            }}
-            className="model-select"
-          />
-        )}
-        <datalist id="model-list">
-          {models.map((m) => (
-            <option value={m} key={m} />
-          ))}
-        </datalist>
+        </div>
         {result && (
           <div className={'service-state ' + (result.ok ? 'online' : 'alert')}>
             {result.ok ? (
@@ -178,7 +214,7 @@ export function AI() {
             <strong>自动整理新通知</strong>
             <small>向所选模型发送标题、课程和日期</small>
           </div>
-          <Switch label="自动整理新通知" value={auto} onChange={enable} />
+          <Switch label="自动整理新通知" value={auto} disabled={saving} onChange={enable} />
         </div>
         <div className="setting-row">
           {saved.model && (
@@ -187,7 +223,7 @@ export function AI() {
               disabled={!!busy}
               onClick={async () => {
                 await run('resetAI')
-                preset()
+                preset(false)
                 enable(false)
                 notify('已清除连接')
               }}
