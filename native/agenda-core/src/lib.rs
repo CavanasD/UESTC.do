@@ -36,6 +36,7 @@ pub struct Task {
     pub sent: i64,
     pub minutes: u32,
     pub important: bool,
+    pub deadline_only: bool,
 }
 
 #[derive(Deserialize)]

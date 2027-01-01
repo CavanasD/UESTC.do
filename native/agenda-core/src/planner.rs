@@ -25,7 +25,7 @@ type Range = (i64, i64);
 const HORIZON: i64 = 7 * 1440;
 
 fn busy(t: &Task) -> bool {
-    matches!(t.kind.as_str(), "课程" | "考试" | "日程") || !t.end.is_empty()
+    !t.deadline_only && (matches!(t.kind.as_str(), "课程" | "考试" | "日程") || !t.end.is_empty())
 }
 fn duration(t: &Task) -> i64 {
     match t.kind.as_str() {
@@ -56,6 +56,7 @@ fn lifecycle(t: &Task, now: NaiveDateTime, passed: bool) -> &'static str {
         "inbox" => "inbox",
         "dismissed" => "dismissed",
         _ if passed => "ended",
+        _ if t.deadline_only && time::read(&t.due).is_some_and(|x| x < now) => "expired",
         _ if !busy(t) && time::read(&t.due).is_some_and(|x| x < now) => "overdue",
         _ => "open",
     }

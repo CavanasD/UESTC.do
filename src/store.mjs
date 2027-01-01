@@ -23,10 +23,29 @@ export function validate(d) {
     ),
   ].slice(0, 10)
   const link = clean(d.link, 2048)
-  if (link && (!URL.canParse(link) || new URL(link).protocol !== 'https:'))
+  if (
+    link &&
+    (!URL.canParse(link) ||
+      new URL(link).protocol !== 'https:' ||
+      new URL(link).username ||
+      new URL(link).password)
+  )
     throw Error('请使用 HTTPS 链接')
+  const ends = clean(d.ends, 16)
+  if (
+    ends &&
+    (due.length !== 16 ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(ends) ||
+      !Number.isFinite(stamp(ends)) ||
+      when(stamp(ends)) !== ends ||
+      ends <= due)
+  )
+    throw Error('结束时间需晚于开始时间')
   return {
     title,
+    ends,
+    minutes: Number.isInteger(d.minutes) ? Math.min(480, Math.max(0, d.minutes)) : 0,
+    important: !!d.important,
     due,
     kind,
     reminders,
@@ -36,7 +55,7 @@ export function validate(d) {
     notes: clean(d.notes, 1800),
   }
 }
-function alarms(task, now) {
+export function alarms(task, now) {
   if (!task.due || task.due.length === 10 || task.state !== 'open') return []
   const end = stamp(task.due)
   if (end < now) return []
@@ -106,7 +125,7 @@ export class Store {
       state: opts.inbox ? 'inbox' : 'open',
       change: !!opts.change,
       ...old,
-      ...validate(d),
+      ...validate({ ...old, ...d }),
     }
     if (opts.accept) t.state = 'open'
     if (old?.kind === '考试' && (old.due !== t.due || t.kind !== old.kind)) {
@@ -144,6 +163,9 @@ export class Store {
       for (let i = 0; i < count; i++) {
         const task = this.save({
           ...first,
+          ends: first.ends
+            ? shift(first.ends.slice(0, 10), 7 * i * every) + first.ends.slice(10)
+            : '',
           due: shift(first.due.slice(0, 10), 7 * i * every) + first.due.slice(10),
         })
         this.put({ ...task, series })
@@ -165,6 +187,9 @@ export class Store {
     }
     if (!['done', 'open'].includes(op)) throw Error('无效操作')
     t.state = op
+    if (t.learning) t.localDone = op === 'done'
+    if (op === 'done') t.completedAt = Date.now()
+    else delete t.completedAt
     t.alarms = alarms(t, Date.now())
     return this.put(t)
   }
@@ -207,7 +232,11 @@ export class Store {
     const batch = []
     for (const t of this.all()) {
       if (t.state !== 'open' || !t.alarms.some((n) => n <= now)) continue
-      if (!(['课程', '考试'].includes(t.kind) && stamp(t.due) < now - 600000)) batch.push(t)
+      if (
+        !(t.deadlineOnly && stamp(t.due) < now) &&
+        !(['日程', '课程', '考试'].includes(t.kind) && stamp(t.due) < now - 600000)
+      )
+        batch.push(t)
       else {
         t.alarms = []
         this.put(t)

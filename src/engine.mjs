@@ -101,6 +101,7 @@ export function facts(tasks) {
       signature,
       minutes,
       important,
+      deadlineOnly,
     }) => ({
       id,
       course: course || '',
@@ -115,6 +116,7 @@ export function facts(tasks) {
       signature,
       minutes,
       important,
+      deadlineOnly,
     }),
   )
 }
