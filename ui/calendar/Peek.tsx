@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { MapPin, Clock3, ArrowUpRight, Pencil, Plus, Check, Undo2 } from 'lucide-react'
+import { MapPin, Clock3, ArrowUpRight, Pencil, Plus, Check, Undo2, ChevronLeft } from 'lucide-react'
 import {
   calendarTint,
   eventTitle,
@@ -10,15 +10,18 @@ import {
   confirmed,
   origin,
   relative,
+  clock,
+  monthDay,
+  isDone,
   timeSpan,
   useCampus,
   weekDay,
 } from '../model'
-import { Close } from '../components/controls'
+import { Close, Button } from '../components/controls'
 import type { Task } from '../types'
 
-type Selection = { anchor: HTMLElement; event: Task }
-const Inspector = createContext<(anchor: HTMLElement, event: Task) => void>(null)
+type Selection = { anchor: HTMLElement; items: Task[] }
+const Inspector = createContext<(anchor: HTMLElement, event: Task | Task[]) => void>(null)
 export const usePeek = () => useContext(Inspector)
 
 export function EventInspector({ children }: { children: ReactNode }) {
@@ -29,19 +32,30 @@ export function EventInspector({ children }: { children: ReactNode }) {
     [day, s.preferences.calendar, s.preferences.zoom, s.preferences.weekends],
   )
   return (
-    <Inspector.Provider value={(anchor, event) => select({ anchor, event })}>
+    <Inspector.Provider
+      value={(anchor, event) => select({ anchor, items: Array.isArray(event) ? event : [event] })}
+    >
       {children}
       {selected && (
-        <EventDetails key={selected.event.id} {...selected} close={() => select(null)} />
+        <EventDetails
+          key={selected.items[0].id + ':' + selected.items.length}
+          {...selected}
+          close={() => select(null)}
+        />
       )}
     </Inspector.Provider>
   )
 }
 
-function EventDetails({ anchor, event, close }: Selection & { close: () => void }) {
+function EventDetails({ anchor, items, close }: Selection & { close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const { edit, run, s, byId } = useCampus()
+  const [chosen, choose] = useState(items.length > 1 ? -1 : 0)
+  const stack = chosen === -1
+  const event = items[stack ? 0 : chosen]
   const item = byId.get(event.focusFor || event.id)
+  const current = useRef(item)
+  current.current = item
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || !anchor.isConnected) return close()
@@ -80,12 +94,25 @@ function EventDetails({ anchor, event, close }: Selection & { close: () => void 
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
+        if (!stack && items.length > 1) return choose(-1)
         close()
         anchor.focus({ preventScroll: true })
+      } else if (stack && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+        e.preventDefault()
+        const children = Array.from(el.querySelectorAll<HTMLButtonElement>('.stack-entry'))
+        const ix = children.indexOf(document.activeElement as HTMLButtonElement)
+        const pos =
+          ix < 0
+            ? e.key === 'ArrowDown'
+              ? 0
+              : children.length - 1
+            : (ix + (e.key === 'ArrowDown' ? 1 : -1) + children.length) % children.length
+        children[pos]?.focus()
       } else if (e.key === 'Enter' && e.target === el) {
         e.preventDefault()
+        if (stack) return choose(0)
         close()
-        edit(item)
+        edit(current.current)
       }
     }
     document.addEventListener('pointerdown', outside, true)
@@ -100,8 +127,45 @@ function EventDetails({ anchor, event, close }: Selection & { close: () => void 
       document.removeEventListener('focusin', outside, true)
       window.removeEventListener('resize', place)
     }
-  }, [anchor, item?.id])
+  }, [anchor, item?.id, stack])
   if (!item) return null
+  if (stack)
+    return createPortal(
+      <div
+        ref={ref}
+        className="event-info stack-info"
+        role="dialog"
+        aria-label="当日事项"
+        tabIndex={-1}
+      >
+        <header>
+          <strong>
+            {monthDay(event.due)}　{weekDay(event.due)}
+          </strong>
+          <Close action={close} />
+        </header>
+        <div className="main-scroll">
+          {items.map((t, i) => {
+            const entry = byId.get(t.id)
+            if (!entry) return null
+            return (
+              <button
+                key={t.id}
+                className={
+                  'stack-entry ' + calendarTint(entry) + (isDone(s, entry) ? ' complete' : '')
+                }
+                onClick={() => choose(i)}
+              >
+                <i />
+                <span>{eventTitle(entry)}</span>
+                <time>{clock(entry.due) || '全天'}</time>
+              </button>
+            )
+          })}
+        </div>
+      </div>,
+      document.body,
+    )
   const state = stateOf(s, item)
   const actionable =
     !item.virtual &&
@@ -120,7 +184,13 @@ function EventDetails({ anchor, event, close }: Selection & { close: () => void 
       tabIndex={-1}
     >
       <header>
-        <i />
+        {items.length > 1 ? (
+          <Button label="返回当天事项" onClick={() => choose(-1)}>
+            <ChevronLeft />
+          </Button>
+        ) : (
+          <i />
+        )}
         <strong>{eventTitle(item)}</strong>
         <Close action={close} />
       </header>

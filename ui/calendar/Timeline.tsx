@@ -45,17 +45,20 @@ function Block({
 }) {
   const { s } = useCampus()
   const peek = usePeek()
-  const { task: t } = span
+  const { task: t, stack } = span
   const height = ((span.until - span.start) * scale) / 60 - 2
   const alert = !isPast(s, t) && !isDone(s, t) && !!s.plan?.[t.id]?.conflict
   const long = height >= 46
   const crowded = span.lanes > span.width
   const end = endOf(t)
-  const label = eventTitle(t)
+  const label = stack
+    ? stack.length + (stack.every((x) => x.deadlineOnly) ? ' 项截止' : ' 项待办')
+    : eventTitle(t)
+  const sameTime = !stack || stack.every((x) => x.due === t.due)
   const fixed = isFixed(t)
   const focus = !!t.focusFor
   const ongoing = t.due.slice(0, 10) < day
-  const done = isDone(s, t) || isPast(s, t)
+  const done = (stack || [t]).every((x) => isDone(s, x) || isPast(s, x))
   const style: CSSProperties = {
     top: (span.start * scale) / 60 + 1,
     height: Math.max(22, height),
@@ -66,7 +69,7 @@ function Block({
     <button
       className={
         'block ' +
-        calendarTint(t) +
+        calendarTint(stack?.find((x) => x.kind === '考试') || t) +
         (move ? ' moving' : '') +
         (crowded ? ' crowded' : '') +
         (done ? ' elapsed' : '') +
@@ -76,16 +79,23 @@ function Block({
         (alert ? ' collision' : '')
       }
       style={style}
-      title={[focus ? '建议专注' : '', t.title, timeSpan(t), t.place, alert ? '时间冲突' : '']
-        .filter(Boolean)
-        .join(' · ')}
+      title={
+        stack
+          ? stack
+              .slice(0, 8)
+              .map((x) => clock(x.due) + ' ' + eventTitle(x))
+              .join('\n')
+          : [focus ? '建议专注' : '', t.title, timeSpan(t), t.place, alert ? '时间冲突' : '']
+              .filter(Boolean)
+              .join(' · ')
+      }
       onPointerDown={(e) => {
         e.stopPropagation()
-        if (!done && !t.virtual && (t.source === '手动添加' || !!t.parentId)) grab(e, t)
+        if (!stack && !done && !t.virtual && (t.source === '手动添加' || !!t.parentId)) grab(e, t)
       }}
       onClick={(e) => {
         e.stopPropagation()
-        peek(e.currentTarget, t)
+        peek(e.currentTarget, stack || t)
       }}
     >
       <span className="block-label">
@@ -93,7 +103,7 @@ function Block({
         {focus && <Sparkles />}
 
         <strong>{label}</strong>
-        {!long && !crowded && <time>{ongoing ? '续' : clock(t.due)}</time>}
+        {!long && !crowded && sameTime && <time>{ongoing ? '续' : clock(t.due)}</time>}
       </span>
       {long && !crowded && (
         <time>
@@ -149,13 +159,14 @@ export function Timeline({
       below = spans.filter((i) => i.start > bottom)
     const first = Math.max(0, ...above.map((t) => t.until))
     const last = Math.min(1440, ...below.map((t) => t.start))
+    const count = (rows: Layout[]) =>
+      rows.reduce((total, row) => total + (row.stack?.length || 1), 0)
+    const offTop = count(above),
+      offBottom = count(below)
     hint((old) =>
-      old.top === above.length &&
-      old.bottom === below.length &&
-      old.first === first &&
-      old.last === last
+      old.top === offTop && old.bottom === offBottom && old.first === first && old.last === last
         ? old
-        : { top: above.length, bottom: below.length, first, last },
+        : { top: offTop, bottom: offBottom, first, last },
     )
   }
   const scroll = (m: number, smooth = true, offset = 0.18) => {
@@ -246,10 +257,18 @@ export function Timeline({
   }
   useEffect(() => {
     const leave = () => cancel()
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && gesture.current) {
+        e.preventDefault()
+        cancel()
+      }
+    }
+    window.addEventListener('keydown', escape)
     window.addEventListener('pointerup', leave)
     window.addEventListener('blur', leave)
     window.addEventListener('pointercancel', leave)
     return () => {
+      window.removeEventListener('keydown', escape)
       window.removeEventListener('pointerup', leave)
       window.removeEventListener('blur', leave)
       window.removeEventListener('pointercancel', leave)
@@ -286,7 +305,7 @@ export function Timeline({
             <span>全天</span>
             {col.map(({ day: d, allDay: a }) => (
               <div key={d}>
-                {a.slice(0, 2).map((t) => (
+                {a.slice(0, a.length > 2 ? 1 : 2).map((t) => (
                   <button
                     key={t.id}
                     className={'pill ' + calendarTint(t)}
@@ -296,8 +315,8 @@ export function Timeline({
                   </button>
                 ))}
                 {a.length > 2 && (
-                  <button className="link" onClick={() => selectDate(d)}>
-                    +{a.length - 2}
+                  <button className="link" onClick={(e) => peek(e.currentTarget, a)}>
+                    还有 {a.length - 1} 项
                   </button>
                 )}
               </div>
