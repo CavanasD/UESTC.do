@@ -38,7 +38,7 @@ export function visibleLearning(doc, site, courseCard) {
   const deadline =
     /(?:提交|考试|作业|补交|答题)?(?:截止|截至|结束)(?:于|时间|日期)?\s*[：:]?\s*((?:20\d\d[年./-])?\d{1,2}[月./-]\d{1,2}[日号]?(?:[T\s]*(?:周[一二三四五六日]\s*)?\d{1,2}[：:]\d\d(?::\d\d)?)?)/
   const range =
-    /(?:20\d\d[年./-])?\d{1,2}[月./-]\d{1,2}[日号]?\s*\d{1,2}[：:]\d\d(?::\d\d)?\s*[-~—至到]\s*((?:(?:20\d\d[年./-])?\d{1,2}[月./-]\d{1,2}[日号]?\s*)?\d{1,2}[：:]\d\d)/
+    /((?:(20\d\d)[年./-])?(\d{1,2})[月./-]\d{1,2}[日号]?)[T\s]*\d{1,2}[：:]\d\d(?::\d\d)?\s*(?:--?|~|～|—|–|至|到)\s*((?:20\d\d[年./-])?(\d{1,2})[月./-]\d{1,2}[日号]?)?[T\s]*(\d{1,2}[：:]\d\d)/
   const status =
     /已(?:过期|批阅|提交|完成|批改|计分|作答|结束|关闭|逾期|交卷|上交|截止|评分|取消|撤销|退回|补交|评阅|阅卷|做完|考完|学完|结课)|未(?:完成|提交|开始|交卷|作答|做|交)|待(?:修改|提交|批阅|互评|完成|评分|批改|学习|重做|考试|参加)|答案已提交|提交成功|重新开放|打回|退回|重做中|需要重交|批阅中|等待批改|等待批阅|(?:可以|不允许|允许|不可|可|去)补(?:交|做|考)|补交中|进行中|答题中|去完成|前往测验|前往作业|去做题|去考试|去提交/g
   if (site === '学习通' || site === '中国大学 MOOC') {
@@ -99,12 +99,16 @@ export function visibleLearning(doc, site, courseCard) {
     const info = group.join(' ')
     const period = info.match(range)
     let due =
-      find(el, '.learn-assessment-deadline').match(deadline)?.[1] ||
-      info.match(deadline)?.[1] ||
-      period?.[1] ||
-      ''
-    if (period && /^\d\d?:\d\d$/.test(due))
-      due = period[0].match(/^.*?(?=\s*\d{1,2}[：:])/)[0] + ' ' + due
+      find(el, '.learn-assessment-deadline').match(deadline)?.[1] || info.match(deadline)?.[1] || ''
+    if (period && (!due || period[0].startsWith(due))) {
+      const [, from, year, month, until, endMonth, clock] = period
+      let day = until || from
+      if (until && year && !/^20\d\d/.test(until)) {
+        const endYear = Number(year) + Number(Number(endMonth) < Number(month))
+        day = endYear + '-' + until
+      }
+      due = day + ' ' + clock
+    }
     const personal = group.some((s) =>
       /^(?:测验得分|作业得分|考试成绩|本人得分|我的得分|我的成绩|您的得分|最终得分|作业成绩)\s*[:：]\s*\d+(?:\.\d+)?\s*分?(?:\s*[/／]\s*\d+(?:\.\d+)?分?)?[。.]?$/.test(
         s,
@@ -114,7 +118,7 @@ export function visibleLearning(doc, site, courseCard) {
       .filter(
         (s) =>
           s.length < 32 &&
-          !/如果|计分规则|说明|必须|提醒|要求|时间之前|将于|后可|可查看|人已|人未|共\d+人|达到/.test(
+          !/如果|计分规则|说明|必须|提醒|要求|时间之前|将于|后可|可查看|人已|人未|人数|已(?:提交|完成|交卷)\s*\d+\s*人|共\d+人|达到/.test(
             s,
           ),
       )
@@ -135,7 +139,7 @@ export function visibleLearning(doc, site, courseCard) {
     if (!badges.length && isExam && el.matches('.eaxmListItem')) badges.push('待参加')
     rows.push({
       title,
-      kind: isExam ? '考试' : '待办',
+      kind: isExam || /考试|期末考|期中考|试卷/.test(title) ? '考试' : '待办',
       due,
       label: [...new Set(badges)].join(' ').slice(0, 100),
     })

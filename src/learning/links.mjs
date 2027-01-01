@@ -11,6 +11,19 @@ export function courseCard(href) {
   return url.origin + '/' + ids[1] + '/learn/' + ids[2] + suffix
 }
 
+// A campus SPOC and a public MOOC can project the same assignment.
+// Keep the student's section when the public copy reports a newer status.
+export function preferredList(site, previous, next) {
+  if (!next) return previous
+  if (
+    site === '中国大学 MOOC' &&
+    previous?.startsWith('https://www.icourse163.org/spoc/learn/') &&
+    next.startsWith('https://www.icourse163.org/mooc/learn/')
+  )
+    return previous
+  return next
+}
+
 // Keep a course list address, never a task launch, submission or sign-in URL.
 // Rebuild links from academic identifiers instead of forwarding query strings.
 export function courseList(site, href) {
