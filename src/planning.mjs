@@ -40,13 +40,17 @@ export async function reserve(db, selection, active = () => true) {
   const slots = Array.isArray(selection) ? selection : [selection]
   if (!slots.length || slots.length > 512) throw Error('请选择专注时段')
   const keys = new Set()
+  const reviews = new Set()
   const now = Date.now()
   for (const { id, start, end } of slots) {
     const key = JSON.stringify([id, start, end])
+    const same = (b) => b.start === start && b.end === end
+    const review = plans[id]?.review?.some(same)
+    if (review) reviews.add(id)
     if (
       revision !== db.revision ||
       keys.has(key) ||
-      !plans[id]?.blocks?.some((b) => b.start === start && b.end === end) ||
+      (!review && !plans[id]?.blocks?.some(same)) ||
       stamp(start) <= now
     )
       throw Error('空档有变化，请重新选择')
@@ -57,7 +61,7 @@ export async function reserve(db, selection, active = () => true) {
       const task = db.one(id)
       const t = db.save(
         {
-          title: '专注 · ' + task.title,
+          title: reviews.has(id) ? '复习 · ' + (task.course || task.title) : '专注 · ' + task.title,
           kind: '日程',
           course: task.course,
           due: start,
