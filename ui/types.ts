@@ -192,6 +192,11 @@ export type AppState = {
   updateUrl: string
 }
 export type Run = (name: string, x?: any, message?: string, undo?: boolean) => Promise<any>
+export type Notice = { epoch: string } & (
+  | { kind: 'reminders'; ids: string[] }
+  | { kind: 'inbox' | 'today' }
+  | { kind: 'settings'; tab: Setting }
+)
 export type CalendarTarget = { id: string; at: string }
 export type AppTools = {
   s: AppState
@@ -212,6 +217,9 @@ export type AppTools = {
 }
 declare global {
   interface Window {
-    campus: { invoke: Run; on: (cb: (text?: string, source?: string) => void) => () => void }
+    campus: {
+      invoke: Run
+      on: (cb: (text?: string, source?: string, target?: Notice) => void) => () => void
+    }
   }
 }

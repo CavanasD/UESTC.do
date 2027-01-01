@@ -402,8 +402,11 @@ export function Timeline({
                       move={preview?.task?.id === l.task.id}
                       reveal={
                         !!target &&
-                        target.at === l.task.due &&
-                        (target.id === l.task.id || target.id === l.task.parentId)
+                        (l.stack || [l.task]).some(
+                          (task) =>
+                            target.at === task.due &&
+                            (target.id === task.id || target.id === task.parentId),
+                        )
                       }
                       grab={begin}
                     />
