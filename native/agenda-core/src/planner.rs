@@ -1,9 +1,9 @@
 use crate::{
     Task,
-    capacity::{HORIZON, MIN_SESSION, Routine, STEP, Supply, conflicts},
+    capacity::{DAY, DAYS, HORIZON, MIN_SESSION, Routine, STEP, Supply, conflicts},
     effort::Effort,
     optimizer::{Job, schedule},
-    time,
+    series, time,
 };
 use chrono::{Duration, NaiveDateTime, NaiveTime};
 use serde::Serialize;
@@ -26,6 +26,8 @@ pub struct Plan {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conflict_with: Option<String>,
     pub slack: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<u32>,
     pub estimated: i64,
     pub reserved: i64,
     pub unscheduled: i64,
@@ -157,7 +159,15 @@ fn jobs(
         a.deadline
             .cmp(&b.deadline)
             .then(b.value.cmp(&a.value))
-            .then(tasks[a.id].id.cmp(&tasks[b.id].id))
+            .then_with(|| tasks[a.id].course.cmp(&tasks[b.id].course))
+            .then_with(|| {
+                plans[a.id]
+                    .sequence
+                    .unwrap_or(u32::MAX)
+                    .cmp(&plans[b.id].sequence.unwrap_or(u32::MAX))
+            })
+            .then_with(|| tasks[a.id].title.cmp(&tasks[b.id].title))
+            .then_with(|| tasks[a.id].id.cmp(&tasks[b.id].id))
     });
     jobs
 }
@@ -169,6 +179,7 @@ pub fn arrange(tasks: &[Task], now: NaiveDateTime, routine: Routine) -> Vec<Plan
     let mut spans = Vec::new();
     let mut result = Vec::with_capacity(tasks.len());
     let mut booked = HashMap::new();
+    let mut load = [0_i64; DAYS];
     for (i, t) in tasks.iter().enumerate() {
         let range = interval(t, zero);
         let state = lifecycle(t, now, range.is_some_and(|(_, e)| e <= minute));
@@ -177,6 +188,25 @@ pub fn arrange(tasks: &[Task], now: NaiveDateTime, routine: Routine) -> Vec<Plan
             if state == "open" {
                 spans.push((start, end, i))
             }
+            // Charge existing work against the day's soft attention budget.
+            // Classes already remove time from supply. Exams and confirmed
+            // focus sessions also consume the student's planned study hours.
+            if end > 0 && start < HORIZON && matches!(t.state.as_str(), "open" | "done") {
+                let weight = match t.kind.as_str() {
+                    "考试" => 4,
+                    _ if !t.parent_id.is_empty() => 4,
+                    "课程" => 1,
+                    _ => 0,
+                };
+                let mut at = start.max(0);
+                while at < end.min(HORIZON) && weight > 0 {
+                    let day = at / DAY;
+                    let stop = end.min((day + 1) * DAY);
+                    let credit = &mut load[day as usize];
+                    *credit = (*credit + (stop - at) * weight / 4).min(routine.target);
+                    at = stop;
+                }
+            }
             if !t.parent_id.is_empty() && matches!(state, "open" | "done") {
                 *booked.entry(t.parent_id.as_str()).or_insert(0) += end - start;
             }
@@ -184,6 +214,11 @@ pub fn arrange(tasks: &[Task], now: NaiveDateTime, routine: Routine) -> Vec<Plan
         let (priority, reason) = rank(t, state, delta, range.is_some());
         result.push(Plan {
             id: t.id.clone(),
+            sequence: if busy(t) {
+                None
+            } else {
+                series::number(&t.title)
+            },
             state,
             priority,
             reason,
@@ -219,7 +254,7 @@ pub fn arrange(tasks: &[Task], now: NaiveDateTime, routine: Routine) -> Vec<Plan
             }
         }
     }
-    for slot in schedule(tasks, &work, &supply, routine) {
+    for slot in schedule(tasks, &work, &supply, routine, load) {
         let p = &mut result[slot.id];
         p.unscheduled -= slot.end - slot.start;
         p.blocks.push(Slot {
