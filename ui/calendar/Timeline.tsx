@@ -19,6 +19,9 @@ import {
   eventTitle,
   timeSpan,
   calendarTint,
+  calendarMark,
+  labels,
+  stateOf,
   endOf,
   isFixed,
   retime,
@@ -59,6 +62,13 @@ function Block({
   const focus = !!t.focusFor
   const ongoing = t.due.slice(0, 10) < day
   const done = (stack || [t]).every((x) => isDone(s, x) || isPast(s, x))
+  const mark = !stack
+    ? calendarMark(s, t)
+    : stack.every((x) => isDone(s, x))
+      ? ' complete'
+      : done
+        ? ' past'
+        : ''
   const mutable = !stack && !done && !t.virtual && (t.source === '手动添加' || !!t.parentId)
   const resizable = mutable && fixed && !ongoing && end.startsWith(day) && height >= 28
   const style: CSSProperties = {
@@ -76,6 +86,7 @@ function Block({
         (crowded ? ' crowded' : '') +
         (height >= 82 ? ' spacious' : '') +
         (done ? ' elapsed' : '') +
+        mark +
         (!fixed ? ' point' : '') +
         (!long ? ' short' : '') +
         (focus ? ' suggestion' : '') +
@@ -88,7 +99,14 @@ function Block({
               .slice(0, 8)
               .map((x) => clock(x.due) + ' ' + eventTitle(x))
               .join('\n')
-          : [focus ? '建议专注' : '', t.title, timeSpan(t), t.place, alert ? '时间冲突' : '']
+          : [
+              focus ? '建议专注' : '',
+              t.title,
+              timeSpan(t),
+              t.place,
+              done && labels[stateOf(s, t)],
+              alert ? '时间冲突' : '',
+            ]
               .filter(Boolean)
               .join(' · ')
       }
@@ -133,7 +151,7 @@ export function Timeline({
   selectDate: (d: string) => void
   jump: number
 }) {
-  const { now, day, pick, edit, run } = useCampus()
+  const { s, now, day, pick, edit, run } = useCampus()
   const peek = usePeek()
   const scroller = useRef<HTMLDivElement>(null),
     grid = useRef<HTMLDivElement>(null)
@@ -321,7 +339,7 @@ export function Timeline({
                 {a.slice(0, a.length > 2 ? 1 : 2).map((t) => (
                   <button
                     key={t.id}
-                    className={'pill ' + calendarTint(t)}
+                    className={'pill ' + calendarTint(t) + calendarMark(s, t)}
                     onClick={(e) => peek(e.currentTarget, t)}
                   >
                     {eventTitle(t)}

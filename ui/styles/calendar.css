@@ -615,12 +615,23 @@
   color: var(--muted);
 }
 .month-cell .pill.complete span,
+.day-pill.complete span,
+.stack-entry.complete span,
+.all-day .pill.complete,
+.block.complete .block-label strong,
 .agenda-line.complete strong {
   text-decoration: line-through;
   color: var(--muted);
 }
-.month-cell .pill.complete i {
+.month-cell .pill.complete i,
+.day-pill.complete i,
+.stack-entry.complete i {
   opacity: 0.45;
+}
+.cal-page .expired,
+.stack-entry.expired {
+  --tint: var(--muted);
+  color: var(--muted);
 }
 .overflow {
   color: var(--muted);
@@ -901,10 +912,6 @@
 .stack-entry time {
   color: var(--muted);
   font-size: 11.5px;
-}
-.stack-entry.complete span {
-  text-decoration: line-through;
-  color: var(--muted);
 }
 .time-grid.resizing,
 .block .stretch {
