@@ -2,6 +2,7 @@ import { alarms } from '../store.mjs'
 import { defaults, when } from '../dates.mjs'
 import { normalizeExam } from '../exams.mjs'
 import { learningPage, mirrorKey } from './records.mjs'
+import { preferredList } from './links.mjs'
 import { learningSites, sites } from './sites.mjs'
 
 const writes = new WeakMap()
@@ -80,7 +81,7 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
         const state =
           localDone && !['done', 'submitted', 'cancelled'].includes(p.state) ? 'done' : p.state
         const source = prior?.list || sites[site][0]
-        const list = r.link === sites[site][0] ? source : r.link
+        const list = r.link === sites[site][0] ? source : preferredList(site, source, r.link)
         const link = t && t.link !== source ? t.link : list
         const channel = r.link === list ? via : prior?.via || via
         if (
