@@ -24,7 +24,8 @@ import { Component, componentFile } from './component.mjs'
 import { Store } from './store.mjs'
 import { WeQ } from './weq.mjs'
 import { calendar, portals, schoolFeed, syncFeed, college } from './sources.mjs'
-import { openSite, installPortal, clearSite } from './portal.mjs'
+import { Portals, portalCommand } from './portal.mjs'
+import { advanceLearning, learningState } from './learning/sync.mjs'
 import { date, shift, when } from './dates.mjs'
 const mac = process.platform === 'darwin'
 if (process.platform === 'win32') app.setAppUserModelId('campus.uestcdo.desktop')
@@ -124,7 +125,8 @@ async function main() {
     changed()
   }
   const academic = new Academic(db, changed, notify, school)
-  installPortal(db, changed)
+  const study = new Portals(db, changed)
+  ipcMain.handle('portal', portalCommand)
   const tray = new Tray(
     nativeImage.createFromPath(join(__dirname, 'tray.png')).resize({ width: 18, height: 18 }),
   )
@@ -178,6 +180,11 @@ async function main() {
     return true
   }
   const tick = () => {
+    void advanceLearning(db)
+      .then((n) => {
+        if (n) changed()
+      })
+      .catch(() => {})
     db.tick(Date.now(), (batch) => {
       const t = batch[0]
       return notify(
@@ -207,6 +214,7 @@ async function main() {
       feeds: db.get('feeds', {}),
       feedErrors,
       checked: Object.fromEntries(['教务处', '学院'].map((n) => [n, db.get('feed:' + n)?.last])),
+      learning: learningState(store),
       sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
       timetable: scheduleState(store),
       semester: academic.status().semester,
@@ -366,14 +374,14 @@ async function main() {
         return
       case 'portal':
         if (x === '成电教务') return school.send('login')
-        return openSite(x)
+        return study.open(x)
       case 'clear':
         if (x === '成电教务') {
           academic.reset()
           schoolEvent = ''
           await school.send('clear')
         }
-        await clearSite(x)
+        await study.clear(x)
         db.set('import:' + x, null)
         if (x === '成电教务') db.set('grades', null)
         return
