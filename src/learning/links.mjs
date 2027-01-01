@@ -8,7 +8,7 @@ export function courseList(site, href) {
     const modern = /^\/mooc\/learn\/[a-zA-Z0-9_]{2,30}-\d{1,16}\/assessments\/?$/.test(u.pathname)
     const legacy =
       /^\/spoc\/learn\/[a-zA-Z0-9_]{2,30}-\d{1,16}\/?$/.test(u.pathname) &&
-      /^#\/learn\/(?:examlist|quizlist|hwlist|quiz|homework)$/.test(u.hash)
+      /^#\/learn\/(?:examlist|testlist)$/.test(u.hash)
     const tid = u.searchParams.get('tid')
     if ((!modern && !legacy) || !/^\d{1,16}$/.test(tid) || (modern && u.hash)) return ''
     return u.origin + u.pathname + '?tid=' + tid + (legacy ? u.hash : '')
