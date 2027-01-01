@@ -71,6 +71,9 @@ export class Store {
  CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY,v TEXT);
  CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY,body TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS focus_parent ON tasks(json_extract(body,'$.parentId')) WHERE json_extract(body,'$.parentId') IS NOT NULL;
+ CREATE INDEX IF NOT EXISTS pending_alarm ON tasks(json_extract(body,'$.alarms[0]')) WHERE json_extract(body,'$.state')='open';
+ CREATE INDEX IF NOT EXISTS pending_deadline ON tasks(json_extract(body,'$.state'),json_extract(body,'$.due'))
+   WHERE json_extract(body,'$.due')>'' AND (json_type(body,'$.learning') IS NOT NULL OR json_extract(body,'$.state')='inbox');
  CREATE TABLE IF NOT EXISTS seen (k TEXT PRIMARY KEY,created INTEGER NOT NULL);`)
     this.db
       .prepare('DELETE FROM seen WHERE k LIKE ? AND created < ?')
@@ -144,6 +147,29 @@ export class Store {
     if (!r) throw Error('该事项已删除')
     return JSON.parse(r.body)
   }
+  before(state, wall) {
+    return this.db
+      .prepare(
+        "SELECT body FROM tasks WHERE json_extract(body,'$.state')=? AND json_extract(body,'$.due')>'' AND (json_type(body,'$.learning') IS NOT NULL OR json_extract(body,'$.state')='inbox') AND json_extract(body,'$.due')<?",
+      )
+      .all(state, wall)
+      .map((row) => JSON.parse(row.body))
+      .filter((t) => t.due < wall.slice(0, t.due.length))
+  }
+  expireMessages(now) {
+    const rows = this.before('inbox', when(now)).filter((t) => {
+      if (!t.messageId || t.reviewed || t.change) return false
+      if (t.due.length === 10) return true
+      if (t.ends) return stamp(t.ends) <= now
+      const duration = { 考试: 120, 课程: 95, 日程: 60 }[t.kind] || 0
+      return stamp(t.due) + duration * 60000 <= now
+    })
+    if (rows.length)
+      this.transaction(() => {
+        for (const t of rows) this.put({ ...t, state: 'expired', alarms: [] })
+      })
+    return rows.length
+  }
   releaseBookings(t) {
     if (t.parentId) return
     const children = this.db
@@ -184,7 +210,25 @@ export class Store {
       ...old,
       ...validate({ ...old, ...d }),
     }
-    if (opts.accept) t.state = 'open'
+    if (opts.accept) {
+      if (old?.decision?.action === 'cancel') throw Error('请在收件箱选择要取消的安排')
+      if (old && old.state !== 'inbox' && !(old.state === 'archived' && old.source === '成电教务'))
+        throw Error('收件箱已更新')
+      t.state = 'open'
+    }
+    if (t.parentId) {
+      if (t.kind !== '日程' || !t.ends) throw Error('专注时段需要起止时间')
+      if (old.due !== t.due || old.ends !== t.ends) {
+        const parent = this.one(t.parentId)
+        if (!['open', 'late'].includes(parent.state)) throw Error('关联待办已结束')
+        if (
+          parent.state !== 'late' &&
+          parent.due &&
+          t.ends.slice(0, parent.due.length) > parent.due
+        )
+          throw Error('专注时段超出截止时间')
+      }
+    }
     if (old && t.source.startsWith('QQ · ') && !opts.analysis) t.reviewed = true
     if (t.kind === '考试' && t.ends) t.examEnd = t.ends
     if (old?.kind === '考试' && (old.due !== t.due || t.kind !== old.kind)) {
@@ -258,7 +302,12 @@ export class Store {
     }
     if (!['done', 'open'].includes(op)) throw Error('无效操作')
     t.state = op
-    if (t.learning) t.localDone = op === 'done'
+    if (t.learning) {
+      if (['done', 'submitted', 'cancelled'].includes(t.learning.state))
+        throw Error('平台已确认状态')
+      t.localDone = op === 'done'
+      if (op === 'open') t.state = t.learning.state
+    }
     if (op === 'done') t.completedAt = Date.now()
     else delete t.completedAt
     t.alarms = alarms(t, Date.now())
@@ -268,7 +317,8 @@ export class Store {
     return this.transaction(() => {
       const a = this.one(candidate),
         b = this.one(target)
-      if (a.state !== 'inbox' || b.state !== 'open') throw Error('合并对象状态已变化')
+      if (a.state !== 'inbox' || !['open', 'late'].includes(b.state) || b.parentId)
+        throw Error('合并对象状态已变化')
       if (a.decision?.action === 'cancel') {
         this.remove(candidate)
         return this.put({
@@ -278,7 +328,7 @@ export class Store {
           notes: [a.notes, b.notes].filter(Boolean).join('\n\n').slice(0, 1800),
         })
       }
-      const delta = stamp(d.due || '') - stamp(b.due || '')
+      const delta = d.due && b.due ? stamp(d.due) - stamp(b.due) : 0
       const priorEnd = b.examEnd || b.ends
       const end =
         d.ends ||
@@ -294,7 +344,7 @@ export class Store {
         notes: [d.notes, b.notes].filter(Boolean).join('\n\n'),
       })
       if (b.kind === '考试' && end) result.examEnd = end
-      result.source = [...new Set([...b.source.split(' · '), a.source])].join(' · ')
+      if (!b.source.includes(a.source)) result.source = [b.source, a.source].join(' · ')
       this.remove(candidate)
       return this.put(result)
     })
@@ -319,8 +369,13 @@ export class Store {
   }
   tick(now, send) {
     const batch = []
-    for (const t of this.all()) {
-      if (t.state !== 'open' || !t.alarms.some((n) => n <= now)) continue
+    const ready = this.db
+      .prepare(
+        "SELECT body FROM tasks WHERE json_extract(body,'$.state')='open' AND json_extract(body,'$.alarms[0]')<=?",
+      )
+      .all(now)
+    for (const row of ready) {
+      const t = JSON.parse(row.body)
       if (
         !(t.deadlineOnly && stamp(t.due) < now) &&
         !(['日程', '课程', '考试'].includes(t.kind) && stamp(t.due) < now - 600000)

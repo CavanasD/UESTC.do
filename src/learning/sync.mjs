@@ -153,15 +153,7 @@ export function learningState(db) {
 // Expiry is clock-driven. An absent row has no bearing on completion.
 export async function advanceLearning(db, now = Date.now(), active = () => true) {
   const wall = when(now)
-  const tasks = db
-    .all()
-    .filter(
-      (t) =>
-        t.learning &&
-        t.state === 'open' &&
-        t.due &&
-        (t.due.length === 10 ? t.due < wall.slice(0, 10) : t.due < wall),
-    )
+  const tasks = db.before('open', wall).filter((t) => t.learning)
   if (!tasks.length) return 0
   const rev = db.revision
   const { progress } = await db.engine.run({
