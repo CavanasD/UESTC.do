@@ -12,6 +12,16 @@ const clean = (txt, n = 120) =>
         .slice(0, n)
     : ''
 const normalized = (text) => text.normalize('NFKC').replace(/\s/g, '').toLowerCase()
+// A campus SPOC and its public MOOC can mirror the same assessment. Only
+// match a full title and timestamp; keep section, level and source separate.
+export function mirrorKey(site, { course, kind, title, due }) {
+  if (site !== '中国大学 MOOC' || !course || due?.length !== 16) return ''
+  const stem = normalized(course)
+    .replace(/[(（]?20\d{2}(?:年)?[春秋夏冬]?(?:季|学期)?[)）]?$/, '')
+    .replace(/^(.{3,}?)学(?=(?:i{1,3}|iv|v|[一二三四五1-5])$)/u, '$1')
+  if (stem.length < 3) return ''
+  return digest([stem, normalized(title), kind, due].join('|'))
+}
 const validTitle = (title) =>
   title.length >= 2 &&
   !/(?:验证码|密码登录|https?:\/\/|^暂无|^查看答案|^全部$|^截止时间|^前往测验|^请在截止时间)/.test(
@@ -63,6 +73,7 @@ export function learningPage(site, input, now = Date.now()) {
       closed: c.closed === true || !!(ends && ends < date(now)),
     })
   }
+  const mirrors = new Map()
   for (const x of Array.isArray(input?.rows) ? input.rows.slice(0, 600) : []) {
     const title = clean(x?.title)
     if (!validTitle(title)) continue
@@ -73,14 +84,17 @@ export function learningPage(site, input, now = Date.now()) {
     const kind = x.kind === '考试' ? '考试' : '待办'
     const term = termOf(due || date(now))
     const identity = digest([site, normalized(course), normalized(title), kind].join('|'))
-    const key = 'study:' + digest([identity, term].join('|'))
+    const mirror = mirrorKey(site, { course, title, kind, due })
+    const key = mirrors.get(mirror) || 'study:' + digest([identity, term].join('|'))
+    if (mirror) mirrors.set(mirror, key)
     const previous = rows.get(key)
     rows.set(key, {
       key,
-      identity,
+      identity: previous?.identity || identity,
+      mirror: mirror || previous?.mirror || '',
       kind,
-      course,
-      title,
+      course: previous?.course || course,
+      title: previous?.title || title,
       term,
       link: sites[site][0],
       due: due || previous?.due || '',
