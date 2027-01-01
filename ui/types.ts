@@ -85,6 +85,7 @@ export type Term = {
   key: string
   updated: number
   estimated: boolean
+  lead?: number
   lessons: Lesson[]
 }
 export type Group = { id: string; name: string; course?: string }

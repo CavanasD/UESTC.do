@@ -40,6 +40,21 @@
   border-radius: 6px;
   padding: 6px 9px;
 }
+.term-alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--body);
+  font-size: 13px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.term-alert .select {
+  margin-left: auto;
+}
+.lesson-summary .term-alert {
+  margin-top: 16px;
+}
 .course-scroll {
   overflow: auto;
   min-height: 0;
