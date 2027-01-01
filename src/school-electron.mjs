@@ -1,6 +1,7 @@
 import { BrowserWindow, session } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { EAMS, SCHOOL_AUTH, isEamsPage } from './eams.mjs'
+import { validTerm } from './terms.mjs'
 import { queries, scanScript } from './academic.mjs'
 
 const home = EAMS + '/home.action'
@@ -232,6 +233,13 @@ export class ElectronSchool {
         return this.home()
       case 'scan':
         if (!this.worker || !isEamsPage(this.worker.win.webContents.getURL())) return false
+        if (params.view === 'selectTerm') {
+          if (!validTerm(params.term)) return false
+          return evaluate(
+            this.worker,
+            scripts.get('selectTerm').replace('__UESTC_TERM__', params.term),
+          )
+        }
         return evaluate(this.worker, scripts.get(params.view))
       case 'finished':
         if (this.browser?.announced)
