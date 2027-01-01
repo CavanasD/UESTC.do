@@ -35,6 +35,17 @@ import { timeFrame } from './frame'
 import { Button } from '../components/controls'
 
 type Drag = { index: number; start: number; end: number; task?: Task; resize?: boolean }
+function Place({ text }: { text: string }) {
+  const room = /^(.*[楼馆区座])\s*([A-Za-z]?\d{2,4}(?:-[A-Za-z0-9]+)?)$/.exec(text)
+  if (!room) return <small>{text}</small>
+  return (
+    <small className="room">
+      <span>{room[1]}</span>
+      {room[2]}
+    </small>
+  )
+}
+
 function Block({
   span,
   scale,
@@ -144,9 +155,12 @@ function Block({
           {ongoing ? '接上日' : clock(t.due)}–{end.slice(0, 10) === day ? clock(end) : '次日'}
         </time>
       )}
-      {height >= (crowded ? 60 : 52) && (
-        <small>{focus ? '建议专注' : t.place || (!label.includes(t.course) && t.course)}</small>
-      )}
+      {height >= (crowded ? 60 : 52) &&
+        (t.place && !focus ? (
+          <Place text={t.place} />
+        ) : (
+          <small>{focus ? '建议专注' : !label.includes(t.course) && t.course}</small>
+        ))}
       {resizable && <i className="stretch" aria-hidden="true" title="调整结束时间" />}
     </button>
   )

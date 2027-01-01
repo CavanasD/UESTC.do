@@ -179,6 +179,7 @@
   overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  mask-image: linear-gradient(transparent, black 8px, black calc(100% - 8px), transparent);
 }
 .time-body {
   display: flex;
@@ -312,6 +313,14 @@
 .block-label strong {
   font-weight: 600;
   flex: 1;
+}
+.block small.room {
+  display: flex;
+  gap: 2px;
+}
+.block small.room span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .block.spacious .block-label strong,
 .block.crowded .block-label strong {
@@ -663,6 +672,26 @@
 .month-cell .pill time {
   font-size: 11px;
   color: var(--muted);
+}
+.month-cell .pill.split {
+  display: grid;
+  height: 42px;
+  flex: none;
+  grid-template-columns: 7px minmax(0, 1fr) auto;
+  grid-template-rows: 19px 16px;
+  align-content: center;
+  row-gap: 0;
+}
+.month-cell .pill.split span {
+  grid-column: 2 / -1;
+}
+.month-cell .pill.split small {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 11px;
+}
+.month-cell .pill.split time {
+  display: block;
 }
 .month-cell .pill.complete span,
 .day-pill.complete span,
