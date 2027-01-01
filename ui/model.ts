@@ -80,12 +80,13 @@ export const displayKind = (t: Task) =>
   t.deadlineOnly && t.kind === '考试' ? '线上考试' : t.examType || t.kind
 export const shortTitle = (t: Task) =>
   t.title.replace(/\s*·\s*(期末考试|期中考试|考试|补缓考)$/, '')
+export const examLabel = (t: Task) =>
+  displayKind(t).replace('期末考试', '期末').replace('期中考试', '期中')
 export function eventTitle(t: Task) {
   if (t.parentId) return t.title.replace(/^专注\s*·\s*/, '')
   const base = shortTitle(t)
   if (t.kind !== '考试' || /期[末中]|考试|补缓考/.test(base)) return base
-  const label = displayKind(t).replace('期末考试', '期末').replace('期中考试', '期中')
-  return label + ' · ' + base
+  return examLabel(t) + ' · ' + base
 }
 // A small, consistent palette across the week, month, agenda and mini calendar.
 export function calendarMark(s: AppState, t: Task) {

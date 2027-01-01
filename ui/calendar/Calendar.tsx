@@ -22,6 +22,8 @@ import {
   calendarTint,
   calendarMark,
   eventTitle,
+  examLabel,
+  shortTitle,
   ordered,
   clock,
   timeSpan,
@@ -40,13 +42,15 @@ function Month({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
   const peek = usePeek()
   const grid = useRef<HTMLDivElement>(null)
   const [lines, capacity] = useState(3)
+  const [narrow, wrap] = useState(true)
   const first = monday(day.slice(0, 7) + '-01')
   const weeks = shift(first, 35).slice(0, 7) === day.slice(0, 7) ? 6 : 5
   const byDay = new Map(groupBy(tasks, (t) => t.due.slice(0, 10)))
   useEffect(() => {
-    const observer = new ResizeObserver(([entry]) =>
-      capacity(Math.max(1, Math.floor((entry.contentRect.height / weeks - 36) / 22))),
-    )
+    const observer = new ResizeObserver(([entry]) => {
+      capacity(Math.max(1, Math.floor((entry.contentRect.height / weeks - 36) / 22)))
+      wrap(entry.contentRect.width / 7 < 210)
+    })
     observer.observe(grid.current)
     return () => observer.disconnect()
   }, [weeks])
@@ -63,6 +67,14 @@ function Month({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
           const visible = monthRows(s, rows, lines)
           const more = rows.length - visible.length
           const hiddenExam = more > 0 && rows.some((t) => t.kind === '考试' && !visible.includes(t))
+          // Use only spare lines. Expanding an exam must never hide another event.
+          const exams =
+            narrow && !more
+              ? visible.filter(
+                  (t) => t.kind === '考试' && !t.deadlineOnly && eventTitle(t) !== shortTitle(t),
+                )
+              : []
+          const room = visible.length + exams.length <= lines
           return (
             <div
               key={d}
@@ -97,21 +109,27 @@ function Month({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
               >
                 <Plus />
               </Button>
-              {visible.map((t) => (
-                <button
-                  className={'pill ' + calendarTint(t) + calendarMark(s, t)}
-                  key={t.id}
-                  title={[eventTitle(t), timeSpan(t), t.place].filter(Boolean).join(' · ')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    peek(e.currentTarget, t)
-                  }}
-                >
-                  <i />
-                  <span>{eventTitle(t)}</span>
-                  <time>{clock(t.due)}</time>
-                </button>
-              ))}
+              {visible.map((t) => {
+                const split = room && exams.includes(t)
+                return (
+                  <button
+                    className={
+                      'pill ' + calendarTint(t) + calendarMark(s, t) + (split ? ' split' : '')
+                    }
+                    key={t.id}
+                    title={[eventTitle(t), timeSpan(t), t.place].filter(Boolean).join(' · ')}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      peek(e.currentTarget, t)
+                    }}
+                  >
+                    <i />
+                    <span>{split ? shortTitle(t) : eventTitle(t)}</span>
+                    {split && <small>{examLabel(t)}</small>}
+                    <time>{clock(t.due)}</time>
+                  </button>
+                )
+              })}
               {more > 0 && (
                 <button
                   className={'overflow' + (hiddenExam ? ' has-exam' : '')}
@@ -384,13 +402,7 @@ export function Calendar() {
             <Schedule tasks={physical} zoom={open} />
           ) : (
             <>
-              <Timeline
-                dates={range}
-                tasks={tasks}
-                selectDate={open}
-                jump={jump}
-                target={target}
-              />
+              <Timeline dates={range} tasks={tasks} selectDate={open} jump={jump} target={target} />
               {mode === '日' && (
                 <aside className="today-side day-tools">
                   <Mini value={day} onPick={pick} events={physical} />
