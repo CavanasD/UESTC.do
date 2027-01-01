@@ -94,6 +94,8 @@ export async function integration(workspace, name, x) {
       profiles.unbind()
 
       return
+    case 'recheck':
+      return weq.recheck()
     case 'poll':
       return weq.poll()
     case 'ack':

@@ -169,6 +169,7 @@ export class Store {
       ...validate({ ...old, ...d }),
     }
     if (opts.accept) t.state = 'open'
+    if (old && t.source.startsWith('QQ · ') && !opts.analysis) t.reviewed = true
     if (t.kind === '考试' && t.ends) t.examEnd = t.ends
     if (old?.kind === '考试' && (old.due !== t.due || t.kind !== old.kind)) {
       if (!t.ends || t.kind !== '考试') delete t.examEnd
@@ -235,6 +236,7 @@ export class Store {
     }
     if (op === 'restore' && ['expired', 'dismissed'].includes(t.state) && !t.learning) {
       t.state = 'inbox'
+      t.reviewed = true
       t.alarms = []
       return this.put(t)
     }

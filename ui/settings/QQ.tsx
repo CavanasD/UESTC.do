@@ -219,7 +219,15 @@ export function QQ() {
               onClick={() =>
                 submit(async () => {
                   const report = await run('recheck')
-                  notify('复核 ' + report.checked + ' 条 · 新增 ' + report.added + ' 项')
+                  notify(
+                    '复核 ' +
+                      report.checked +
+                      ' 条 · 更新 ' +
+                      report.updated +
+                      ' 项 · 新增 ' +
+                      report.added +
+                      ' 项',
+                  )
                 })
               }
             >
