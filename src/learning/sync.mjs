@@ -5,6 +5,19 @@ import { learningPage, mirrorKey } from './records.mjs'
 import { preferredList } from './links.mjs'
 import { learningSites, sites } from './sites.mjs'
 
+// An expired list inside a still-open course shell is not an empty course.
+// Only change the status of a channel that has previously synced this site.
+export function loginRequired(db, site, via) {
+  if (!Object.hasOwn(sites, site)) return false
+  const key = 'learning:' + site
+  const info = db.get(key, {})
+  const browser = via === 'browser'
+  const field = browser ? 'browserLogin' : 'appLogin'
+  if (info[field] || !(browser ? info.via === 'browser' : info.connected)) return false
+  db.set(key, { ...info, [field]: true })
+  return true
+}
+
 const writes = new WeakMap()
 export function syncLearning(db, site, input, options = {}) {
   const work = (writes.get(db) || Promise.resolve()).then(() => apply(db, site, input, options))
@@ -143,6 +156,7 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
           last: now,
           via,
           connected: via === 'app' || !!info.connected,
+          [via === 'app' ? 'appLogin' : 'browserLogin']: false,
           courses: { ...info.courses, ...courses },
         })
         db.set('import:' + site, now)
@@ -162,6 +176,8 @@ export function learningState(db) {
           last: info.last,
           via: info.via,
           connected: !!info.connected,
+          appLogin: !!info.appLogin,
+          browserLogin: !!info.browserLogin && info.via === 'browser',
           courses: Object.values(info.courses || {}).sort((a, b) => b.term.localeCompare(a.term)),
         },
       ]
