@@ -1,0 +1,11 @@
+[package]
+name = "agenda-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+aho-corasick = "1"
+regex = "1"
+chrono.workspace = true
+serde.workspace = true
