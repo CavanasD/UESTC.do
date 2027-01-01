@@ -653,7 +653,7 @@ function App() {
     setDay(date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1 + i, 1)))
   return (
     <>
-      <div className="drag" />
+      {s.platform === 'darwin' && <div className="drag" />}
       <aside>
         <div className="brand">
           <img src="logo.svg" />
