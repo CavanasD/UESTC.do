@@ -5,7 +5,6 @@ import {
   RefreshCw,
   LogIn,
   Settings2,
-  BellPlus,
   ArrowUpRight,
   BookOpen,
   NotebookPen,
@@ -38,6 +37,7 @@ import {
 } from '../model'
 import { Header, Empty, Tabs, Button, Select, Arrows, Popup, Spinner } from '../components/controls'
 import { Grades } from './Grades'
+import { CourseAlerts } from '../components/CourseAlerts'
 import type { Lesson, Task } from '../types'
 
 function Exams({ term }: { term: string }) {
@@ -189,7 +189,7 @@ function Grid({
   )
 }
 export function Courses() {
-  const { s, run, now, edit, goto, notify } = useCampus()
+  const { s, run, now, edit, goto } = useCampus()
   const tm = s.timetable,
     term = tm.selected || tm.current,
     table = tm.courses[term]
@@ -252,10 +252,9 @@ export function Courses() {
   const rows = lessons.filter((l) => l.week === index)
   const week = shift(first, (index - 1) * 7)
   const college = s.academic.enabled && !s.academic.expired
-  const action = async (cmd: string, value: any) => {
+  const confirmFirst = async () => {
     try {
-      const n = await run(cmd, value)
-      notify(cmd === 'semester' ? '首周已更新' : n ? n + ' 次课已加入提醒' : '课表已是最新')
+      await run('semester', { key: term, first: custom }, '首周已更新')
       open(null)
     } catch {}
   }
@@ -330,18 +329,11 @@ export function Courses() {
             <button
               className="primary"
               disabled={!validMonday(term, custom)}
-              onClick={() => action('semester', { key: term, first: custom })}
+              onClick={confirmFirst}
             >
               确认首周
             </button>
-            <button
-              className="plain"
-              disabled={table?.estimated}
-              onClick={() => action('useTerm', term)}
-            >
-              <BellPlus size={15} />
-              开启该学期课程提醒
-            </button>
+            <CourseAlerts term={term} />
           </div>
         </Popup>
       )}
