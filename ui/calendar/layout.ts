@@ -16,11 +16,13 @@ export function monthRows(s: AppState, tasks: Task[], lines: number) {
     .sort(ordered)
 }
 
-export type Layout = {
+type Interval = {
   task: Task
-  stack?: Task[]
   start: number
   end: number
+}
+export type Layout = Interval & {
+  stack?: Task[]
   lane: number
   lanes: number
   width: number
@@ -46,7 +48,7 @@ function stackDeadlines(items: Layout[]) {
   }
   return output
 }
-export type DayColumn = { day: string; allDay: Task[]; spans: Layout[] }
+export type DaySlice = { day: string; allDay: Task[]; intervals: Interval[] }
 
 export function focusEvents(s: AppState, byId: Map<string, Task>) {
   if (!s.preferences.focus) return []
@@ -108,11 +110,11 @@ export function lanes(items: Layout[]) {
   finish()
   return items
 }
-export function columns(days: string[], tasks: Task[], scale: number): DayColumn[] {
+export function slices(days: string[], tasks: Task[]): DaySlice[] {
   const range = days.map((day) => ({
     day,
     zero: stamp(day),
-    spans: [] as Layout[],
+    intervals: [] as Interval[],
     allDay: [] as Task[],
   }))
   const end = range.at(-1).zero + 86400000
@@ -129,21 +131,30 @@ export function columns(days: string[], tasks: Task[], scale: number): DayColumn
     for (const d of range) {
       const start = Math.max(0, (time - d.zero) / 60000),
         stop = Math.min(1440, (finish - d.zero) / 60000)
-      if (start >= stop) continue
-      const min = (24 * 60) / scale
+      if (start < stop) d.intervals.push({ task, start, end: stop })
+    }
+  }
+  return range
+}
+
+export const markerHeight = 24
+export function columns(range: DaySlice[], scale: number) {
+  const min = (markerHeight * 60) / scale
+  return range.map(({ day, allDay, intervals }) => {
+    const spans = intervals.map(({ task, start, end }): Layout => {
       const offset = Math.min(start, 1440 - min)
-      d.spans.push({
+      return {
         task,
         start: offset,
-        end: stop,
-        until: Math.max(stop, offset + min),
+        end,
+        until: Math.max(end, offset + min),
         lane: 0,
         width: 1,
         lanes: 1,
-      })
-    }
-  }
-  return range.map((d) => ({ day: d.day, spans: lanes(stackDeadlines(d.spans)), allDay: d.allDay }))
+      }
+    })
+    return { day, allDay, spans: lanes(stackDeadlines(spans)) }
+  })
 }
 export const slot = (day: string, m: number) => atMinutes(day, Math.max(0, Math.min(1440, m)))
 export function rect(day: string[], x: number, y: number, box: DOMRect, scale: number) {

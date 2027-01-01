@@ -355,6 +355,7 @@ export function Calendar() {
               </MenuItem>
               <hr />
               {[
+                ['适应窗口', 0],
                 ['紧凑', 44],
                 ['标准', 56],
                 ['宽松', 80],
@@ -387,7 +388,6 @@ export function Calendar() {
                 dates={range}
                 tasks={tasks}
                 selectDate={open}
-                scale={zoom}
                 jump={jump}
                 target={target}
               />
