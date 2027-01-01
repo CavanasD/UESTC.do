@@ -50,6 +50,9 @@ function deadline(value, now) {
 export function courseKey(site, course, term) {
   return digest([site, normalized(course), term].join('|'))
 }
+export function occurrenceKey(series, due) {
+  return 'study:' + digest([series, due].join('|'))
+}
 export function learningPage(site, input, now = Date.now()) {
   if (!Object.hasOwn(sites, site)) throw Error('未知学习平台')
   const rows = new Map(),
@@ -81,32 +84,70 @@ export function learningPage(site, input, now = Date.now()) {
       closed: c.closed === true || !!(ends && ends < date(now)),
     })
   }
-  const mirrors = new Map()
+  const mirrors = new Map(),
+    dates = new Map(),
+    entries = []
   for (const x of Array.isArray(input?.rows) ? input.rows.slice(0, 600) : []) {
     const title = clean(x?.title)
     if (!validTitle(title)) continue
     const label = clean(x.label)
     const course = clean(x.course, 80) || fallback
     const due = deadline(x.due, now)
-    if (!due && !label) continue
     const kind = x.kind === '考试' ? '考试' : '待办'
+    const limitMinutes =
+      kind === '考试' &&
+      Number.isInteger(x.limitMinutes) &&
+      x.limitMinutes >= 1 &&
+      x.limitMinutes <= 480
+        ? x.limitMinutes
+        : undefined
+    const singleAttempt = (kind === '考试' && x.singleAttempt === true) || undefined
+    const summaryOnly = !!(x.summaryOnly === true && (limitMinutes || singleAttempt))
+    if (!due && !label && !summaryOnly) continue
     const term = termOf(due || date(now))
     const identity = digest([site, normalized(course), normalized(title), kind].join('|'))
     const mirror = mirrorKey(site, { course, title, kind, due })
-    const key = mirrors.get(mirror) || 'study:' + digest([identity, term].join('|'))
-    if (mirror) mirrors.set(mirror, key)
+    const series = mirrors.get(mirror) || 'study:' + digest([identity, term].join('|'))
+    if (mirror) mirrors.set(mirror, series)
+    if (!dates.has(series)) dates.set(series, new Set())
+    if (due) dates.get(series).add(due)
+    entries.push({
+      series,
+      identity,
+      mirror,
+      kind,
+      summaryOnly,
+      limitMinutes,
+      singleAttempt,
+      course,
+      title,
+      term,
+      due,
+      label,
+      link: courseList(site, x.list) || list,
+    })
+  }
+  // Repeated titles on one page are distinct assignments. Undated receipts
+  // can be attached only if the visible list has one unambiguous occurrence.
+  for (const entry of entries) {
+    const { series, due } = entry
+    const repeated = dates.get(series).size > 1
+    if (repeated && !due) continue
+    const key = repeated ? occurrenceKey(series, due) : series
     const previous = rows.get(key)
     rows.set(key, {
+      ...entry,
       key,
-      identity: previous?.identity || identity,
-      mirror: mirror || previous?.mirror || '',
-      kind,
-      course: previous?.course || course,
-      title: previous?.title || title,
-      term,
-      link: preferredList(site, previous?.link, courseList(site, x.list) || list) || sites[site][0],
+      identity: previous?.identity || entry.identity,
+      mirror: entry.mirror || previous?.mirror || '',
+      summaryOnly: entry.summaryOnly && (!previous || previous.summaryOnly),
+      limitMinutes: entry.limitMinutes || previous?.limitMinutes,
+      singleAttempt: entry.singleAttempt || previous?.singleAttempt,
+      course: previous?.course || entry.course,
+      title: previous?.title || entry.title,
+      link: preferredList(site, previous?.link, entry.link) || sites[site][0],
       due: due || previous?.due || '',
-      label: [previous?.label, label].filter(Boolean).join(' ').slice(0, 180),
+      label: [previous?.label, entry.label].filter(Boolean).join('\n').slice(0, 300),
     })
   }
   return { rows: [...rows.values()], courses: Object.fromEntries(courses) }

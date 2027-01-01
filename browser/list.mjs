@@ -11,6 +11,16 @@ async function deliver() {
   running = true
   try {
     const page = visibleLearning(document, site, courseCard)
+    if (page.login) {
+      if (
+        last !== 'login' &&
+        (window.top === window || (site === '学习通' && window.name.startsWith('frame_content-')))
+      ) {
+        const ack = await chrome.runtime.sendMessage({ type: 'login' })
+        if (ack?.ok) last = 'login'
+      }
+      return
+    }
     if (!page.courses.length && !page.rows.length) {
       last = ''
       return

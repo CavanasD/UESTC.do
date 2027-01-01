@@ -69,6 +69,13 @@ export const endOf = (t: Partial<Task>) =>
     : '')
 export const timeSpan = (t: Partial<Task>) =>
   [clock(t.due), isFixed(t) && clock(endOf(t))].filter(Boolean).join('–')
+export function examRules(t: Partial<Task>) {
+  if (t.kind !== '考试' || !t.learning) return ''
+  const { limitMinutes, singleAttempt } = t.learning
+  return [limitMinutes && '限时 ' + limitMinutes + ' 分钟', singleAttempt && '仅 1 次作答']
+    .filter(Boolean)
+    .join(' · ')
+}
 export const displayKind = (t: Task) =>
   t.deadlineOnly && t.kind === '考试' ? '线上考试' : t.examType || t.kind
 export const shortTitle = (t: Task) =>
@@ -81,6 +88,11 @@ export function eventTitle(t: Task) {
   return label + ' · ' + base
 }
 // A small, consistent palette across the week, month, agenda and mini calendar.
+export function calendarMark(s: AppState, t: Task) {
+  if (isDone(s, t)) return ' past complete'
+  if (stateOf(s, t) === 'expired') return ' past expired'
+  return isPast(s, t) ? ' past' : ''
+}
 export function calendarTint(t: Task) {
   if (t.kind === '课程') return 'blue'
   if (t.kind === '考试') return 'rose'

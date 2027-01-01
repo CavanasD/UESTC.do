@@ -3,7 +3,7 @@ use crate::{
     capacity::{DAY, DAYS, HORIZON, MIN_SESSION, Routine, STEP, Supply, conflicts},
     effort::Effort,
     optimizer::{Job, schedule},
-    series, time,
+    series, study, time,
 };
 use chrono::{Duration, NaiveDateTime, NaiveTime};
 use serde::Serialize;
@@ -32,6 +32,8 @@ pub struct Plan {
     pub reserved: i64,
     pub unscheduled: i64,
     pub blocks: Vec<Slot>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub review: Vec<Slot>,
 }
 
 fn busy(t: &Task) -> bool {
@@ -254,7 +256,9 @@ pub fn arrange(tasks: &[Task], now: NaiveDateTime, routine: Routine) -> Vec<Plan
             }
         }
     }
-    for slot in schedule(tasks, &work, &supply, routine, load) {
+    let slots = schedule(tasks, &work, &supply, routine, load);
+    study::suggest(tasks, &mut result, zero, &supply, &slots, routine, load);
+    for slot in slots {
         let p = &mut result[slot.id];
         p.unscheduled -= slot.end - slot.start;
         p.blocks.push(Slot {

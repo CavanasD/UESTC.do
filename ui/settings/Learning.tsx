@@ -15,29 +15,32 @@ export function Platforms({ browser }: { browser: () => void }) {
         const list = s.tasks.filter((t) => t.learning?.site === site)
         const done = list.filter((t) => t.state === 'done').length
         const follow = site === '中国大学 MOOC' ? s.mooc : null
+        const appLogin = follow?.login || info.appLogin
         return (
           <section key={site}>
             <div className="setting-row">
               <div>
                 <strong>{site}</strong>
                 <small>
-                  {follow?.login
+                  {appLogin && (info.via !== 'browser' || info.browserLogin)
                     ? '请重新登录'
-                    : [
-                        info.last ? syncTime(info.last) : '待连接',
-                        info.via === 'browser' ? '浏览器' : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                    : info.browserLogin
+                      ? '浏览器需重新登录'
+                      : [
+                          info.last ? syncTime(info.last) : '待连接',
+                          info.via === 'browser' ? '浏览器' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                 </small>
               </div>
-              {follow?.connected && !!follow.count && !follow.login && (
+              {follow?.connected && !!follow.count && !appLogin && (
                 <button className="quiet" disabled={follow.busy} onClick={() => run('moocSync')}>
                   {follow.busy ? <Spinner /> : <RefreshCw />}同步
                 </button>
               )}
               <button className="plain" onClick={() => run('portal', site)}>
-                {info.connected && !follow?.login ? '打开' : info.last ? '应用内登录' : '登录'}
+                {info.connected && !appLogin ? '打开' : info.last ? '应用内登录' : '登录'}
                 <ArrowUpRight />
               </button>
             </div>

@@ -5,7 +5,7 @@ import { digest } from './engine.mjs'
 import { CourseSync, mooc } from './learning/course-sync.mjs'
 import { readCourse } from './learning/course-view.mjs'
 import { courseCard, courseList } from './learning/links.mjs'
-import { syncLearning } from './learning/sync.mjs'
+import { syncLearning, loginRequired } from './learning/sync.mjs'
 import { visibleLearning } from './learning/reader.mjs'
 
 const script = (name) =>
@@ -16,7 +16,8 @@ const script = (name) =>
   ',' +
   courseCard.toString() +
   ')'
-const blocked = /\b(login|passport|authserver|sso|idas|signin|answering|takeexam)\b/i
+const signIn = /\b(login|passport\d*|authserver|sso|idas|signin)\b/i
+const blocked = (href) => signIn.test(href) || /answering|takeexam/i.test(href)
 const active = new Map()
 export async function portalCommand({ sender, senderFrame }, mode) {
   const entry = active.get(sender.id)
@@ -61,7 +62,7 @@ export class Portals {
     await session.fromPartition(this.partition(name)).clearData()
     if (this.closing) return
     const info = this.db.get('learning:' + name, {})
-    this.db.set('learning:' + name, { ...info, connected: false })
+    this.db.set('learning:' + name, { ...info, connected: false, appLogin: false })
     this.db.set('import:' + name, null)
   }
   open(name, href) {
@@ -106,7 +107,7 @@ export class Portals {
     const live = () => active.has(id) && !win.isDestroyed() && !web.isDestroyed()
     const safe = (href) => allowed(href, domains)
     const frames = () =>
-      web.mainFrame.framesInSubtree.filter((f) => safe(f.url) && !blocked.test(f.url)).slice(0, 16)
+      web.mainFrame.framesInSubtree.filter((f) => safe(f.url) && !blocked(f.url)).slice(0, 16)
     const selection = async () => {
       for (const frame of frames()) {
         try {
@@ -129,6 +130,13 @@ export class Portals {
       running = true
       try {
         const pages = []
+        const shell = web.mainFrame
+        const login = shell.framesInSubtree.some(
+          (f) =>
+            (f === shell || (name === '学习通' && f.name?.startsWith('frame_content-'))) &&
+            safe(f.url) &&
+            signIn.test(new URL(f.url).hostname + new URL(f.url).pathname),
+        )
         for (const frame of frames()) {
           try {
             const value = await frame.executeJavaScript(script(name))
@@ -136,6 +144,13 @@ export class Portals {
           } catch {}
         }
         if (!live()) return ''
+        if (login || pages.some((p) => p.login)) {
+          fingerprint = ''
+          const status = this.db.get('learning:' + name)?.connected ? '请重新登录' : '等待登录'
+          if (loginRequired(this.db, name, 'app')) this.changed()
+          win.webContents.send('status', status)
+          return status
+        }
         const course = pages[0]?.course || ''
         const input = {
           course,
@@ -212,7 +227,7 @@ export class Portals {
       if (!live()) return
       const url = web.getURL()
       win.webContents.send('host', safe(url) ? new URL(url).host : '')
-      win.webContents.send('status', blocked.test(url) ? '等待登录' : '')
+      win.webContents.send('status', signIn.test(url) ? '等待登录' : '')
     })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (e) => e.preventDefault())

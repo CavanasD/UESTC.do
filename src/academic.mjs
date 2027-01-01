@@ -1,7 +1,9 @@
+import { GradeBook } from './grades.mjs'
 import { timetableTerm } from './term-reader.mjs'
 import { validTerm } from './terms.mjs'
 import {
   cacheClasses,
+  classRows,
   currentTerm,
   firstMonday,
   rememberTerms,
@@ -234,8 +236,9 @@ export function scanScript(labels = null) {
   )
 }
 export class Academic {
-  constructor(db, changed, alert, school) {
+  constructor(db, changed, alert, school, storage) {
     Object.assign(this, { db, changed, alert, school })
+    this.grades = new GradeBook(db, storage)
     school.onAuthorized = async () => {
       const v = this.version
       await this.authorized()
@@ -248,6 +251,7 @@ export class Academic {
     return {
       ...this.db.get('eams', {}),
       busy: !!this.running,
+      gradeTerms: this.grades.terms(),
       semester:
         this.db.get('termStarts', {})[currentTerm(this.db)] ||
         this.db.get('semester') ||
@@ -256,6 +260,7 @@ export class Academic {
   }
   stop() {
     this.version++
+    this.grades.close()
     if (this.school.child) void this.school.send('stop').catch(() => {})
     this.running = null
     this.browsing = null
@@ -264,6 +269,7 @@ export class Academic {
     this.stop()
     this.db.set('eams', {})
     this.db.set('grades', null)
+    this.grades.clear()
     this.db.set('academicIndex', {})
     this.db.set('electionsInitialized', false)
   }
@@ -305,12 +311,12 @@ export class Academic {
     this.changed()
     return this.running
   }
-  async viewTerm(key, force = false) {
+  async viewTerm(key, force = false, fetchClasses = true) {
     if (!validTerm(key)) throw Error('无效学期')
     const { db, school } = this
     db.set('viewTerm', key)
     this.changed()
-    if (db.get('courseCache', {})[key] && !force) return
+    if (!fetchClasses || (db.get('courseCache', {})[key] && !force)) return
     const v = this.version
     if (!this.status().enabled || this.status().expired) throw Error('请先登录教务系统')
     if (this.running) await this.running
@@ -365,6 +371,7 @@ export class Academic {
       start = Date.now(),
       found = new Set(),
       rows = new Map(),
+      capturedTerms = new Set(),
       grades = new Map(),
       logs = new Map()
     db.set('eams', { ...before, attempt: start, problem: '' })
@@ -391,8 +398,9 @@ export class Academic {
       const first = firstMonday(db, actual)
       const page = readTables(data.tables, first, menu?.selected)
       if (page.modules.includes('课表')) {
-        cacheClasses(db, actual, page.rows, first)
-        if (actual !== currentTerm(db)) page.rows = page.rows.filter((r) => r.kind !== '课程')
+        const current = actual === currentTerm(db)
+        if (cacheClasses(db, actual, page.rows, first, false, current)) capturedTerms.add(actual)
+        page.rows = page.rows.filter((r) => r.kind !== '课程' || (current && r.due?.length !== 16))
       }
       const exams = page.modules.includes('考试')
       if (
@@ -432,7 +440,7 @@ export class Academic {
           expired: true,
           problem: '学校要求重新认证，已有日程仍保留',
         })
-        this.alert('教务登录已过期', '请打开数据源重新认证')
+        this.alert('教务登录已过期', '请重新登录成电教务', { kind: 'settings', tab: '成电教务' })
         return false
       }
       if (status !== 'ready') throw Error('page')
@@ -471,9 +479,12 @@ export class Academic {
         }
       }
       if (!valid()) return
+      for (const key of capturedTerms) for (const r of classRows(db, key)) rows.set(r.key, r)
       const changed = applyAcademic(db, [...rows.values()]) + applyElections(db, [...logs.values()])
       if (found.has('成绩') && !grades.size && !db.get('grades')) db.set('grades', {})
-      const response = grades.size ? gradeChanges(db, [...grades.values()]) : ''
+      const entries = [...grades.values()]
+      const response = grades.size ? gradeChanges(db, entries) : ''
+      if (entries.length) void this.grades.record(entries, currentTerm(db))
       const score = Number(response.match(/发现 (\d+)/)?.[1] || 0)
       const missing = Object.keys(modules).filter((k) => !found.has(k))
       missing.push(...missedExams)
@@ -492,6 +503,7 @@ export class Academic {
           [changed ? changed + ' 项日程或通知' : '', score ? score + ' 门课成绩有变化' : '']
             .filter(Boolean)
             .join('，'),
+          { kind: score ? 'inbox' : 'today' },
         )
     } finally {
       if (valid() && this.school.child) await this.school.send('stop').catch(() => {})

@@ -72,14 +72,18 @@ async function main() {
     window.show()
     window.focus()
   }
-  const send = (text, source) => {
-    if (!window.isDestroyed()) window.webContents.send('changed', text, source)
+  const send = (text, source, target) => {
+    if (!window.isDestroyed()) window.webContents.send('changed', text, source, target)
     if (text) show()
   }
-  const alert = (title, body) => {
+  const alert = (title, body, navigate) => {
     if (!Notification.isSupported()) return false
     const n = new Notification({ title, body, icon })
-    n.on('click', show)
+    n.once('click', () => {
+      if (window.isDestroyed()) return
+      show()
+      navigate?.()
+    })
     n.show()
     return true
   }

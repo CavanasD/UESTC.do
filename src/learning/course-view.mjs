@@ -5,11 +5,8 @@ import { courseList } from './links.mjs'
 import { visibleLearning } from './reader.mjs'
 
 function inspect(read, site) {
-  const shown = (el) => el.getClientRects().length > 0
-  if (Array.from(document.querySelectorAll('input[type=password]')).some(shown))
-    return { login: true }
   const page = read(document, site)
-  if (page.rows.length) return page
+  if (page.login || page.rows.length) return page
   const text = document.body?.innerText || ''
   if (/(?:请先登录|登录后查看|登录后继续)/.test(text)) return { login: true }
   if (/暂无(?:新版)?(?:考试|作业|测验)|尚未发布(?:考试|作业|测验)/.test(text)) return page

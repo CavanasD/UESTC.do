@@ -3,8 +3,8 @@ import {
   CalendarDays,
   GraduationCap,
   RefreshCw,
+  LogIn,
   Settings2,
-  BellPlus,
   ArrowUpRight,
   BookOpen,
   NotebookPen,
@@ -22,6 +22,7 @@ import {
 import { shift, cn } from '../../src/dates.mjs'
 import {
   useCampus,
+  examRules,
   days,
   tint,
   asClass,
@@ -35,6 +36,8 @@ import {
   labels,
 } from '../model'
 import { Header, Empty, Tabs, Button, Select, Arrows, Popup, Spinner } from '../components/controls'
+import { Grades } from './Grades'
+import { CourseAlerts } from '../components/CourseAlerts'
 import type { Lesson, Task } from '../types'
 
 function Exams({ term }: { term: string }) {
@@ -54,8 +57,7 @@ function Exams({ term }: { term: string }) {
     .sort((a, b) => Number(isActive(s, b)) - Number(isActive(s, a)) || ordered(a, b))
   const types = ['全部', '期末考试', '期中考试', '补缓考', '线上考试']
   const test = (t: Task, type: string) =>
-    type === '全部' ||
-    (type === '线上考试' ? t.deadlineOnly : !t.deadlineOnly && t.examType === type)
+    type === '全部' || (type === '线上考试' ? t.deadlineOnly : t.examType === type)
   const list = exams.filter((t) => test(t, filter))
   return (
     <div className="exam-view main-scroll">
@@ -80,12 +82,14 @@ function Exams({ term }: { term: string }) {
             <button key={t.id} onClick={() => edit(t)} className={isActive(s, t) ? '' : 'past'}>
               <div>
                 <strong>{shortTitle(t)}</strong>
-                <small>{t.deadlineOnly ? t.source : t.examType || '考试'}</small>
+                <small title={examRules(t) || undefined}>
+                  {t.deadlineOnly ? t.source : t.examType || '考试'}
+                </small>
               </div>
               <div>
-                <strong>{t.due ? monthDay(t.due) : '时间待定'}</strong>
+                <strong>{t.due ? monthDay(t.due) : isActive(s, t) ? '时间待定' : '—'}</strong>
                 <small>
-                  {timeSpan(t)}
+                  {t.due ? timeSpan(t) : examRules(t)}
                   {t.deadlineOnly && t.due ? ' 截止' : ''}
                 </small>
               </div>
@@ -185,7 +189,7 @@ function Grid({
   )
 }
 export function Courses() {
-  const { s, run, settings, now, edit, goto, notify } = useCampus()
+  const { s, run, now, edit, goto } = useCampus()
   const tm = s.timetable,
     term = tm.selected || tm.current,
     table = tm.courses[term]
@@ -215,7 +219,14 @@ export function Courses() {
       ? []
       : Array.from({ length: 10 }, (_, i) => start + 1 - i).flatMap((y) => [y + '-1', y + '-2'])
     const keys = Array.from(
-      new Set([tm.current, term, ...tm.terms, ...Object.keys(tm.courses), ...years]),
+      new Set([
+        tm.current,
+        term,
+        ...tm.terms,
+        ...(s.academic.gradeTerms || []),
+        ...Object.keys(tm.courses),
+        ...years,
+      ]),
     )
       .sort()
       .reverse()
@@ -226,12 +237,12 @@ export function Courses() {
           string,
         ],
     )
-  }, [term, tm.terms, tm.courses])
+  }, [term, tm.terms, tm.courses, tm.current, s.academic.gradeTerms, s.demo, today])
   const view = async (key: string, force = false) => {
     load(true)
     tell('')
     try {
-      await run('viewTerm', { key, force })
+      await run('viewTerm', { key, force, fetchClasses: tab === '课程' })
     } catch (e) {
       tell(e.message.split('Error: ').at(-1))
     } finally {
@@ -241,17 +252,46 @@ export function Courses() {
   const rows = lessons.filter((l) => l.week === index)
   const week = shift(first, (index - 1) * 7)
   const college = s.academic.enabled && !s.academic.expired
-  const action = async (cmd: string, value: any) => {
+  const confirmFirst = async () => {
     try {
-      const n = await run(cmd, value)
-      notify(cmd === 'semester' ? '首周已更新' : n ? n + ' 次课已加入提醒' : '课表已是最新')
+      await run('semester', { key: term, first: custom }, '首周已更新')
       open(null)
     } catch {}
   }
   const shown = !!table && tab === '课程'
+  const elections =
+    tab === '选课'
+      ? s.tasks.filter(
+          (t) =>
+            (t.kind === '选课' ||
+              (t.source === '成电教务' &&
+                t.kind === '通知' &&
+                /选课|退课|补选|选中/.test(t.title))) &&
+            termOf(t.due || today) === term,
+        )
+      : []
+  const update = () => {
+    if (!college) return run('portal', '成电教务')
+    return tab === '课程' ? view(term, true) : run('syncAcademic')
+  }
   return (
     <>
-      <Header title="课表">
+      <Header
+        title="课表"
+        syncAction={
+          <Button
+            label={college ? '刷新教务' : s.academic.enabled ? '重新登录教务' : '连接成电教务'}
+            disabled={busy || s.academic.busy}
+            onClick={update}
+          >
+            {college || busy || s.academic.busy ? (
+              <RefreshCw className={busy || s.academic.busy ? 'spin' : ''} />
+            ) : (
+              <LogIn className={s.academic.enabled ? 'accent' : ''} />
+            )}
+          </Button>
+        }
+      >
         <Select
           label="选择学期"
           className="term-select"
@@ -259,16 +299,12 @@ export function Courses() {
           onChange={view}
           options={options}
         />
-        <Tabs label="课表视图" value={tab} onChange={select} items={['课程', '考试', '选课']} />
-        {!s.demo && (
-          <Button
-            label="刷新教务"
-            disabled={busy || s.academic.busy}
-            onClick={() => (tab === '课程' ? view(term, true) : run('syncAcademic'))}
-          >
-            <RefreshCw className={busy || s.academic.busy ? 'spin' : ''} />
-          </Button>
-        )}
+        <Tabs
+          label="课表视图"
+          value={tab}
+          onChange={select}
+          items={['课程', '考试', '选课', '成绩']}
+        />
         {shown && !s.demo && (
           <Button label="学期设置" onClick={(e) => open(menu ? null : e.currentTarget)}>
             <Settings2 />
@@ -293,22 +329,17 @@ export function Courses() {
             <button
               className="primary"
               disabled={!validMonday(term, custom)}
-              onClick={() => action('semester', { key: term, first: custom })}
+              onClick={confirmFirst}
             >
               确认首周
             </button>
-            <button
-              className="plain"
-              disabled={table?.estimated}
-              onClick={() => action('useTerm', term)}
-            >
-              <BellPlus size={15} />
-              开启该学期课程提醒
-            </button>
+            <CourseAlerts term={term} />
           </div>
         </Popup>
       )}
-      {tab === '考试' ? (
+      {tab === '成绩' ? (
+        <Grades key={term} term={term} />
+      ) : tab === '考试' ? (
         <Exams term={term} />
       ) : tab === '选课' ? (
         <div className="main-scroll course-log">
@@ -320,24 +351,17 @@ export function Courses() {
               </button>
             )}
           </div>
-          {s.tasks
-            .filter(
-              (t) =>
-                (t.kind === '选课' ||
-                  (t.source === '成电教务' &&
-                    t.kind === '通知' &&
-                    /选课|退课|补选|选中/.test(t.title))) &&
-                termOf(t.due || today) === term,
-            )
-            .map((t) => (
-              <button className="log-item" onClick={() => edit(t)} key={t.id}>
-                {t.title}
-                <time>{t.due?.replace('T', ' ')}</time>
-              </button>
-            ))}
-          {!s.tasks.some((t) => t.kind === '选课' && termOf(t.due || today) === term) && (
+          {elections.map((t) => (
+            <button className="log-item" onClick={() => edit(t)} key={t.id}>
+              {t.title}
+              <time>{t.due?.replace('T', ' ')}</time>
+            </button>
+          ))}
+          {!elections.length && (
             <Empty icon={<BookOpen />}>
-              {s.academic.selectionClosed ? '当前轮次已关闭' : '暂无选课安排'}
+              {term === tm.current && s.academic.selectionClosed
+                ? '当前轮次已关闭'
+                : '暂无选课安排'}
             </Empty>
           )}
         </div>
@@ -347,10 +371,7 @@ export function Courses() {
         <Empty
           icon={<GraduationCap />}
           action={
-            <button
-              className="primary"
-              onClick={() => (college ? view(term, true) : settings('成电教务'))}
-            >
+            <button className="primary" onClick={update}>
               {college ? '读取该学期' : '连接成电教务'}
             </button>
           }

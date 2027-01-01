@@ -299,6 +299,13 @@ impl Revision {
     }
 }
 
+pub(crate) fn supplement(s: &str, at: NaiveDateTime, known: &str) -> Timing {
+    if known.len() == 10 && !DAY.is_match(s) && (CLOCK.is_match(s) || LESSON.is_match(s)) {
+        return parse(&format!("{known} {s}"), at);
+    }
+    parse(s, at)
+}
+
 pub(crate) fn strip_timing(s: &str) -> String {
     let without_days = DAY.replace_all(s, |c: &regex::Captures| {
         let m = c.get(0).unwrap();

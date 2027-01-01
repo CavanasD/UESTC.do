@@ -13,6 +13,7 @@ export type Plan = {
   unscheduled: number
   slack: number | null
   blocks: Slot[]
+  review?: Slot[]
 }
 export type Proposal = {
   id: string
@@ -63,6 +64,8 @@ export type Task = {
     state: string
     term: string
     due: string
+    limitMinutes?: number
+    singleAttempt?: boolean
     changed: number
   }
   courseTerm?: string
@@ -82,6 +85,7 @@ export type Term = {
   key: string
   updated: number
   estimated: boolean
+  lead?: number
   lessons: Lesson[]
 }
 export type Group = { id: string; name: string; course?: string }
@@ -148,6 +152,8 @@ export type AppState = {
     {
       last: number
       via: string
+      appLogin?: boolean
+      browserLogin?: boolean
       connected?: boolean
       courses: {
         name: string
@@ -164,6 +170,7 @@ export type AppState = {
   checked: Record<string, number>
   sites: Record<string, number>
   academic: {
+    gradeTerms: string[]
     enabled?: boolean
     expired?: boolean
     busy: boolean
@@ -185,6 +192,12 @@ export type AppState = {
   updateUrl: string
 }
 export type Run = (name: string, x?: any, message?: string, undo?: boolean) => Promise<any>
+export type Notice = { epoch: string } & (
+  | { kind: 'reminders'; ids: string[] }
+  | { kind: 'inbox' | 'today' }
+  | { kind: 'settings'; tab: Setting }
+)
+export type CalendarTarget = { id: string; at: string }
 export type AppTools = {
   s: AppState
   run: Run
@@ -193,7 +206,8 @@ export type AppTools = {
   now: string
   events: Task[]
   byId: Map<string, Task>
-  goto: (v: View, day?: string) => void
+  calendarTarget: CalendarTarget | null
+  goto: (v: View, day?: string | CalendarTarget) => void
   pick: (day: string) => void
   edit: (task?: Partial<Task>) => void
   settings: (t?: Setting) => void
@@ -203,6 +217,9 @@ export type AppTools = {
 }
 declare global {
   interface Window {
-    campus: { invoke: Run; on: (cb: (text?: string, source?: string) => void) => () => void }
+    campus: {
+      invoke: Run
+      on: (cb: (text?: string, source?: string, target?: Notice) => void) => () => void
+    }
   }
 }

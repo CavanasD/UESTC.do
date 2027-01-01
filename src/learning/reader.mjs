@@ -2,14 +2,15 @@
 // Only visible task cards are projected, including a boolean for a personal mark.
 export function visibleLearning(doc, site, courseCard) {
   const empty = { course: '', rows: [], courses: [] }
+  if (!doc.body || /answering|takeexam/i.test(doc.location.pathname)) return empty
   if (
+    /(?:passport|sso|login|authserver|sign-in)/i.test(doc.location.pathname) ||
     Array.from(doc.querySelectorAll('input[type=password]')).some(
       (el) => el.getClientRects().length,
     ) ||
-    !doc.body ||
-    /(?:passport|sso|login|authserver|sign-in|answering|takeexam)/i.test(doc.location.pathname)
+    (site === '雨课堂' && /使用微信或雨课堂APP扫码登录/i.test(doc.body.innerText || ''))
   )
-    return empty
+    return { ...empty, login: true }
   const visible = (el) =>
     el?.getClientRects().length &&
     el.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false
@@ -40,7 +41,7 @@ export function visibleLearning(doc, site, courseCard) {
   const range =
     /((?:(20\d\d)[年./-])?(\d{1,2})[月./-]\d{1,2}[日号]?)[T\s]*\d{1,2}[：:]\d\d(?::\d\d)?\s*(?:--?|~|～|—|–|至|到)\s*((?:20\d\d[年./-])?(\d{1,2})[月./-]\d{1,2}[日号]?)?[T\s]*(\d{1,2}[：:]\d\d)/
   const status =
-    /已(?:过期|批阅|提交|完成|批改|计分|作答|结束|关闭|逾期|交卷|上交|截止|评分|取消|撤销|退回|补交|评阅|阅卷|做完|考完|学完|结课)|未(?:完成|提交|开始|交卷|作答|做|交)|待(?:修改|提交|批阅|互评|完成|评分|批改|学习|重做|考试|参加)|答案已提交|提交成功|重新开放|打回|退回|重做中|需要重交|批阅中|等待批改|等待批阅|(?:可以|不允许|允许|不可|可|去)补(?:交|做|考)|补交中|进行中|答题中|去完成|前往测验|前往作业|去做题|去考试|去提交/g
+    /已(?:过期|批阅|提交|完成|批改|计分|作答|结束|关闭|逾期|交卷|上交|截止|评分|取消|撤销|退回|补交|评阅|阅卷|做完|考完|学完|结课|交(?!人数|\d))|未(?:完成|提交|开始|交卷|作答|做|交)|待(?:重交|修改|提交|批阅|互评|完成|评分|批改|学习|重做|考试|参加)|答案已提交|提交成功|重新开放|打回|退回|重做中|需要重交|批阅中|等待批改|等待批阅|(?:可以|不允许|允许|禁止|不能|不可|可|去)补(?:交|做|考)|补交中|进行中|答题中|去完成|前往测验|前往作业|去做题|去考试|去提交/g
   if (site === '学习通' || site === '中国大学 MOOC') {
     const card =
       site === '学习通' ? '.course-list .learnCourse,.course-list .course' : 'a.j-course-card-box'
@@ -59,6 +60,28 @@ export function visibleLearning(doc, site, courseCard) {
           closed: ls.some((l) => l.endsWith('已结束')),
           list: site === '中国大学 MOOC' ? courseCard?.(el.href) || '' : '',
         })
+    }
+  }
+  const examLimits = (s) => {
+    const limit = s.match(/(?:考试总?时长|答题时长|限时)\s*[:：]?\s*(\d{1,3})\s*分钟/)
+    return {
+      limitMinutes: limit ? Number(limit[1]) : undefined,
+      singleAttempt:
+        /(?:仅有|只有|限|仅限|最多)\s*[一1]\s*次(?:作答|答题|考试)(?:机会)?/.test(s) || undefined,
+    }
+  }
+  // A pre-start notice can add a time limit to an existing exam. It is
+  // neither a submission receipt nor evidence of a deadline.
+  if (site === '中国大学 MOOC') {
+    const title = find(doc, 'h2')
+    if (title && title.length <= 120 && /考试|期末考|期中考/.test(title)) {
+      const intro = (doc.body.innerText || '').split('请您认真阅读以下注意事项，再开始考试')
+      if (intro.length === 2) {
+        const limits = examLimits(intro[0].slice(-380))
+        if (limits.limitMinutes || limits.singleAttempt)
+          rows.push({ title, kind: '考试', summaryOnly: true, ...limits })
+        return { course, rows, courses }
+      }
     }
   }
   const selectors =
@@ -140,6 +163,7 @@ export function visibleLearning(doc, site, courseCard) {
     rows.push({
       title,
       kind: isExam || /考试|期末考|期中考|试卷/.test(title) ? '考试' : '待办',
+      ...examLimits(info),
       due,
       label: [...new Set(badges)].join(' ').slice(0, 100),
     })

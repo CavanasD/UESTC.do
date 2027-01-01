@@ -1,6 +1,7 @@
 import { usePeek } from './Peek'
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,7 +10,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { Clock3, TriangleAlert, Sparkles, ChevronDown, ChevronUp } from 'lucide-react'
-import type { Task } from '../types'
+import type { Task, CalendarTarget } from '../types'
 import {
   clock,
   useCampus,
@@ -19,6 +20,9 @@ import {
   eventTitle,
   timeSpan,
   calendarTint,
+  calendarMark,
+  labels,
+  stateOf,
   endOf,
   isFixed,
   retime,
@@ -35,11 +39,13 @@ function Block({
   scale,
   move,
   grab,
+  reveal,
   day,
 }: {
   span: Layout
   scale: number
   move: boolean
+  reveal: boolean
   day: string
   grab: (e: PointerEvent, t: Task, resize?: boolean) => void
 }) {
@@ -48,7 +54,7 @@ function Block({
   const { task: t, stack } = span
   const height = ((span.until - span.start) * scale) / 60 - 2
   const alert = !isPast(s, t) && !isDone(s, t) && !!s.plan?.[t.id]?.conflict
-  const long = height >= 46
+  const long = height >= 38
   const crowded = span.lanes > span.width
   const end = endOf(t)
   const label = stack
@@ -59,6 +65,13 @@ function Block({
   const focus = !!t.focusFor
   const ongoing = t.due.slice(0, 10) < day
   const done = (stack || [t]).every((x) => isDone(s, x) || isPast(s, x))
+  const mark = !stack
+    ? calendarMark(s, t)
+    : stack.every((x) => isDone(s, x))
+      ? ' complete'
+      : done
+        ? ' past'
+        : ''
   const mutable = !stack && !done && !t.virtual && (t.source === '手动添加' || !!t.parentId)
   const resizable = mutable && fixed && !ongoing && end.startsWith(day) && height >= 28
   const style: CSSProperties = {
@@ -73,9 +86,12 @@ function Block({
         'block ' +
         calendarTint(stack?.find((x) => x.kind === '考试') || t) +
         (move ? ' moving' : '') +
+        (reveal ? ' revealed' : '') +
         (crowded ? ' crowded' : '') +
         (height >= 82 ? ' spacious' : '') +
+        (long && height < 46 ? ' compact' : '') +
         (done ? ' elapsed' : '') +
+        mark +
         (!fixed ? ' point' : '') +
         (!long ? ' short' : '') +
         (focus ? ' suggestion' : '') +
@@ -88,7 +104,14 @@ function Block({
               .slice(0, 8)
               .map((x) => clock(x.due) + ' ' + eventTitle(x))
               .join('\n')
-          : [focus ? '建议专注' : '', t.title, timeSpan(t), t.place, alert ? '时间冲突' : '']
+          : [
+              focus ? '建议专注' : '',
+              t.title,
+              timeSpan(t),
+              t.place,
+              done && labels[stateOf(s, t)],
+              alert ? '时间冲突' : '',
+            ]
               .filter(Boolean)
               .join(' · ')
       }
@@ -125,15 +148,17 @@ export function Timeline({
   tasks,
   scale,
   selectDate,
+  target,
   jump,
 }: {
   dates: string[]
   tasks: Task[]
   scale: number
   selectDate: (d: string) => void
+  target: CalendarTarget | null
   jump: number
 }) {
-  const { now, day, pick, edit, run } = useCampus()
+  const { s, now, day, pick, edit, run } = useCampus()
   const peek = usePeek()
   const scroller = useRef<HTMLDivElement>(null),
     grid = useRef<HTMLDivElement>(null)
@@ -181,15 +206,20 @@ export function Timeline({
         smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
     })
   }
+  const onResize = useEffectEvent(checkEdges)
   useLayoutEffect(() => {
     const earliest = Math.min(1440, ...spans.map((t) => t.start))
     const reference =
       isCurrent && current >= 420 && current < 1350 ? Math.min(earliest, current) : earliest
     scroll(reference >= 1440 ? 480 : reference, false, 0.095)
-    const observer = new ResizeObserver(checkEdges)
+    const observer = new ResizeObserver(onResize)
     observer.observe(scroller.current)
     return () => observer.disconnect()
   }, [key, scale])
+  useLayoutEffect(() => {
+    if (target && dates.includes(target.at.slice(0, 10)) && clock(target.at))
+      scroll(minutesOf(target.at), false, 0.35)
+  }, [target, key, scale])
   useEffect(() => {
     checkEdges()
   }, [spans])
@@ -321,7 +351,7 @@ export function Timeline({
                 {a.slice(0, a.length > 2 ? 1 : 2).map((t) => (
                   <button
                     key={t.id}
-                    className={'pill ' + calendarTint(t)}
+                    className={'pill ' + calendarTint(t) + calendarMark(s, t)}
                     onClick={(e) => peek(e.currentTarget, t)}
                   >
                     {eventTitle(t)}
@@ -370,6 +400,14 @@ export function Timeline({
                       span={l}
                       scale={scale}
                       move={preview?.task?.id === l.task.id}
+                      reveal={
+                        !!target &&
+                        (l.stack || [l.task]).some(
+                          (task) =>
+                            target.at === task.due &&
+                            (target.id === task.id || target.id === task.parentId),
+                        )
+                      }
                       grab={begin}
                     />
                   ))}
