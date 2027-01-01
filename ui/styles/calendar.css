@@ -266,6 +266,14 @@
 .block:hover {
   transform: translateY(-1px);
 }
+.block {
+  container-type: inline-size;
+}
+@container (max-width: 112px) {
+  .block-label time {
+    display: none;
+  }
+}
 .block-label {
   display: flex;
   gap: 4px;
@@ -614,6 +622,9 @@
 }
 .overflow {
   color: var(--muted);
+}
+.overflow.has-exam {
+  color: var(--alert);
 }
 .overflow:hover {
   color: var(--accent);
