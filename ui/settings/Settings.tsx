@@ -24,6 +24,7 @@ import { Modal, Close, Switch, Tabs, Spinner, Select } from '../components/contr
 import { Platforms, Browser } from './Learning'
 import { AI } from './AI'
 import { QQ } from './QQ'
+import { Feeds } from './Feeds'
 const tabs: [Setting, typeof Monitor][] = [
   ['通用', Settings2],
   ['账户', UserRound],
@@ -75,7 +76,7 @@ export function Settings({
         ) : tab === '学习平台' ? (
           <Platforms browser={() => choose('浏览器')} />
         ) : tab === '校园公告' ? (
-          <Feeds />
+          <Feeds pair={() => choose('浏览器')} />
         ) : tab === '浏览器' ? (
           <Browser />
         ) : (
@@ -410,84 +411,6 @@ function Academic() {
           )}
         </div>
       )}
-    </>
-  )
-}
-function Feeds() {
-  const { s, run } = useCampus()
-  const [url, edit] = useState(s.feeds['学院']?.url || ''),
-    [words, change] = useState(s.feeds['学院']?.keywords || ''),
-    [busy, wait] = useState('')
-  const update = async (name: string, remove = false) => {
-    wait(name)
-    try {
-      await run(
-        'feed',
-        { name, url, keywords: name === '学院' ? words : '', remove },
-        remove ? '已取消订阅' : '已同步公告',
-      )
-    } catch {
-    } finally {
-      wait('')
-    }
-  }
-  return (
-    <>
-      <div className="section-title">
-        <h2>校园公告</h2>
-      </div>
-      {['教务处', '学院'].map((name) => (
-        <section className="form-area" key={name}>
-          <div className="setting-row">
-            <div>
-              <strong>{name}</strong>
-              <small>
-                {s.feeds[name]
-                  ? syncTime(s.checked[name])
-                  : name === '教务处'
-                    ? '学生事务公告'
-                    : '本科生通知'}
-              </small>
-            </div>
-            {s.feeds[name] && (
-              <button className="quiet" onClick={() => update(name, true)}>
-                取消订阅
-              </button>
-            )}
-          </div>
-          {name === '学院' && (
-            <>
-              <label>
-                通知列表
-                <input
-                  value={url}
-                  placeholder="https://…uestc.edu.cn/…"
-                  onChange={(e) => edit(e.target.value)}
-                />
-              </label>
-              <label>
-                关键词
-                <input
-                  value={words}
-                  placeholder="留空接收全部"
-                  onChange={(e) => change(e.target.value)}
-                />
-              </label>
-            </>
-          )}
-          <div className="row end">
-            <button
-              disabled={!!busy || (name === '学院' && !url)}
-              className="plain"
-              onClick={() => update(name)}
-            >
-              {busy === name ? <Spinner /> : <RefreshCw />}
-              {s.feeds[name] ? '更新并同步' : '订阅并同步'}
-            </button>
-          </div>
-          {s.feedErrors[name] && <p className="warning">{s.feedErrors[name]}</p>}
-        </section>
-      ))}
     </>
   )
 }

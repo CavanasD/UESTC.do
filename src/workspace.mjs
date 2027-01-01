@@ -12,7 +12,10 @@ import { courseList } from './learning/links.mjs'
 import { BrowserBridge } from './learning/bridge.mjs'
 import { advanceLearning, learningState } from './learning/sync.mjs'
 import { Engine, binaryName, planFor } from './engine.mjs'
-import { calendar, portals, syncFeed } from './sources.mjs'
+import { calendar, portals } from './sources.mjs'
+import { Subscriptions } from './notices/subscriptions.mjs'
+import { readCollege } from './notices/view.mjs'
+import { linkExamNotices } from './notices/match.mjs'
 import { scheduleState, calendarLessons } from './course-cache.mjs'
 import { integration } from './integrations.mjs'
 import { seedDemo, demoGrades } from './demo.mjs'
@@ -43,7 +46,6 @@ export class Workspace {
         : undefined
       return alert(title, body, navigate)
     }
-    this.feedErrors = {}
     this.timers = []
     this.schoolEvent = ''
     this.engine = new Engine(binary(binaryName))
@@ -58,6 +60,13 @@ export class Workspace {
     this.school = webkit
       ? new School(helper, temporary || demo, id)
       : new ElectronSchool(temporary || demo, id)
+    this.notices = new Subscriptions(
+      db,
+      webkit ? (list) => this.school.send('notices', { list }) : readCollege,
+      this.changed,
+      (n) => this.inboxAlert(n),
+    )
+    this.browser.onNotices = (list, links, active) => this.notices.receive(list, links, active)
     this.school.onEvent = (event) => {
       this.schoolEvent = event
       this.changed()
@@ -89,6 +98,7 @@ export class Workspace {
   async state() {
     const { db, academic } = this
     const tasks = db.all()
+    linkExamNotices(db, tasks)
     const lessons = calendarLessons(db, tasks)
     const plan = await planFor(db, [...tasks, ...lessons]).catch(() => null)
     if (!this.active()) throw Error('用户已切换')
@@ -111,9 +121,7 @@ export class Workspace {
       weq: this.weq.state(),
       bridge: this.bridge.status(),
       updateUrl: db.get('updateUrl', ''),
-      feeds: db.get('feeds', {}),
-      feedErrors: this.feedErrors,
-      checked: Object.fromEntries(['教务处', '学院'].map((n) => [n, db.get('feed:' + n)?.last])),
+      ...this.notices.state(),
       learning: learningState(db),
       mooc: this.study.courses.state(tasks),
       browser: this.browser.state(),
@@ -154,35 +162,6 @@ export class Workspace {
       db.set('expiryWarning', date())
     }
     this.changed()
-  }
-  async syncFeed(name) {
-    const { db, active } = this
-    if (!active()) return
-    const feed = db.get('feeds', {})[name]
-    if (!feed) return
-    try {
-      const same = () =>
-        active() && JSON.stringify(feed) === JSON.stringify(db.get('feeds', {})[name])
-      const n = await syncFeed(db, name, feed.url, feed.keywords, same)
-      this.feedErrors[name] = ''
-      this.inboxAlert(n)
-      return n
-    } catch (e) {
-      this.feedErrors[name] = e.message
-      throw e
-    } finally {
-      this.changed()
-    }
-  }
-  async feeds() {
-    if (this.watching) return
-    this.watching = true
-    try {
-      for (const name of Object.keys(this.db.get('feeds', {})))
-        await this.syncFeed(name).catch(() => {})
-    } finally {
-      this.watching = false
-    }
   }
   async tick() {
     if (!this.active() || this.ticking || this.demo) return
@@ -226,7 +205,7 @@ export class Workspace {
       this.update(),
       this.academic.sync(true),
       this.study.courses.refresh(),
-      this.feeds(),
+      this.notices.refresh(),
       this.tick(),
       qq ? weq.poll() : null,
     ])
@@ -240,7 +219,7 @@ export class Workspace {
       setInterval(() => void this.tick(), 15000),
       setInterval(() => void this.academic.sync(), 60000),
       setInterval(() => void this.study.courses.refresh(), 10 * 60000),
-      setInterval(() => void this.feeds(), 3600000),
+      setInterval(() => void this.notices.refresh(), 3600000),
       setInterval(() => void this.update(), 6 * 3600000),
     )
     void this.refresh()
@@ -251,6 +230,7 @@ export class Workspace {
     this.timers.forEach(clearInterval)
     clearTimeout(this.notifyTimer)
     this.browser.close()
+    this.notices.close()
     this.study.close()
     this.organizer.close()
     this.weq.stop()
