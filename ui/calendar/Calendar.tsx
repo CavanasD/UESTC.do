@@ -1,5 +1,5 @@
 import { EventInspector, usePeek } from './Peek'
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   CalendarDays,
   Plus,
@@ -197,6 +197,56 @@ function Schedule({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void })
     </div>
   )
 }
+// A single trackpad fling changes exactly one page, including its inertial tail.
+function usePaging(period: string, move: (step: number) => void) {
+  const body = useRef<HTMLDivElement>(null)
+  const previous = useRef(period)
+  const gesture = useRef({ at: 0, distance: 0, handled: false })
+  useLayoutEffect(() => {
+    const prior = previous.current
+    previous.current = period
+    if (prior === period || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const content = body.current.querySelector<HTMLElement>('.time-view,.month-grid,.schedule-list')
+    const animation = content?.animate(
+      [
+        { opacity: 0.54, translate: (prior < period ? 13 : -13) + 'px 0' },
+        { opacity: 1, translate: '0 0' },
+      ],
+      { duration: 180, easing: 'cubic-bezier(.2,.78,.24,1)' },
+    )
+    return () => animation?.cancel()
+  }, [period])
+  useEffect(() => {
+    const el = body.current
+    const wheel = (e: WheelEvent) => {
+      if (
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        !e.deltaX ||
+        Math.abs(e.deltaX) < 2 * Math.abs(e.deltaY) ||
+        document.querySelector('dialog[open],.event-info,.popup,.time-grid.dragging')
+      )
+        return
+      e.preventDefault()
+      const g = gesture.current
+      if (e.timeStamp - g.at > 160) {
+        g.distance = 0
+        g.handled = false
+      }
+      g.at = e.timeStamp
+      if (g.handled) return
+      g.distance += e.deltaX * (e.deltaMode === 1 ? 16 : 1)
+      if (Math.abs(g.distance) >= 65) {
+        g.handled = true
+        move(Math.sign(g.distance))
+      }
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [move])
+  return body
+}
 export function Calendar() {
   const { s, now, events, day, byId, pick, run } = useCampus()
   const { calendar: mode, zoom, history: showDone } = s.preferences
@@ -221,6 +271,7 @@ export function Calendar() {
     pick(d)
     choose('日')
   }
+  const page = usePaging(mode === '周' ? week : mode === '月' ? day.slice(0, 7) : day, move)
   const home = () => {
     pick(today)
     tick((x) => x + 1)
@@ -314,7 +365,7 @@ export function Calendar() {
         </Popup>
       )}
       <EventInspector>
-        <div className="calendar-body" key={mode}>
+        <div className="calendar-body" key={mode} ref={page}>
           {mode === '月' ? (
             <Month tasks={physical} zoom={open} />
           ) : mode === '时间线' ? (
