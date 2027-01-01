@@ -231,7 +231,7 @@ export class Store {
     }
     if (old && t.source.startsWith('QQ · ') && !opts.analysis) t.reviewed = true
     if (t.kind === '考试' && t.ends) t.examEnd = t.ends
-    if (old?.kind === '考试' && (old.due !== t.due || t.kind !== old.kind)) {
+    if (old?.kind === '考试' && (old.due !== t.due || old.ends !== t.ends || t.kind !== old.kind)) {
       if (!t.ends || t.kind !== '考试') delete t.examEnd
       if (t.state === 'archived') t.state = 'open'
       if (t.kind !== '考试') {
