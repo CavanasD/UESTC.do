@@ -74,6 +74,7 @@ export const displayKind = (t: Task) =>
 export const shortTitle = (t: Task) =>
   t.title.replace(/\s*·\s*(期末考试|期中考试|考试|补缓考)$/, '')
 export function eventTitle(t: Task) {
+  if (t.parentId) return t.title.replace(/^专注\s*·\s*/, '')
   const base = shortTitle(t)
   if (t.kind !== '考试' || /期[末中]|考试|补缓考/.test(base)) return base
   const label = displayKind(t).replace('期末考试', '期末').replace('期中考试', '期中')

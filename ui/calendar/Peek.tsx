@@ -175,6 +175,7 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
     !['课程', '考试'].includes(item.kind)
   const date = event.due
   const conflict = byId.get(s.plan?.[item.id]?.conflictWith)
+  const parent = byId.get(item.parentId)
   return createPortal(
     <div
       ref={ref}
@@ -214,7 +215,18 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
         )}
       </div>
       <footer>
-        {item.link && (
+        {parent && (
+          <button
+            className="link"
+            onClick={() => {
+              close()
+              edit(parent)
+            }}
+          >
+            关联待办 <ArrowUpRight />
+          </button>
+        )}
+        {item.link && !parent && (
           <button
             className="link"
             onClick={() => {
