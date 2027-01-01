@@ -146,13 +146,15 @@
   margin: 0 0 15px;
   min-height: 46px;
 }
+.exam-view .line-tabs button:last-child {
+  margin-left: auto;
+}
 .exam-table > div,
 .exam-table > button {
   display: grid;
-  grid-template-columns: minmax(0, 2.5fr) minmax(110px, 1.3fr) minmax(90px, 1.6fr) minmax(
-      40px,
-      0.6fr
-    ) minmax(54px, 0.75fr);
+  grid-template-columns:
+    minmax(0, 2.5fr) minmax(110px, 1.3fr) minmax(90px, 1.6fr) minmax(40px, 0.6fr)
+    minmax(54px, 0.75fr);
   width: 100%;
   align-items: center;
   gap: 10px;
