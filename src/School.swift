@@ -1,0 +1,384 @@
+import AppKit
+import WebKit
+
+private let home = URL(string: "https://eams.uestc.edu.cn/eams/home.action")!
+private let auth = URL(
+  string:
+    "https://idas.uestc.edu.cn/authserver/login?service=https://eams.uestc.edu.cn/eams/login.action"
+)!
+private let school = "eams.uestc.edu.cn"
+private let identity = "idas.uestc.edu.cn"
+private let readers: [String: String] = [ /*READERS*/]
+private let app = NSApplication.shared
+// A successful IDAS sign-in may land on the digital identity dashboard.
+// Only return a boolean about the public navigation labels to the host.
+private let dashboard = """
+  (()=>{
+    if (location.origin!=='https://idas.uestc.edu.cn') return false
+    const labels=new Set(['数字身份','账号安全','认证记录','偏好设置','最近访问应用'])
+    const matches=new Set()
+    for (const item of document.querySelectorAll('a,span,li,h1,h2,h3,h4,p,button,div')) {
+      if (item.childElementCount || !item.getClientRects().length) continue
+      const label=item.textContent.trim()
+      if(labels.has(label))matches.add(label)
+    }
+    return matches.has('数字身份') && matches.size>=3 &&
+      !Array.from(document.querySelectorAll('input[type=password]')).some(e=>e.getClientRects().length)
+  })()
+  """
+private let ephemeral = CommandLine.arguments.contains("--temporary")
+private let dataStore: WKWebsiteDataStore = {
+  if ephemeral { return .nonPersistent() }
+  if #available(macOS 14.0, *) {
+    return WKWebsiteDataStore(
+      forIdentifier: UUID(uuidString: "CCE7B91B-208A-4FD6-A19A-17E0E56E0EEB")!)
+  }
+  return .default()
+}()
+private func send(_ data: [String: Any]) {
+  if let bytes = try? JSONSerialization.data(withJSONObject: data) {
+    FileHandle.standardOutput.write(bytes + Data([10]))
+  }
+}
+private func safe(_ url: URL?) -> Bool {
+  guard let u = url, u.scheme == "https", u.port == nil, u.user == nil, u.password == nil else {
+    return false
+  }
+  return u.host == school || u.host == identity
+}
+
+private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
+  #if SCHOOL_TEST
+    var fixture: String?
+    var identityFixture: String?
+  #endif
+  var window: NSWindow?
+  var browser: WKWebView?
+  var worker: WKWebView?
+  var announced = false
+  var fallback = false
+  var returnCount = 0
+  var workerReturnCount = 0
+  var version = 0
+  var code = 0
+  var bgCode = 0
+  func makeView() -> WKWebView {
+    let cfg = WKWebViewConfiguration()
+    cfg.websiteDataStore = dataStore
+    let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1180, height: 790), configuration: cfg)
+    web.navigationDelegate = self
+    return web
+  }
+  @objc func goHome() { browser?.load(URLRequest(url: home)) }
+  @objc func goAuth() { browser?.load(URLRequest(url: auth)) }
+  func show() {
+    if let w = window {
+      w.makeKeyAndOrderFront(nil)
+      app.activate(ignoringOtherApps: true)
+      return
+    }
+    let w = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 1130, height: 785),
+      styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false
+    )
+    w.title = "UESTC.do · 正在打开成电教务"
+    w.isReleasedWhenClosed = false
+    w.delegate = self
+    w.minSize = NSSize(width: 790, height: 520)
+    let web = makeView()
+    let controls = NSStackView(views: [
+      NSTextField(labelWithString: "成电教务   ·   登录后自动同步"), NSView(),
+      NSButton(title: "教务首页", target: self, action: #selector(goHome)),
+      NSButton(title: "统一认证", target: self, action: #selector(goAuth)),
+      NSButton(title: "返回待办", target: w, action: #selector(NSWindow.performClose(_:))),
+    ])
+    controls.spacing = 12
+    let root = w.contentView!
+    root.addSubview(controls)
+    root.addSubview(web)
+    for v in [web, controls] { v.translatesAutoresizingMaskIntoConstraints = false }
+    NSLayoutConstraint.activate([
+      controls.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
+      controls.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
+      controls.topAnchor.constraint(equalTo: root.topAnchor),
+      controls.heightAnchor.constraint(equalToConstant: 44),
+      web.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+      web.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+      web.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+      web.topAnchor.constraint(equalTo: controls.bottomAnchor),
+    ])
+    browser = web
+    window = w
+    announced = false
+    fallback = false
+    returnCount = 0
+    w.center()
+    w.makeKeyAndOrderFront(nil)
+    app.activate(ignoringOtherApps: true)
+    #if SCHOOL_TEST
+      if let fixture {
+        code = 200
+        if let identityFixture {
+          web.loadHTMLString(identityFixture, baseURL: auth)
+        } else {
+          web.loadHTMLString(fixture, baseURL: home)
+        }
+        return
+      }
+    #endif
+    goHome()
+  }
+  func windowWillClose(_ notification: Notification) {
+    browser?.stopLoading()
+    browser = nil
+    window = nil
+    announced = false
+  }
+  func webView(
+    _ web: WKWebView, decidePolicyFor action: WKNavigationAction,
+    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    if action.targetFrame?.isMainFrame == false {
+      decisionHandler(.allow)
+      return
+    }
+    guard safe(action.request.url), !action.shouldPerformDownload else {
+      decisionHandler(.cancel)
+      return
+    }
+    if action.targetFrame == nil {
+      web.load(action.request)
+      decisionHandler(.cancel)
+      return
+    }
+    decisionHandler(.allow)
+  }
+  func webView(
+    _ web: WKWebView, decidePolicyFor response: WKNavigationResponse,
+    decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+  ) {
+    if response.isForMainFrame, let h = response.response as? HTTPURLResponse {
+      guard safe(h.url), response.canShowMIMEType else {
+        decisionHandler(.cancel)
+        return
+      }
+      if web === browser { code = h.statusCode }
+      if web === worker { bgCode = h.statusCode }
+    }
+    decisionHandler(.allow)
+  }
+  func webView(_ web: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    if web === browser {
+      version += 1
+      window?.title = "UESTC.do · 正在加载学校页面"
+    }
+  }
+  func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) {
+    guard let url = web.url, safe(url) else { return }
+    if web === worker && url.host == identity && bgCode == 200 {
+      checkDashboard(web, version, 5)
+      return
+    }
+    guard web === browser else { return }
+    let host = url.host!
+    window?.title = "UESTC.do · " + host
+    if host == identity && code == 200 {
+      announced = false
+      send(["event": "authentication"])
+      checkDashboard(web, version, 600)
+      return
+    }
+    guard host == school else { return }
+    if code == 202 || code >= 400 {
+      let v = version
+      DispatchQueue.main.asyncAfter(deadline: .now() + (code == 202 ? 4 : 0.1)) { [weak self] in
+        guard let self = self, self.version == v, self.browser === web else { return }
+        if !self.fallback {
+          self.fallback = true
+          self.goAuth()
+        } else {
+          self.window?.title = "成电教务 · 页面未打开，请稍后再试"
+          send(["event": "unavailable"])
+        }
+      }
+      return
+    }
+    confirm(web, version, 12)
+  }
+  func checkDashboard(_ web: WKWebView, _ v: Int, _ attempts: Int) {
+    let active = { [weak self] in
+      guard let self, web.url?.host == identity else { return false }
+      return (web === self.browser && self.version == v && !self.announced) || web === self.worker
+    }
+    guard active() else { return }
+    web.evaluateJavaScript(dashboard, in: nil, in: .defaultClient) { [weak self] result in
+      guard let self, active() else { return }
+      if case .success(let value) = result, value as? Bool == true {
+        let visible = web === self.browser
+        let count = visible ? self.returnCount : self.workerReturnCount
+        guard count < 2 else {
+          if visible {
+            self.window?.title = "成电教务 · 已认证，请从最近访问应用进入本科教务系统"
+            send(["event": "dashboard"])
+          }
+          return
+        }
+        if visible {
+          self.returnCount += 1
+          self.window?.title = "成电教务 · 已认证，正在进入本科教务系统"
+          send(["event": "returning"])
+        } else {
+          self.workerReturnCount += 1
+        }
+        #if SCHOOL_TEST
+          if let fixture = self.fixture {
+            web.loadHTMLString(fixture, baseURL: home)
+            return
+          }
+        #endif
+        web.load(URLRequest(url: count == 0 ? home : auth))
+      } else if attempts > 0 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+          self?.checkDashboard(web, v, attempts - 1)
+        }
+      }
+    }
+  }
+  func confirm(_ web: WKWebView, _ v: Int, _ attempts: Int) {
+    guard web === browser, code == 200, version == v, !announced, web.url?.host == school,
+      web.url?.path.hasPrefix("/eams/") == true
+    else { return }
+    let test = """
+      location.origin==='https://eams.uestc.edu.cn' && !document.querySelector('input[type=password]') && (document.querySelector('.welcome_bar')!==null || document.querySelector('a.subMenu[mytitle],a.childMenu[mytitle]')!==null)
+      """
+    web.evaluateJavaScript(test, in: nil, in: .defaultClient) { [weak self] result in
+      guard let self = self, self.version == v, self.browser === web, !self.announced else {
+        return
+      }
+      if case .success(let value) = result, value as? Bool == true {
+        self.announced = true
+        self.window?.title = "成电教务 · 登录成功，正在同步，可关闭窗口"
+        send(["event": "authorized"])
+      } else if attempts > 0 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.confirm(web, v, attempts - 1) }
+      } else {
+        self.window?.title = "成电教务 · 尚未识别个人主页，请点击教务首页"
+      }
+    }
+  }
+  func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
+    guard (e as NSError).code != NSURLErrorCancelled, w === browser else { return }
+    window?.title = "成电教务 · 连接失败，请检查网络或重新认证"
+    send(["event": "unavailable"])
+  }
+  func stop() {
+    worker?.stopLoading()
+    worker = nil
+    bgCode = 0
+  }
+  func command(_ input: [String: Any]) {
+    guard let op = input["op"] as? String, let id = input["id"] as? Int else { return }
+    func reply(_ value: Any = true) { send(["id": id, "value": value]) }
+    switch op {
+    #if SCHOOL_TEST
+      case "fixture":
+        fixture = input["html"] as? String
+        identityFixture = input["identity"] as? String
+        reply()
+    #endif
+    case "login":
+      show()
+      reply()
+    case "close":
+      window?.close()
+      reply()
+    case "finished":
+      if announced {
+        window?.title = (input["ok"] as? Bool == true) ? "成电教务 · 同步完成" : "成电教务 · 请在待办中查看各项同步结果"
+      }
+      reply()
+    case "clear":
+      stop()
+      window?.close()
+      dataStore.removeData(
+        ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast
+      ) { reply() }
+    case "stop":
+      stop()
+      reply()
+    case "home":
+      stop()
+      workerReturnCount = 0
+      let w = makeView()
+      worker = w
+      #if SCHOOL_TEST
+        if let fixture {
+          if fixture.isEmpty {
+            reply("expired")
+            return
+          }
+          bgCode = 200
+          w.loadHTMLString(fixture, baseURL: home)
+          ready(w, 40, reply)
+          return
+        }
+      #endif
+      w.load(URLRequest(url: home))
+      ready(w, 90, reply)
+    case "scan":
+      guard let w = worker, safe(w.url), w.url?.host == school,
+        w.url?.path.hasPrefix("/eams/") == true, bgCode == 200, !w.isLoading,
+        let view = input["view"] as? String, let encoded = readers[view],
+        let data = Data(base64Encoded: encoded), let script = String(data: data, encoding: .utf8)
+      else {
+        reply(false)
+        return
+      }
+      w.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
+        if case .success(let value) = result { reply(value) } else { reply(false) }
+      }
+    default: reply(false)
+    }
+  }
+  func ready(_ w: WKWebView, _ retries: Int, _ reply: @escaping (Any) -> Void) {
+    guard w === worker, retries > 0 else {
+      reply("unavailable")
+      return
+    }
+    if !w.isLoading, bgCode == 200, let url = w.url, safe(url) {
+      if url.host == school, url.path.hasPrefix("/eams/"), !url.path.contains("login.action") {
+        reply("ready")
+        return
+      }
+      if url.host == identity, retries < 65 {
+        reply("expired")
+        return
+      }
+    }
+    if bgCode >= 400 {
+      reply("unavailable")
+      return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.ready(w, retries - 1, reply) }
+  }
+}
+app.setActivationPolicy(.accessory)
+private let schoolApp = School()
+let menu = NSMenu()
+let edits = menu.addItem(withTitle: "编辑", action: nil, keyEquivalent: "")
+edits.submenu = NSMenu(title: "编辑")
+for (title, key, action) in [
+  ("全选", "a", "selectAll:"), ("复制", "c", "copy:"), ("粘贴", "v", "paste:"), ("剪切", "x", "cut:"),
+] {
+  edits.submenu?.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
+}
+app.mainMenu = menu
+DispatchQueue.global().async {
+  while let line = readLine() {
+    guard let input = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
+    else { continue }
+    DispatchQueue.main.async { schoolApp.command(input) }
+  }
+  DispatchQueue.main.async { app.terminate(nil) }
+}
+app.run()
