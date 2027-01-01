@@ -58,6 +58,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     var fixture: String?
     var identityFixture: String?
   #endif
+  private let notices = CollegeLists(allowed: [/*LISTS*/], encoded: "/*LINKS*/")
   var window: NSWindow?
   var browser: WKWebView?
   var worker: WKWebView?
@@ -292,6 +293,8 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
         identityFixture = input["identity"] as? String
         reply()
     #endif
+    case "notices":
+      notices.read(input["list"] as? String, reply)
     case "login":
       show()
       reply()
