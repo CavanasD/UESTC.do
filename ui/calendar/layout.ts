@@ -4,12 +4,33 @@ import { stamp } from '../../src/dates.mjs'
 
 export type Layout = {
   task: Task
+  stack?: Task[]
   start: number
   end: number
   lane: number
   lanes: number
   width: number
   until: number
+}
+// Deadlines are points, not meetings. Give overlapping markers a single
+// button without changing their actual times or the planner's availability.
+function stackDeadlines(items: Layout[]) {
+  const output: Layout[] = []
+  let marker: Layout | undefined
+  for (const item of items.sort(
+    (a, b) => a.start - b.start || a.task.due.localeCompare(b.task.due),
+  )) {
+    if (!isFixed(item.task)) {
+      if (marker && item.start < marker.until) {
+        marker.stack ??= [marker.task]
+        marker.stack.push(item.task)
+        continue
+      }
+      marker = item
+    }
+    output.push(item)
+  }
+  return output
 }
 export type DayColumn = { day: string; allDay: Task[]; spans: Layout[] }
 
@@ -108,7 +129,7 @@ export function columns(days: string[], tasks: Task[], scale: number): DayColumn
       })
     }
   }
-  return range.map((d) => ({ day: d.day, spans: lanes(d.spans), allDay: d.allDay }))
+  return range.map((d) => ({ day: d.day, spans: lanes(stackDeadlines(d.spans)), allDay: d.allDay }))
 }
 export const slot = (day: string, m: number) => atMinutes(day, Math.max(0, Math.min(1440, m)))
 export function rect(day: string[], x: number, y: number, box: DOMRect, scale: number) {

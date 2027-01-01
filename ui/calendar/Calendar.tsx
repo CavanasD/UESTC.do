@@ -114,7 +114,7 @@ function Month({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
                   className="overflow"
                   onClick={(e) => {
                     e.stopPropagation()
-                    zoom(d)
+                    peek(e.currentTarget, rows)
                   }}
                 >
                   还有 {rows.length - count} 项
