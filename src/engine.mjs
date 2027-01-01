@@ -99,6 +99,8 @@ export function facts(tasks) {
       sent,
       place,
       signature,
+      parentId,
+      organized,
       minutes,
       important,
       deadlineOnly,
@@ -114,6 +116,8 @@ export function facts(tasks) {
       sent,
       place: place || '',
       signature,
+      parentId,
+      estimatedByModel: !!organized,
       minutes,
       important,
       deadlineOnly,
@@ -122,12 +126,17 @@ export function facts(tasks) {
 }
 
 export async function planFor(store, tasks) {
-  const revision = store.revision + ':' + Math.floor(Date.now() / 60000)
+  const routine = store.get('preferences', {}).routine
+  const revision =
+    JSON.stringify(routine || {}) + ':' + store.revision + ':' + Math.floor(Date.now() / 60000)
   if (store.schedule?.revision !== revision) {
     const job = store.engine
-      .run({ tasks: facts(tasks), plan: true })
+      .run({ tasks: facts(tasks), plan: true, routine })
       .then((r) => Object.fromEntries(r.plan.map((p) => [p.id, p])))
     store.schedule = { job, revision }
+    job.catch(() => {
+      if (store.schedule?.job === job) store.schedule = null
+    })
   }
   return store.schedule.job
 }

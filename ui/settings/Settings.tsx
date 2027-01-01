@@ -20,8 +20,8 @@ import {
   CloudDownload,
 } from 'lucide-react'
 import type { Setting } from '../types'
-import { useCampus, syncTime } from '../model'
-import { Modal, Close, Switch, Tabs, Spinner } from '../components/controls'
+import { useCampus, syncTime, pad, duration } from '../model'
+import { Modal, Close, Switch, Tabs, Spinner, Select } from '../components/controls'
 import { AI } from './AI'
 import { QQ } from './QQ'
 const tabs: [Setting, typeof Monitor][] = [
@@ -88,6 +88,55 @@ export function Settings({
     </Modal>
   )
 }
+function Routine() {
+  const { s, run } = useCampus()
+  const prefs = s.preferences.routine
+  const minutes = (n: number) => pad(Math.floor(n / 60)) + ':' + pad(n % 60)
+  const set = (key: string, n: string) => run('preferences', { routine: { [key]: Number(n) } })
+  const choice = (key: keyof typeof prefs, label: string, values: number[], time = false) => (
+    <Select
+      label={label}
+      value={String(prefs[key])}
+      options={values.map(
+        (n) => [String(n), time ? minutes(n) : n === 0 ? '无' : duration(n)] as [string, string],
+      )}
+      onChange={(v) => set(key, v)}
+    />
+  )
+  return (
+    <div className="routine">
+      <div className="setting-row">
+        <span>可用时间</span>
+        <div className="grow" />
+        {choice(
+          'start',
+          '最早开始',
+          Array.from({ length: 15 }, (_, i) => 330 + i * 30),
+          true,
+        )}
+        <span className="minor">至</span>
+        {choice(
+          'end',
+          '最晚结束',
+          Array.from({ length: 13 }, (_, i) => 1080 + i * 30),
+          true,
+        )}
+      </div>
+      <div className="setting-row">
+        <span>每天目标</span>
+        {choice('target', '每天目标', [60, 90, 120, 150, 180, 240, 300, 360])}
+        <div className="grow" />
+        <span>单段上限</span>
+        {choice('session', '单段上限', [25, 30, 45, 60, 75, 90, 120])}
+      </div>
+      <div className="setting-row">
+        <span>上下课预留</span>
+        <div className="grow" />
+        {choice('transit', '上下课预留', [0, 5, 10, 15, 20, 30])}
+      </div>
+    </div>
+  )
+}
 function Preferences() {
   const { s, run, notify } = useCampus()
   const prefs = s.preferences,
@@ -124,8 +173,8 @@ function Preferences() {
         {(
           [
             ['notifications', '系统通知'],
-            ['focus', '专注时段建议'],
             ['weekends', '显示周末'],
+            ['focus', '专注时段建议'],
           ] as const
         ).map(([key, title]) => (
           <div className="setting-row" key={key}>
@@ -140,6 +189,7 @@ function Preferences() {
             />
           </div>
         ))}
+        {prefs.focus && <Routine />}
       </section>
       {!s.demo && (
         <section>
