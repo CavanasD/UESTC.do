@@ -48,10 +48,15 @@ export class GradeBook {
     for (const [term, rows] of bySemester(entries, current)) {
       const previous = this.current.get(term)
       const json = JSON.stringify([...rows.values()])
-      if (previous?.json === json) continue
-      const snapshot = { json, at: Date.now() }
+      const snapshot = previous?.json === json ? previous : { json, at: Date.now() }
       this.current.set(term, snapshot)
-      if (this.storage) writes.push(this.save(term, snapshot))
+      // A temporarily locked system store may become available on the next sync.
+      if (this.storage && !snapshot.saved) {
+        snapshot.pending ??= this.save(term, snapshot).finally(() => {
+          delete snapshot.pending
+        })
+        writes.push(snapshot.pending)
+      }
     }
     return Promise.allSettled(writes)
   }
@@ -70,6 +75,7 @@ export class GradeBook {
     const book = this.db.get('gradeSheets', {})
     book[term] = { at: snapshot.at, sealed: bytes.toString('base64') }
     this.db.set('gradeSheets', book)
+    snapshot.saved = true
   }
   async read(term) {
     if (!validTerm(term)) throw Error('请选择学期')
@@ -84,7 +90,7 @@ export class GradeBook {
           Buffer.from(saved.sealed, 'base64'),
         )
         if (version !== this.generation) return null
-        snapshot = this.current.get(term) || { at: saved.at, json: result }
+        snapshot = this.current.get(term) || { at: saved.at, json: result, saved: true }
         this.current.set(term, snapshot)
       } catch {
         throw Error('请解锁系统存储或重新同步成绩')
