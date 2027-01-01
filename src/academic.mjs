@@ -440,7 +440,7 @@ export class Academic {
           expired: true,
           problem: '学校要求重新认证，已有日程仍保留',
         })
-        this.alert('教务登录已过期', '请打开数据源重新认证')
+        this.alert('教务登录已过期', '请重新登录成电教务', { kind: 'settings', tab: '成电教务' })
         return false
       }
       if (status !== 'ready') throw Error('page')
@@ -503,6 +503,7 @@ export class Academic {
           [changed ? changed + ' 项日程或通知' : '', score ? score + ' 门课成绩有变化' : '']
             .filter(Boolean)
             .join('，'),
+          { kind: score ? 'inbox' : 'today' },
         )
     } finally {
       if (valid() && this.school.child) await this.school.send('stop').catch(() => {})

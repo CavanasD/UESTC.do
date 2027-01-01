@@ -36,8 +36,13 @@ export class Workspace {
     this.changed = (...args) => {
       if (this.active()) send(...args)
     }
-    this.notify = (title, body) =>
-      this.active() && !demo && this.preferences().notifications && alert(title, body)
+    this.notify = (title, body, target) => {
+      if (!this.active() || demo || !this.preferences().notifications) return false
+      const navigate = target
+        ? () => this.changed(null, 'notification', { ...target, epoch: this.epoch })
+        : undefined
+      return alert(title, body, navigate)
+    }
     this.feedErrors = {}
     this.timers = []
     this.schoolEvent = ''
@@ -124,7 +129,8 @@ export class Workspace {
     this.incoming = (this.incoming || 0) + n
     clearTimeout(this.notifyTimer)
     this.notifyTimer = setTimeout(() => {
-      if (!this.window.isFocused()) this.notify('校园收件箱', this.incoming + ' 条新事项待核对')
+      if (!this.window.isFocused())
+        this.notify('校园收件箱', this.incoming + ' 条新事项待核对', { kind: 'inbox' })
       this.incoming = 0
     }, 3000)
   }
@@ -141,7 +147,10 @@ export class Workspace {
       status.expires * 1000 - Date.now() < 3 * 86400000 &&
       db.get('expiryWarning') !== date()
     ) {
-      this.notify('WeQ 校园组件' + (status.ready ? '即将到期' : '已到期'), '请在数据源中检查更新')
+      this.notify('WeQ 校园组件' + (status.ready ? '即将到期' : '已到期'), '请在数据源中检查更新', {
+        kind: 'settings',
+        tab: 'QQ 群聊',
+      })
       db.set('expiryWarning', date())
     }
     this.changed()
@@ -197,7 +206,14 @@ export class Workspace {
               .slice(0, 3)
               .map((t) => t.title)
               .join('、')
-          : [t.due.replace('T', ' '), t.place, t.course].filter(Boolean).join('  ·  '),
+          : [
+              t.due.replace('T', ' '),
+              t.place,
+              t.course && !t.title.includes(t.course) ? t.course : '',
+            ]
+              .filter(Boolean)
+              .join('  ·  '),
+        { kind: 'reminders', ids: batch.map((r) => r.id) },
       )
     })
   }
@@ -259,7 +275,7 @@ export class Workspace {
         return db.edit(() => db.action(x.id, x.op))
       case 'bulk':
         if (
-          !['accept', 'dismiss', 'done', 'open'].includes(x.op) ||
+          !['accept', 'dismiss', 'done', 'open', 'later'].includes(x.op) ||
           !Array.isArray(x.ids) ||
           x.ids.length > 600
         )
