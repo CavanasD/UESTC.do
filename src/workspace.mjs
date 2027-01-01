@@ -99,6 +99,7 @@ export class Workspace {
       feedErrors: this.feedErrors,
       checked: Object.fromEntries(['教务处', '学院'].map((n) => [n, db.get('feed:' + n)?.last])),
       learning: learningState(db),
+      mooc: this.study.courses.state(tasks),
       browser: this.browser.state(),
       sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
       timetable: scheduleState(db),
@@ -196,6 +197,7 @@ export class Workspace {
     await Promise.allSettled([
       this.update(),
       this.academic.sync(true),
+      this.study.courses.refresh(),
       this.feeds(),
       this.tick(),
       qq ? weq.poll() : null,
@@ -209,6 +211,7 @@ export class Workspace {
     this.timers.push(
       setInterval(() => void this.tick(), 15000),
       setInterval(() => void this.academic.sync(), 60000),
+      setInterval(() => void this.study.courses.refresh(), 10 * 60000),
       setInterval(() => void this.feeds(), 3600000),
       setInterval(() => void this.update(), 6 * 3600000),
     )

@@ -1,3 +1,4 @@
+import { courseCard } from '../src/learning/links.mjs'
 import { visibleLearning } from '../src/learning/reader.mjs'
 import { siteOf } from '../src/learning/sites.mjs'
 
@@ -9,7 +10,7 @@ async function deliver() {
   if (!site || document.hidden || running || !chrome.runtime?.id) return
   running = true
   try {
-    const page = visibleLearning(document, site)
+    const page = visibleLearning(document, site, courseCard)
     if (!page.courses.length && !page.rows.length) {
       last = ''
       return

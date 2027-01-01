@@ -35,6 +35,10 @@ export async function integration(workspace, name, x) {
       setFirstMonday(db, x.key || currentTerm(db), x.first || x)
       if (!x.key || x.key === currentTerm(db)) void academic.sync(true)
       return
+    case 'moocFollow':
+      return study.courses.toggle(x)
+    case 'moocSync':
+      return study.courses.refresh(true)
     case 'portal':
       if (x === '成电教务') return school.send('login')
       return study.open(x)

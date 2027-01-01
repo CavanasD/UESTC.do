@@ -1,3 +1,16 @@
+// Called on the visible anchors of the student's own course overview.
+export function courseCard(href) {
+  if (!href || !URL.canParse(href)) return ''
+  const url = new URL(href)
+  if (url.origin !== 'https://www.icourse163.org' || url.username || url.password) return ''
+  const ids = url.pathname.match(/^\/(spoc|mooc)\/learn\/([a-zA-Z0-9_]{2,30}-\d{1,16})(?:\/|$)/)
+  const term = url.searchParams.get('tid')
+  if (!ids || !/^\d{1,16}$/.test(term)) return ''
+  const suffix =
+    ids[1] === 'spoc' ? '?tid=' + term + '#/learn/testlist' : '/assessments?tid=' + term
+  return url.origin + '/' + ids[1] + '/learn/' + ids[2] + suffix
+}
+
 // Keep a course list address, never a task launch, submission or sign-in URL.
 // Rebuild links from academic identifiers instead of forwarding query strings.
 export function courseList(site, href) {
