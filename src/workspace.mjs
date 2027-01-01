@@ -66,6 +66,7 @@ export class Workspace {
       this.changed,
       (n) => this.inboxAlert(n),
     )
+    this.browser.onNotices = (list, links, active) => this.notices.receive(list, links, active)
     this.school.onEvent = (event) => {
       this.schoolEvent = event
       this.changed()

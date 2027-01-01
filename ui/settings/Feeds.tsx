@@ -6,7 +6,7 @@ import { Button, Spinner, Switch } from '../components/controls'
 
 const titles = { 教务处: '学生事务公告', 教务科: '教务科', 学生科: '学生科' }
 
-export function Feeds() {
+export function Feeds({ pair }: { pair: () => void }) {
   const { s, run } = useCampus()
   const [url, edit] = useState(s.feeds.学院?.url || '')
   const [words, change] = useState(s.feeds.学院?.keywords || '')
@@ -26,6 +26,7 @@ export function Feeds() {
   }
   const row = (name: keyof typeof presets) => {
     const selected = !!s.feeds[name],
+      usingBrowser = s.feeds[name]?.browser,
       label = titles[name]
     return (
       <div key={name} className="setting-row">
@@ -34,14 +35,31 @@ export function Feeds() {
           {s.feedErrors[name] ? (
             <small className="alert">{s.feedErrors[name]}</small>
           ) : (
-            selected && <small>{syncTime(s.checked[name])}</small>
+            selected && (
+              <small>
+                {usingBrowser ? '浏览器 · ' : ''}
+                {usingBrowser && !s.browser.paired ? '已断开' : syncTime(s.checked[name])}
+              </small>
+            )
           )}
         </div>
+        {name !== '教务处' && (s.feedErrors[name] || (usingBrowser && !s.browser.paired)) && (
+          <button
+            className="link"
+            onClick={() => (s.browser.paired ? run('feed', { name, browser: true }) : pair())}
+          >
+            {s.browser.paired ? '用浏览器同步' : '配对浏览器'}
+          </button>
+        )}
         {busy === name ? (
           <Spinner />
         ) : (
           selected && (
-            <Button label={'刷新' + label} disabled={!!busy} onClick={() => update(name)}>
+            <Button
+              label={usingBrowser ? '恢复应用同步' : '刷新' + label}
+              disabled={!!busy}
+              onClick={() => update(name)}
+            >
               <RefreshCw />
             </Button>
           )
