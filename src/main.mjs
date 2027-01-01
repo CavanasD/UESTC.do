@@ -23,9 +23,12 @@ import { WeQ } from './weq.mjs'
 import { calendar, portals, schoolFeed, syncFeed, college } from './sources.mjs'
 import { openSite, installPortal, clearSite } from './portal.mjs'
 import { date, shift, when } from './dates.mjs'
-process.umask(0o077)
+const mac = process.platform === 'darwin'
+if (process.platform === 'win32') app.setAppUserModelId('campus.uestcdo.desktop')
+else process.umask(0o077)
 app.setName('UESTC.do')
-if (!app.isPackaged && process.env.UESTC_TEST_DATA) app.setPath('userData', process.env.UESTC_TEST_DATA)
+if (!app.isPackaged && process.env.UESTC_TEST_DATA)
+  app.setPath('userData', process.env.UESTC_TEST_DATA)
 if (!app.requestSingleInstanceLock()) app.quit()
 else
   app
@@ -53,8 +56,7 @@ async function main() {
     height: 822,
     minWidth: 960,
     minHeight: 660,
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 20, y: 19 },
+    ...(mac ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 20, y: 19 } } : {}),
     title: 'UESTC.do',
     icon,
     backgroundColor: '#fafbf9',
@@ -88,10 +90,12 @@ async function main() {
   }
   const weq = new WeQ(db, bridge, changed, inboxAlert, safeStorage)
   const update = async () => {
+    if (!mac) return
     await bridge.refresh(db.get('updateUrl', ''))
     const status = bridge.status()
     if (
       weq.state().connected &&
+      weq.state().mode !== 'desktop' &&
       status.expires &&
       status.expires * 1000 - Date.now() < 3 * 86400000 &&
       db.get('expiryWarning') !== date()
@@ -104,7 +108,7 @@ async function main() {
     }
     changed()
   }
-  await bridge.refresh()
+  if (mac) await bridge.refresh()
   weq.start()
   const school = new School(
     join(app.isPackaged ? process.resourcesPath : __dirname, 'CampusSchool'),
@@ -146,7 +150,9 @@ async function main() {
     tray.destroy()
   })
   const launchSchool = () =>
-    school.send('login').catch(() => dialog.showErrorBox('教务登录', '无法打开原生教务窗口，请重试'))
+    school
+      .send('login')
+      .catch(() => dialog.showErrorBox('教务登录', '无法打开原生教务窗口，请重试'))
   app.on('second-instance', (_e, args) => {
     show()
     if (args.includes('--school-login')) void launchSchool()
@@ -183,6 +189,7 @@ async function main() {
     })
   }
   const getState = () => ({
+    platform: process.platform,
     demo: !!demo,
     tasks: (demo || db).all(),
     weq: weq.state(),
@@ -222,7 +229,7 @@ async function main() {
     }
   }
   const checkQQ = () => {
-    if (weq.state().connected && bridge.status().ready && weq.state().groups.length)
+    if (weq.state().connected && weq.available() && weq.state().groups.length)
       weq.poll().catch(() => {})
   }
   const automation = () => {
@@ -277,7 +284,12 @@ async function main() {
           )
           if (i === 3) demo.action(t.id, 'done')
           if (kind === '考试')
-            demo.put({ ...t, examType: '期末考试', examEnd: t.due.slice(0, 11) + '16:30', seat: '16' })
+            demo.put({
+              ...t,
+              examType: '期末考试',
+              examEnd: t.due.slice(0, 11) + '16:30',
+              seat: '16',
+            })
         })
         for (const [course, examType, offset, place] of [
           ['离散数学', '期末考试', 5, '立人楼 B101'],
@@ -302,7 +314,9 @@ async function main() {
       case 'open':
         if (
           !demo &&
-          ['https://eams.uestc.edu.cn/eams', 'https://eams.uestc.edu.cn/eams/home.action'].includes(x)
+          ['https://eams.uestc.edu.cn/eams', 'https://eams.uestc.edu.cn/eams/home.action'].includes(
+            x,
+          )
         )
           return school.send('login')
         if (
@@ -364,6 +378,7 @@ async function main() {
         return sync(x.name)
       }
       case 'localQQ': {
+        if (!mac) throw Error('此原生功能目前仅支持 macOS')
         const picked = await dialog.showOpenDialog(window, {
           title: '选择本人可读取的 nt_msg.db，群名将从同目录 group_info.db 读取',
           properties: ['openFile'],
@@ -372,6 +387,7 @@ async function main() {
         return picked.canceled ? null : weq.connect(picked.filePaths[0])
       }
       case 'notices':
+        if (!mac) throw Error('此原生功能目前仅支持 macOS')
         if (!systemPreferences.isTrustedAccessibilityClient(true))
           throw Error('请在系统设置中允许 UESTC.do 的辅助功能权限后重试')
         await weq.notices(x)
@@ -394,8 +410,10 @@ async function main() {
         db.set('missing', [])
         return
       case 'updatesFolder':
+        if (!mac) throw Error('此原生功能目前仅支持 macOS')
         return shell.openPath(bridge.dir)
       case 'update': {
+        if (!mac) throw Error('此原生功能目前仅支持 macOS')
         if (
           x &&
           (!URL.canParse(x) ||

@@ -14,6 +14,16 @@ export class WeQ {
     // Legacy integrations never silently grant the new component access.
     if (db.get('weq')?.token) this.disconnect()
   }
+  available(mode = this.db.get('weq', {}).mode) {
+    return mode === 'desktop' || this.bridge.status().ready
+  }
+  checkVault() {
+    if (
+      !this.vault?.isEncryptionAvailable() ||
+      this.vault.getSelectedStorageBackend?.() === 'basic_text'
+    )
+      throw Error('系统密钥存储不可用，请启用并解锁系统密钥存储后重试')
+  }
   state() {
     const { mode } = this.db.get('weq', {})
     return {
@@ -48,7 +58,7 @@ export class WeQ {
     const { mode, file } = this.db.get('weq', {})
     if (!mode || !this.state().groups.length) return
     const run = () => {
-      if (this.bridge.status().ready) this.poll().catch(() => {})
+      if (this.available(mode)) this.poll().catch(() => {})
     }
     if (mode === 'file') {
       try {
@@ -90,8 +100,7 @@ export class WeQ {
     return groups
   }
   async pair(port, credential) {
-    if (!this.bridge.status().ready) throw Error('请更新本机组件')
-    if (!this.vault?.isEncryptionAvailable()) throw Error('系统钥匙串不可用，请解锁后重试')
+    this.checkVault()
     const rev = this.revision
     const secret = credential.trim()
     const { account, groups } = await localWeQ(port, secret, null, async (client, account) => ({
@@ -108,12 +117,12 @@ export class WeQ {
   }
   desktop(read) {
     const { port, account, sealed } = this.db.get('weq', {})
-    if (!this.bridge.status().ready) throw Error('请更新本机组件')
+    this.checkVault()
     let secret
     try {
       secret = this.vault.decryptString(Buffer.from(sealed, 'base64'))
     } catch {
-      throw Error('无法打开已保存的 WeQ 授权，请解锁钥匙串或重新连接')
+      throw Error('无法打开已保存的 WeQ 授权，请解锁系统密钥存储或重新连接')
     }
     return localWeQ(port, secret, account, read)
   }
