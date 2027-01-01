@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import { randomBytes, randomInt } from 'node:crypto'
 import { digest } from '../engine.mjs'
-import { syncLearning } from './sync.mjs'
+import { syncLearning, loginRequired } from './sync.mjs'
 import { sites, syncOrigin } from './sites.mjs'
 
 const { host, hostname, port } = new URL(syncOrigin)
@@ -132,6 +132,10 @@ export class BrowserBridge {
       }
       this.changed()
       return
+    }
+    if (input?.login === true && Object.hasOwn(sites, input.site)) {
+      if (loginRequired(this.db, input.site, 'browser')) this.changed()
+      return send(200, { login: true })
     }
     if (
       !Object.hasOwn(sites, input.site) ||

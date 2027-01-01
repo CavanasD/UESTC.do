@@ -2,14 +2,15 @@
 // Only visible task cards are projected, including a boolean for a personal mark.
 export function visibleLearning(doc, site, courseCard) {
   const empty = { course: '', rows: [], courses: [] }
+  if (!doc.body || /answering|takeexam/i.test(doc.location.pathname)) return empty
   if (
+    /(?:passport|sso|login|authserver|sign-in)/i.test(doc.location.pathname) ||
     Array.from(doc.querySelectorAll('input[type=password]')).some(
       (el) => el.getClientRects().length,
     ) ||
-    !doc.body ||
-    /(?:passport|sso|login|authserver|sign-in|answering|takeexam)/i.test(doc.location.pathname)
+    (site === '雨课堂' && /使用微信或雨课堂APP扫码登录/i.test(doc.body.innerText || ''))
   )
-    return empty
+    return { ...empty, login: true }
   const visible = (el) =>
     el?.getClientRects().length &&
     el.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false

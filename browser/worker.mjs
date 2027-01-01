@@ -35,11 +35,16 @@ async function handle(message, sender) {
     await storage.clear()
     return { ok: true }
   }
-  if (message.type !== 'page' || !sender.tab) return {}
+  if (!['page', 'login'].includes(message.type) || !sender.tab) return {}
   const site = siteOf(sender.url)
   if (!site) return {}
   const { grant } = await storage.get('grant')
   if (!grant) return {}
+  if (message.type === 'login') {
+    if (sender.frameId && !(site === '学习通' && siteOf(sender.tab.url) === site)) return {}
+    const status = await post('/learning', { site, login: true }, grant)
+    return { ok: !!status?.login }
+  }
   const { rows, course, courses } = message.page
   const top =
     sender.frameId && site === '学习通'
