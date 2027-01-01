@@ -17,6 +17,7 @@ pub struct Message {
     pub text: String,
     pub sent: i64,
     pub broadcast: bool,
+    pub manual: bool,
     pub speaker: String,
 }
 
@@ -100,18 +101,24 @@ pub fn run(mut input: Request) -> Result<Response, &'static str> {
     if !input.messages.is_empty() {
         input.messages.sort_by_key(|m| m.sent);
         let mut index = matcher::Index::from_tasks(&input.tasks);
+        let mut origins = Vec::new();
         let messages = &input.messages;
         for (n, m) in messages.iter().enumerate() {
             if let Some(at) = time::beijing(m.sent) {
-                let mut matched = intent::extract(m, at, now);
-                for d in &mut matched {
-                    index.link(m, d);
-                    index.add(m, d);
-                }
+                let matched = intent::extract(m, at, now);
+                origins.extend(std::iter::repeat_n(n, matched.len()));
                 if matched.is_empty() && n > 0 {
                     matcher::continue_notice(messages, n, &mut decisions, at, now);
                 }
                 decisions.extend(matched);
+            }
+        }
+        // Finish same-author continuations before constructing the search index.
+        for (d, n) in decisions.iter_mut().zip(origins) {
+            let m = &messages[n];
+            if !m.manual {
+                index.link(m, d);
+                index.add(m, d);
             }
         }
     }

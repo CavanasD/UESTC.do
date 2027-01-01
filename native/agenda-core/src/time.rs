@@ -51,7 +51,7 @@ static MARK: LazyLock<Regex> = LazyLock::new(|| {
 });
 static SPAN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*[-至~到—–]\s*$").unwrap());
 static LESSON: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"第\s*([1-9]|10|11)(?:\s*[-至~、]\s*([1-9]|10|11))?\s*节").unwrap()
+    Regex::new(r"第?\s*([1-9]|10|11|十一|[一二三四五六七八九十])(?:\s*[-至~、,，]\s*(?:第)?([1-9]|10|11|十一|[一二三四五六七八九十]))?\s*节").unwrap()
 });
 
 #[derive(Default, Debug)]
@@ -141,8 +141,8 @@ fn clock_value(c: &regex::Captures, period: &str) -> Option<(NaiveTime, i64)> {
     if period == "凌晨" && h == 12 {
         h = 0
     }
-    if h == 24 && m == 0 {
-        return Some((NaiveTime::MIN, 1));
+    if h == 24 && (m == 0 || period.contains('晚')) {
+        return NaiveTime::from_hms_opt(0, m, 0).map(|t| (t, 1));
     }
     NaiveTime::from_hms_opt(h, m, 0).map(|t| (t, 0))
 }
@@ -172,10 +172,24 @@ fn rank(s: &str, start: usize, end: usize) -> i32 {
     r
 }
 fn boundary(s: &str, start: usize, end: usize) -> bool {
-    !s[..start].ends_with(|c: char| c.is_ascii_digit() || c == ':')
-        && !s[end..].starts_with(|c: char| {
-            c.is_ascii_digit() || matches!(c, '周' | '节' | '分' | '页' | '章' | '学' | '#')
-        })
+    let match_text = &s[start..end];
+    // In “下周三19:00” the weekday ends exactly where the clock begins.
+    if match_text.ends_with([
+        '月', '号', '日', '天', '早', '晚', '夜', '一', '二', '三', '四', '五', '六',
+    ]) {
+        return !s[..start].ends_with(|c: char| c.is_ascii_digit());
+    }
+    !s[..start].ends_with(|c: char| {
+        c.is_ascii_digit()
+            || c == ':'
+                && s[..start]
+                    .chars()
+                    .rev()
+                    .nth(1)
+                    .is_some_and(|c| c.is_ascii_digit())
+    }) && !s[end..].starts_with(|c: char| {
+        c.is_ascii_digit() || matches!(c, '周' | '节' | '分' | '页' | '章' | '学' | '#')
+    })
 }
 
 pub fn parse(input: &str, at: NaiveDateTime) -> Timing {
@@ -247,8 +261,9 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
         if &c[3] == "点" && s[v.end()..].starts_with(['名', '击', '赞', '事', '儿', '评']) {
             continue;
         }
-        let prefix = &s[..v.start()];
-        let evening = prefix.ends_with("今晚") || prefix.ends_with("明晚");
+        let prefix = s[..v.start()].trim_end();
+        let evening =
+            prefix.ends_with("今晚") || prefix.ends_with("明晚") || prefix.ends_with("今夜");
         let is_span = clocks
             .last()
             .is_some_and(|p| SPAN.is_match(&s[p.1..v.start()]));

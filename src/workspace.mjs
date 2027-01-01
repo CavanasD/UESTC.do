@@ -10,7 +10,7 @@ import { WeQ } from './weq.mjs'
 import { Portals } from './portal.mjs'
 import { BrowserBridge } from './learning/bridge.mjs'
 import { advanceLearning, learningState } from './learning/sync.mjs'
-import { Engine, binaryName, planFor, facts } from './engine.mjs'
+import { Engine, binaryName, planFor } from './engine.mjs'
 import { calendar, portals, syncFeed } from './sources.mjs'
 import { scheduleState, calendarLessons } from './course-cache.mjs'
 import { integration } from './integrations.mjs'
@@ -255,13 +255,13 @@ export class Workspace {
           messages: [
             {
               id: 'draft',
+              manual: true,
               text,
               sent: Math.floor(Date.now() / 1000),
               course: x.course || '',
               scope: 'local',
             },
           ],
-          tasks: facts(db.all()),
         })
         return decisions
       }

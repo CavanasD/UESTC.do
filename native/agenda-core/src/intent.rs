@@ -17,15 +17,20 @@ const REQUEST: u16 = 256;
 const NOTICE: u16 = 512;
 const GROUP: u16 = 1024;
 const FORM: u16 = 2048;
+const EVENT: u16 = 4096;
 static FEATURES: LazyLock<(AhoCorasick, Vec<u16>)> = LazyLock::new(|| {
     let families = [
         (
+            EVENT,
+            "组会 班会 例会 讲座 研讨会 读书会 会议 集合 开会 线下答疑 答疑课 现场答辩 面试 宣讲会 培训会 开题会 讨论会 彩排 汇报会 集体活动",
+        ),
+        (
             WORK,
-            "作业 实验报告 实验课 报告册 实验册 课程设计 实训 大作业 课程论文 调研报告 小组报告 预习报告 阶段报告 结课 项目书 练习题 答辩 随堂测 讨论帖 互评 习题 任务点 作业本 测验 课后题 证明题 选题 开题 报告书 复习题 上机",
+            "作业 实验报告 实验课 报告册 实验册 课程设计 实训 大作业 课程论文 调研报告 小组报告 预习报告 阶段报告 结课 项目书 练习题 答辩 随堂测 讨论帖 互评 习题 任务点 作业本 测验 课后题 证明题 选题 开题 报告书 复习题 上机 复习提纲 实验文档 课程报告 课设 验收 项目验收 实践报告 大报告 小论文 结课论文 编程题 课堂派 实验总结 实验数据 课后练习 课程作业",
         ),
         (
             ASK,
-            "提交 上交 补交 补做 交到 交作业 交实验 交第 交报告 收作业 上传 填写 填报 收齐 收取 打卡 签到 参加 交给 发到 发送至 完成 记得带 带上 打印 领取 缴费 签字 返校 评教 提交至 录入 复核 核对 确认 回填 交一下 交纸质 发给 导出 预习",
+            "提交 上交 补交 补做 交到 交作业 交实验 交第 交报告 收作业 上传 填写 填报 收齐 收取 打卡 签到 参加 交给 发到 发送至 完成 记得带 带上 打印 领取 缴费 签字 返校 评教 提交至 录入 复核 核对 确认 回填 交一下 交纸质 发给 导出 预习 收一下 交至 交上来 交齐 缴纳 填好 报送 递交 分享到 交纸版 收报告 查收",
         ),
         (
             EXAM,
@@ -37,11 +42,11 @@ static FEATURES: LazyLock<(AhoCorasick, Vec<u16>)> = LazyLock::new(|| {
         ),
         (
             CHANGE,
-            "改到 改为 改至 更改 更正 变更 推迟 延迟 延期 顺延 延至 延后 延长 提前至 提前到 调整到 调整为 调整至 调课 换到 换成 更换 移至 改期 改在 时间有变 另行通知 重新开放 重开",
+            "改到 改为 改至 更改 更正 变更 推迟 延迟 延期 顺延 延至 延后 延长 提前至 提前到 调整到 调整为 调整至 调课 换到 换成 更换 移至 改期 改在 挪到 移到 延期到 调至 调到 变为 新截止时间 时间有变 另行通知 重新开放 重开",
         ),
         (
             CANCEL,
-            "取消 停课 不用交 无需提交 无需上交 暂停 不上课 不收了 免交 不用提交 不用上课 作废 不再收取 不必提交",
+            "取消 停课 不用交 无需提交 无需上交 暂停 不上课 不收了 免交 不用提交 不用上课 作废 不再收取 不必提交 不需要交 不用上了 不上了 停一次课 无需再交",
         ),
         (
             LIMIT,
@@ -140,7 +145,7 @@ fn compact_title(s: &str) -> String {
     for part in s.split(['\n', '。', '！', ';', '；', '，']).take(28) {
         let trimmed = HEAD.replace(part.trim(), "");
         let flags = features(&trimmed);
-        let score = i32::from(flags & (EXAM | WORK | FORM | ENROLL | CLASS) != 0) * 9
+        let score = i32::from(flags & (EXAM | WORK | FORM | ENROLL | CLASS | EVENT) != 0) * 9
             + i32::from(flags & (ASK | CHANGE | CANCEL) != 0) * 6
             + i32::from(trimmed.chars().count() >= 4) * 3
             - i32::from(part.chars().count() > 44) * 3
@@ -160,7 +165,7 @@ fn compact_title(s: &str) -> String {
 
 pub fn extract(m: &Message, at: NaiveDateTime, now: NaiveDateTime) -> Vec<Decision> {
     let s = m.text.trim();
-    if s.is_empty() || features(s) == 0 {
+    if s.is_empty() || !m.manual && features(s) == 0 {
         return vec![];
     }
     let normalized = LINK
@@ -168,6 +173,35 @@ pub fn extract(m: &Message, at: NaiveDateTime, now: NaiveDateTime) -> Vec<Decisi
         .replace(['：', '﹕'], ":")
         .replace(['～', '—'], "~");
     let s = normalized.trim();
+    if m.manual {
+        let timing = time::parse(s, at);
+        if timing.due.is_empty() {
+            return Vec::new();
+        }
+        let f = features(s);
+        let kind = if f & EXAM != 0 && !s.contains("考试报名") {
+            "考试"
+        } else if f & ENROLL != 0 {
+            "选课"
+        } else if f & CLASS != 0 && f & (LIMIT | ASK) == 0 {
+            "课程"
+        } else if f & EVENT != 0 || !timing.end.is_empty() {
+            "日程"
+        } else {
+            "待办"
+        };
+        return vec![Decision {
+            id: m.id.clone(),
+            title: s.chars().take(100).collect(),
+            kind: kind.into(),
+            action: "add",
+            place: place(s),
+            due: timing.due,
+            end: timing.end,
+            ambiguous: timing.unclear,
+            ..Default::default()
+        }];
+    }
     let mut points: Vec<_> = SPLIT.find_iter(s).map(|v| v.start()).take(12).collect();
     let broadcast = m.broadcast || features(s) & GROUP != 0;
     let mut result = vec![];
@@ -201,7 +235,7 @@ fn one(
     if question && !(request && has(LIMIT) && s.chars().count() > 30) {
         return None;
     }
-    let subject = has(WORK | EXAM | CLASS | FORM | ENROLL);
+    let subject = has(WORK | EXAM | CLASS | FORM | ENROLL | EVENT);
     if !(subject || has(CHANGE | CANCEL | ASK | LIMIT)) {
         return None;
     }
@@ -229,6 +263,8 @@ fn one(
         "考试"
     } else if has(ENROLL) {
         "选课"
+    } else if has(EVENT) && !has(LIMIT | WORK | FORM) {
+        "日程"
     } else if has(CLASS) && (!has(WORK) || has(CHANGE | CANCEL) || !has(ASK)) {
         "课程"
     } else {
