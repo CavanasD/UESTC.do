@@ -19,7 +19,7 @@ export function visibleLearning(doc, site) {
   const course = (
     find(
       doc,
-      '.courseName,.course-name,.courseTitle,.course-title,.m-learnhead h2,.course-info dd',
+      '.learn-sub-header-title,.courseName,.course-name,.courseTitle,.course-title,.m-learnhead h2,.course-info dd',
     ) ||
     (courseTitle &&
     !/^(?:课程|学习|空间|作业|任务|个人|考试|雨课堂|中国大学|测验|超星|登录|首页|学银|学习通|班级|教学)/.test(
@@ -62,7 +62,7 @@ export function visibleLearning(doc, site) {
   }
   const selectors =
     site === '中国大学 MOOC'
-      ? '.u-quizHwListItem,.j-quizItem,.j-hwItem,.u-examListItem'
+      ? '.learn-assessment-card,.u-quizHwListItem,.j-quizItem,.j-hwItem,.u-examListItem,.eaxmListItem'
       : site === '学习通'
         ? '.bottomList li,.bottomList [role="option"],.task-list li,.work-list li,.workList li,.examList li,li.work-item,.task-item,tr'
         : '.el-table__row,.homework-item,.exam-item,.activity-item,.task-item,.work-item,.lesson-item,.content-list li,tr,[role="listitem"]'
@@ -77,7 +77,7 @@ export function visibleLearning(doc, site) {
       /考试列表|我的考试/.test(doc.title)
     let title = find(
       el,
-      'h4.j-name,h4.name,.work-title,.exam-title,.task-title,.title,.name,h3,h4,td:nth-child(2)',
+      '.learn-assessment-title,h4.j-name,h4.name,.work-title,.exam-title,.task-title,.title,.name,h3,h4,td:nth-child(2)',
     )
     if (!title)
       title = items.find(
@@ -97,7 +97,11 @@ export function visibleLearning(doc, site) {
     const group = items.filter((s) => s !== title)
     const info = group.join(' ')
     const period = info.match(range)
-    let due = info.match(deadline)?.[1] || period?.[1] || ''
+    let due =
+      find(el, '.learn-assessment-deadline').match(deadline)?.[1] ||
+      info.match(deadline)?.[1] ||
+      period?.[1] ||
+      ''
     if (period && /^\d\d?:\d\d$/.test(due))
       due = period[0].match(/^.*?(?=\s*\d{1,2}[：:])/)[0] + ' ' + due
     const personal = group.some((s) =>
@@ -114,7 +118,13 @@ export function visibleLearning(doc, site) {
           ),
       )
       .flatMap((s) => s.match(status) || [])
-    if (personal) badges.push('本人得分')
+    // A new MOOC quiz displays a score of 0 even before the first attempt.
+    // Keep the receipt, never the actual score or number of attempts.
+    const attempts = info.match(/有效提交次数\s*[:：]?\s*(\d+)(?:\s*[/／]\s*\d+)?/)
+    const earned = info.match(/有效分数\s*[:：]?\s*(\d+(?:\.\d+)?)\s*[/／]\s*\d/)
+    if (attempts && Number(attempts[1]) === 0) badges.push('未提交')
+    else if (personal || (earned && Number(earned[1]) > 0)) badges.push('本人得分')
+    else if (attempts) badges.push('已提交')
     if (!due && !badges.length && !isExam) continue
     if (
       el.matches('tr,[role="listitem"]') &&

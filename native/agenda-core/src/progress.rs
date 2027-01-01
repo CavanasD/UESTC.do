@@ -21,7 +21,7 @@ pub struct Progress {
     pub reason: &'static str,
 }
 static DONE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"已(批阅|批改|完成|考完|结课|通过|交卷并评分|读完|学完|阅卷|评分|计分|评阅|做完|结算)|全部完成|教师已评|本人得分|个人成绩|查看成绩|^100%$|(?i:^completed$|^graded$)").unwrap()
+    Regex::new(r"已(批阅|批改|完成|考完|通过|交卷并评分|读完|学完|阅卷|评分|计分|评阅|做完|结算)|全部完成|教师已评|本人得分|个人成绩|^100%$|(?i:^completed$|^graded$)").unwrap()
 });
 static SENT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"已(交卷|提交|上交|作答|交作业|交付|完成作答)|提交成功|等待批阅|待批阅|待批改|批阅中|评阅中|待互评|待评分|已补交|等待批改|(?i:^submitted$)").unwrap()
@@ -49,7 +49,8 @@ pub fn resolve(o: &Observation, now: NaiveDateTime) -> Progress {
         .iter()
         .any(|p| s.contains(p));
     let late = LATE.is_match(s) && !denied;
-    let graded = s.contains("本人得分") || s.contains("个人成绩");
+    let submitted = !s.contains("未提交") && !s.contains("未交卷") && !s.contains("未作答");
+    let graded = submitted && (s.contains("本人得分") || s.contains("个人成绩"));
     let state = if s.contains("已取消") || s.contains("已撤销") {
         ("cancelled", "平台已取消")
     } else if REOPEN.is_match(s) {
@@ -60,7 +61,9 @@ pub fn resolve(o: &Observation, now: NaiveDateTime) -> Progress {
         } else {
             ("open", "重新开放")
         }
-    } else if graded || (DONE.is_match(s) && !s.contains("未完成") && !s.contains("未通过")) {
+    } else if graded
+        || (submitted && DONE.is_match(s) && !s.contains("未完成") && !s.contains("未通过"))
+    {
         (
             "done",
             if graded {
@@ -71,7 +74,7 @@ pub fn resolve(o: &Observation, now: NaiveDateTime) -> Progress {
         )
     } else if o.previous == "done" {
         ("done", "沿用完成记录")
-    } else if SENT.is_match(s) && !s.contains("未提交") && !s.contains("未交卷") {
+    } else if SENT.is_match(s) && submitted {
         ("submitted", "已提交待批阅")
     } else if previous_terminal {
         (o.previous.as_str(), "沿用已确认状态")
