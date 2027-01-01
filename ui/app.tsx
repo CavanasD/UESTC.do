@@ -28,7 +28,7 @@ import {
   ClipboardPen,
   Undo2,
 } from 'lucide-react'
-import type { AppState, View, Task, Setting, Run, Profile, CalendarTarget } from './types'
+import type { AppState, View, Task, Setting, Run, Profile, CalendarTarget, Notice } from './types'
 import {
   Campus,
   useCampus,
@@ -46,6 +46,7 @@ import {
 import { date, when } from '../src/dates.mjs'
 import { Modal, Popup, MenuItem, Button, Spinner, Empty } from './components/controls'
 import { Editor } from './components/Editor'
+import { Reminders } from './components/Reminders'
 import { Today } from './agenda/Today'
 import { Tasks } from './agenda/Tasks'
 import { Inbox } from './agenda/Inbox'
@@ -72,6 +73,7 @@ type Overlay =
   | { kind: 'search' }
   | { kind: 'edit'; task: Partial<Task> }
   | { kind: 'AI'; ids: string[] }
+  | { kind: 'reminders'; ids: string[] }
 const activeWindow = () => document.hasFocus()
 function Avatar({ user }: { user: Profile }) {
   return (
@@ -269,6 +271,7 @@ function App() {
     [day, pick] = useState(date()),
     [calendarTarget, locate] = useState<CalendarTarget>(null),
     [now, tick] = useState(when())
+  const [notice, receive] = useState<Notice>(null)
   const [overlay, show] = useState<Overlay>(null),
     [problem, fail] = useState('')
   const [toast, banner] = useState<{ text: string; undo?: boolean }>(null)
@@ -288,6 +291,7 @@ function App() {
       if (epoch.current && epoch.current !== data.epoch) {
         page('今天')
         locate(null)
+        receive(null)
         pick(date())
         show(null)
         banner(null)
@@ -377,8 +381,9 @@ function App() {
   }
   useEffect(() => {
     void refresh()
-    const off = window.campus.on((text, source) => {
-      if (text) edit({ title: text.split(/\n|。/)[0].slice(0, 72), notes: text, source })
+    const off = window.campus.on((text, source, target) => {
+      if (source === 'notification' && target) void refresh().then(() => receive(target))
+      else if (text) edit({ title: text.split(/\n|。/)[0].slice(0, 72), notes: text, source })
       else if (source === 'new') edit()
       else void refresh()
     })
@@ -392,6 +397,15 @@ function App() {
       window.removeEventListener('focus', refresh)
     }
   }, [refresh, edit])
+  // Never dismiss an unsaved editor when the user opens a system notification.
+  useEffect(() => {
+    if (!s || overlay || !notice) return
+    receive(null)
+    if (notice.epoch !== s.epoch) return
+    if (notice.kind === 'reminders') show({ kind: 'reminders', ids: notice.ids })
+    else if (notice.kind === 'settings') settings(notice.tab)
+    else goto(notice.kind === 'inbox' ? '收件箱' : '今天')
+  }, [s, notice, overlay, settings, goto])
   useEffect(() => {
     const keyboard = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !s) return
@@ -472,6 +486,7 @@ function App() {
           <Page />
         </main>
       </div>
+      {overlay?.kind === 'reminders' && <Reminders ids={overlay.ids} onClose={close} />}
       {overlay?.kind === 'search' && <SearchDialog onClose={close} />}
       {overlay?.kind === 'edit' && (
         <Editor key={overlay.task.id || 'create'} initial={overlay.task} onClose={close} />
