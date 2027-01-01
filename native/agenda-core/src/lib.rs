@@ -8,6 +8,7 @@ mod matcher;
 mod planner;
 mod progress;
 mod series;
+mod study;
 mod time;
 pub use planner::{Plan, Slot};
 pub use progress::{Observation, Progress};
