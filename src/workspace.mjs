@@ -15,6 +15,7 @@ import { calendar, portals, syncFeed } from './sources.mjs'
 import { scheduleState } from './course-cache.mjs'
 import { integration } from './integrations.mjs'
 import { seedDemo } from './demo.mjs'
+import { Organizer } from './ai/organizer.mjs'
 import { date } from './dates.mjs'
 
 const mac = process.platform === 'darwin'
@@ -44,6 +45,7 @@ export class Workspace {
       this.engine,
     ))
     if (demo) seedDemo(db)
+    this.organizer = new Organizer(db, safeStorage, this.active, this.changed)
     this.study = new Portals(db, this.changed, id)
     this.browser = new BrowserBridge(db, this.changed)
     this.school = webkit
@@ -81,6 +83,7 @@ export class Workspace {
       version: app.getVersion(),
       tasks,
       plan,
+      assistant: this.organizer.state(),
       weq: this.weq.state(),
       bridge: this.bridge.status(),
       updateUrl: db.get('updateUrl', ''),
@@ -96,6 +99,7 @@ export class Workspace {
     }
   }
   inboxAlert(n) {
+    if (n && !this.demo) this.organizer.schedule()
     if (!n || !this.active() || this.window.isFocused()) return
     this.incoming = (this.incoming || 0) + n
     clearTimeout(this.notifyTimer)
@@ -207,6 +211,7 @@ export class Workspace {
     clearTimeout(this.notifyTimer)
     this.browser.close()
     this.study.close()
+    this.organizer.close()
     this.weq.stop()
     this.academic.stop()
     this.school.onEvent = this.school.onAuthorized = null
