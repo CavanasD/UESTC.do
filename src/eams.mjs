@@ -1,3 +1,5 @@
+import { periods, bells, termOf } from './terms.mjs'
+export { periods } from './terms.mjs'
 import { normalizeExam, examStatus } from './exams.mjs'
 import { createHash } from 'node:crypto'
 import { parseTime, date, shift, dow, cn, when } from './dates.mjs'
@@ -21,7 +23,8 @@ export function isEamsPage(url) {
 }
 const field = (headers, values, pattern) =>
   values[headers.findIndex((title) => pattern.test(title))] || ''
-const idFor = (...values) => 'eams:' + createHash('sha256').update(JSON.stringify(values)).digest('hex')
+const idFor = (...values) =>
+  'eams:' + createHash('sha256').update(JSON.stringify(values)).digest('hex')
 export function readTables(tables, start = '', selectedExam = '') {
   const items = new Map(),
     grades = [],
@@ -37,13 +40,17 @@ export function readTables(tables, start = '', selectedExam = '') {
     if (i < 0) continue
     const headers = rows[i].map((c) => c.replace(/\s/g, ''))
     const isGrade = headers.some((c) => /^(?:总评成绩|最终成绩|成绩|总成绩|百分制成绩)$/.test(c))
-    const isExam = headers.some((c) => /^(?:考试日期|考试时间|考试地点|考试安排|考场|考试科目)/.test(c))
+    const isExam = headers.some((c) =>
+      /^(?:考试日期|考试时间|考试地点|考试安排|考场|考试科目)/.test(c),
+    )
     const round = headers.some((c) => /^选课(?:轮次|阶段)$/.test(c))
     const history =
       !round &&
       !isGrade &&
       !isExam &&
-      headers.some((c) => /^(?:操作类型|选课状态|选课结果|选退课|操作时间|选课时间|选课类型)$/.test(c))
+      headers.some((c) =>
+        /^(?:操作类型|选课状态|选课结果|选退课|操作时间|选课时间|选课类型)$/.test(c),
+      )
     if (
       !isGrade &&
       !isExam &&
@@ -120,12 +127,13 @@ export function readTables(tables, start = '', selectedExam = '') {
       const base = idFor(semester || start, code, course, scope)
       const order = slots.get(base) || 0
       slots.set(base, order + 1)
-      const add = (title, due, suffix) => {
+      const add = (title, due, suffix, lesson = {}) => {
         const key = idFor(semester, code, course, scope, schedule, place, weeks, due, suffix, seat)
         items.set(key, {
           key,
           identity: idFor(base, order, suffix),
           kind,
+          ...lesson,
           ...(isExam ? { examType, examEnd, examTerm: start, seat } : {}),
           course,
           title,
@@ -137,7 +145,11 @@ export function readTables(tables, start = '', selectedExam = '') {
       }
       const sessions = !absolute && kind === '课程' ? classesFor(weeks, schedule, start) : []
       if (sessions.length) {
-        for (const session of sessions) add(course, session.due, 'class-' + session.week)
+        for (const session of sessions)
+          add(course, session.due, 'class-' + session.week, {
+            ...session,
+            courseTerm: termOf(start),
+          })
         continue
       }
       add(
@@ -151,7 +163,13 @@ export function readTables(tables, start = '', selectedExam = '') {
       }
     }
   }
-  return { recognized, modules: [...found], rows: [...items.values()].slice(0, 1000), grades, elections }
+  return {
+    recognized,
+    modules: [...found],
+    rows: [...items.values()].slice(0, 1000),
+    grades,
+    elections,
+  }
 }
 export function applyElections(db, logs) {
   if (!logs.length) return 0
@@ -166,19 +184,6 @@ export function applyElections(db, logs) {
 }
 
 // 电子科技大学教务处作息时间与公开校历。超出已核实学期时以用户设置为准。
-export const periods = [
-  '08:30',
-  '09:20',
-  '10:20',
-  '11:10',
-  '14:30',
-  '15:20',
-  '16:20',
-  '17:10',
-  '19:30',
-  '20:20',
-  '21:10',
-]
 export function semesterStart(today = date()) {
   if (today >= '2026-08-31' && today <= '2027-01-17') return '2026-08-31'
   if (today >= '2027-01-18' && today <= '2027-07-18') return '2027-03-01'
@@ -200,10 +205,17 @@ function parseWeeks(weeks, schedule) {
 export function classesFor(weeks, schedule, start) {
   if (!start || dow(start) !== 1) return []
   const day = schedule.match(/(?:星期|周)\s*([一二三四五六日天1-7])(?!\d)/)
-  const unit = schedule.match(/(?:第|\[|(?<![\d-]))\s*(\d{1,2})(?:\s*[-~至—,，]\s*\d{1,2})?\s*(?:节|\])/)
+  const unit = schedule.match(
+    /(?:第|\[|(?<![\d-]))\s*(\d{1,2})(?:\s*[-~至—,，]\s*(\d{1,2}))?\s*(?:节|\])/,
+  )
   if (!day || !unit || !periods[Number(unit[1]) - 1]) return []
   const offset = Number(day[1]) ? Number(day[1]) - 1 : cn.indexOf(day[1].replace('天', '日'))
+  const period = Number(unit[1])
+  const lastPeriod = bells[Number(unit[2]) - 1] ? Math.max(Number(unit[2]), period) : period
   return parseWeeks(weeks, schedule).map((n) => ({
+    period,
+    lastPeriod,
+    ends: shift(start, (n - 1) * 7 + offset) + 'T' + bells[lastPeriod - 1],
     week: n,
     due: shift(start, (n - 1) * 7 + offset) + 'T' + periods[Number(unit[1]) - 1],
   }))
@@ -248,6 +260,7 @@ export function applyAcademic(db, rows) {
             ...old,
             title,
             due: r.due,
+            ends: r.ends || '',
             place: r.place || old.place,
             notes: old.notes === prev.notes ? r.notes : old.notes,
           }
@@ -257,6 +270,17 @@ export function applyAcademic(db, rows) {
         inbox: !exact,
         accept: (old?.state === 'inbox' || old?.state === 'archived') && exact,
       })
+      if (r.kind === '课程') {
+        db.put(
+          Object.assign(task, {
+            courseTerm: r.courseTerm,
+            ends: r.ends,
+            week: r.week,
+            period: r.period,
+            lastPeriod: r.lastPeriod,
+          }),
+        )
+      }
       if (exam) {
         Object.assign(task, meta)
         if (historical && task.state === 'open') {

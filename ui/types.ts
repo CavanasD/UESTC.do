@@ -1,9 +1,41 @@
+export type View = '今天' | '待办' | '收件箱' | '日历' | '课表'
+export type Setting =
+  '通用' | '账户' | 'QQ 群聊' | '成电教务' | '学习平台' | '校园公告' | '浏览器' | '智能整理'
+export type Slot = { start: string; end: string }
+export type Plan = {
+  state: string
+  priority: number
+  reason: string
+  conflict: boolean
+  conflictWith?: string
+  estimated: number
+  reserved: number
+  unscheduled: number
+  slack: number | null
+  blocks: Slot[]
+}
+export type Proposal = {
+  id: string
+  title: string
+  reason: string
+  bucket: string
+  minutes: number
+  stamp: string
+}
+export type Decision = {
+  action: 'add' | 'reschedule' | 'cancel'
+  score: number
+  reasons: string[]
+  related?: string
+  ambiguous?: boolean
+}
 export type Task = {
   id: string
   title: string
   state: string
   source: string
   due: string
+  ends?: string
   kind: string
   reminders: number[]
   place: string
@@ -15,15 +47,79 @@ export type Task = {
   examEnd?: string
   seat?: string
   series?: string
+  sequence?: number
   change?: boolean
   created: number
+  completedAt?: number
+  sent?: number
+  important?: boolean
+  minutes?: number
+  decision?: Decision
+  suggestion?: Proposal
+  deadlineOnly?: boolean
+  learning?: {
+    site: string
+    reason: string
+    state: string
+    term: string
+    due: string
+    changed: number
+  }
+  courseTerm?: string
+  period?: number
+  lastPeriod?: number
+  week?: number
+  virtual?: boolean
+  focusFor?: string
+  parentId?: string
+}
+export type Lesson = Pick<
+  Task,
+  'title' | 'due' | 'ends' | 'place' | 'course' | 'week' | 'period' | 'lastPeriod'
+> & { identity: string }
+export type Term = {
+  first: string
+  key: string
+  updated: number
+  estimated: boolean
+  lessons: Lesson[]
 }
 export type Group = { id: string; name: string; course?: string }
+export type Profile = { id: string; name: string; qq: string; custom: string; paired: boolean }
+export type AIConfig = {
+  base: string
+  protocol: string
+  model: string
+  automatic: boolean
+  checked?: number
+  detected?: string
+  elapsed?: number
+  problem?: string
+  hasKey?: boolean
+  busy?: boolean
+}
 export type AppState = {
+  epoch: string
   platform: 'darwin' | 'linux' | 'win32'
   demo: boolean
+  version: string
+  profile: string
+  profiles: Profile[]
+  preferences: {
+    theme: 'system' | 'dark' | 'light'
+    notifications: boolean
+    weekends: boolean
+    focus: boolean
+    calendar: '日' | '周' | '月' | '时间线'
+    zoom: number
+    history: boolean
+    routine: { start: number; end: number; target: number; session: number; transit: number }
+  }
   tasks: Task[]
+  lessons: Task[]
+  plan: Record<string, Plan> | null
   weq: {
+    unlocking: boolean
     groups: Group[]
     missing: string[]
     error: string
@@ -36,6 +132,33 @@ export type AppState = {
     >
   }
   bridge: { ready: boolean; checked: number; expires: number; error: string }
+  assistant: AIConfig
+  browser: { paired: boolean; last?: number; error?: string }
+  mooc: {
+    count: number
+    busy: boolean
+    connected?: boolean
+    enabled?: boolean
+    login?: boolean
+    checked?: number
+    failed?: number
+  }
+  learning: Record<
+    string,
+    {
+      last: number
+      via: string
+      connected?: boolean
+      courses: {
+        name: string
+        term: string
+        done: number
+        total: number
+        ends: string
+        closed: boolean
+      }[]
+    }
+  >
   feeds: Record<string, { url: string; keywords: string }>
   feedErrors: Record<string, string>
   checked: Record<string, number>
@@ -51,10 +174,33 @@ export type AppState = {
     event?: string
     problem?: string
   }
+  timetable: {
+    current: string
+    selected: string
+    terms: string[]
+    courses: Record<string, Term>
+    starts: Record<string, string>
+  }
   semester: string
   updateUrl: string
 }
-export type Run = (name: string, x?: any, msg?: string) => Promise<any>
+export type Run = (name: string, x?: any, message?: string, undo?: boolean) => Promise<any>
+export type AppTools = {
+  s: AppState
+  run: Run
+  view: View
+  day: string
+  now: string
+  events: Task[]
+  byId: Map<string, Task>
+  goto: (v: View, day?: string) => void
+  pick: (day: string) => void
+  edit: (task?: Partial<Task>) => void
+  settings: (t?: Setting) => void
+  search: () => void
+  organize: (ids?: string[]) => void
+  notify: (text: string, undo?: boolean) => void
+}
 declare global {
   interface Window {
     campus: { invoke: Run; on: (cb: (text?: string, source?: string) => void) => () => void }

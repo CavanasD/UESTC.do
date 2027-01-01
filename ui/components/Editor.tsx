@@ -1,0 +1,601 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  Clock3,
+  CalendarDays,
+  MapPin,
+  BookOpen,
+  Bell,
+  Flag,
+  ChevronDown,
+  Trash2,
+  ArrowUpRight,
+  Timer,
+  Repeat2,
+  Link2,
+  ArrowRight,
+  Sparkles,
+  Plus,
+  X,
+} from 'lucide-react'
+import { defaults, date, stamp, when, shift } from '../../src/dates.mjs'
+import {
+  useCampus,
+  relative,
+  timeSpan,
+  clock,
+  endOf,
+  isFixed,
+  labels,
+  stateOf,
+  retime,
+  tint,
+  duration,
+  shortcut,
+} from '../model'
+import { Close, Modal, Button, Select, Spinner } from './controls'
+import { SourceInfo } from './TaskRow'
+import type { Task } from '../types'
+const offsets = [0, 5, 10, 15, 30, 60, 90, 120, 180, 720, 1440, 2880, 4320, 10080]
+const remindLabel = (v: number) =>
+  v === 0
+    ? '准时'
+    : v % 1440 === 0
+      ? v / 1440 + ' 天前'
+      : v % 60 === 0
+        ? v / 60 + ' 小时前'
+        : v + ' 分钟前'
+const kinds = Object.keys(defaults)
+
+function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void }) {
+  const { s, goto, edit, run } = useCampus()
+  return (
+    <Modal label="课程详情" onClose={onClose} className="editor">
+      <header className="dialog-head">
+        <span className={'tag ' + tint(initial)}>课程</span>
+        <div className="grow" />
+        <Close action={onClose} />
+      </header>
+      <section className="lesson-summary">
+        <h2>{initial.course}</h2>
+        <p>
+          <CalendarDays />
+          {relative(initial.due)} {timeSpan(initial)}
+        </p>
+        <p>
+          <Clock3 />第 {initial.week} 周 · 第 {initial.period}–{initial.lastPeriod} 节
+        </p>
+        <p>
+          <MapPin />
+          {initial.place || '教室待定'}
+        </p>
+      </section>
+      <footer className="dialog-foot">
+        <button
+          className="quiet"
+          onClick={() => {
+            onClose()
+            goto('日历', initial.due.slice(0, 10))
+          }}
+        >
+          日历 <ArrowUpRight />
+        </button>
+        <div className="grow" />
+        {!s.demo && (
+          <button
+            className="plain"
+            onClick={async () => {
+              try {
+                const n = await run('useTerm', initial.courseTerm)
+                if (n != null) onClose()
+              } catch {}
+            }}
+          >
+            开启学期提醒
+          </button>
+        )}
+        <button
+          className="primary"
+          onClick={() => edit({ course: initial.course, due: initial.due })}
+        >
+          <Plus />
+          添加待办
+        </button>
+      </footer>
+    </Modal>
+  )
+}
+
+export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: () => void }) {
+  const { s, run } = useCampus()
+  const fresh = !initial.id,
+    inbox =
+      initial.state === 'inbox' &&
+      initial.decision?.action !== 'cancel' &&
+      !initial.decision?.related
+  const kind = initial.kind || '待办'
+  const [v, set] = useState<Task>(
+    () =>
+      ({
+        title: '',
+        kind,
+        course: '',
+        due: '',
+        place: '',
+        notes: '',
+        link: '',
+        important: false,
+        minutes: 0,
+        reminders: [...defaults[kind]],
+        ...initial,
+        ends: initial.examEnd || initial.ends || (fresh && isFixed(initial) ? endOf(initial) : ''),
+        examEnd: '',
+      }) as Task,
+  )
+  const [saving, wait] = useState(false),
+    [error, tell] = useState(''),
+    [remove, ask] = useState(false)
+  const [more, expand] = useState(!!initial.notes || !!initial.link || !!initial.series)
+  const [repeat, weekly] = useState(1),
+    [every, freq] = useState(1),
+    [tip, suggest] = useState<any>()
+  const [auto, smart] = useState(fresh)
+  const input = useRef<HTMLInputElement>(null)
+  const hasClock = v.due?.length === 16
+  const day = v.due?.slice(0, 10) || ''
+  const schedule = !!v.ends || isFixed(v)
+  const plan = !fresh && s.plan?.[initial.id]
+  const suggested = plan?.blocks?.[0]
+  const unchanged =
+    initial.due === v.due &&
+    initial.title === v.title &&
+    initial.course === v.course &&
+    initial.kind === v.kind &&
+    initial.notes === v.notes &&
+    initial.place === v.place &&
+    !!initial.important === !!v.important &&
+    (initial.minutes || 0) === (v.minutes || 0) &&
+    initial.link === v.link &&
+    initial.reminders?.join() === v.reminders?.join()
+  const courses = Array.from(
+    new Set([
+      ...s.tasks.map((x) => x.course),
+      ...Object.values(s.timetable.courses).flatMap((x) => x.lessons.map((t) => t.course)),
+    ]),
+  )
+    .filter(Boolean)
+    .sort()
+  const change = (data: Partial<Task>) => {
+    set((prev) => ({ ...prev, ...data }))
+    tell('')
+  }
+  const changeDate = (newDate: string) => {
+    const next = retime(v, newDate)
+    if (schedule && newDate.length === 16 && !next.ends) next.ends = endOf(next)
+    change({ due: newDate, ends: next.ends })
+  }
+  const changeKind = (name: string) => {
+    if (v.parentId) return
+    const data = { ...v, kind: name, ends: '' }
+    const ends = isFixed(data) && hasClock ? v.ends || endOf(data) : ''
+    if (name !== '课程') weekly(1)
+    change({ kind: name, ends, reminders: [...defaults[name]] })
+  }
+  useEffect(() => {
+    if (!auto || !fresh || v.title.trim().length < 3) {
+      suggest(null)
+      return
+    }
+    let stopped = false
+    suggest(null)
+    const timer = setTimeout(async () => {
+      try {
+        const result = await window.campus.invoke('analyze', { text: v.title, course: v.course })
+        if (!stopped) suggest(result[0]?.due ? result[0] : null)
+      } catch {}
+    }, 240)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [auto, v.title, v.course])
+  const apply = () => {
+    if (!tip) return
+    const kind = tip.kind === '待办' && v.kind !== '待办' ? v.kind : tip.kind
+    const scheduled = { due: tip.due, kind }
+    const previous = retime(v, tip.due)
+    change({
+      title: tip.title || v.title,
+      due: tip.due,
+      kind,
+      ends: tip.end || (isFixed(scheduled) ? previous.ends || endOf(scheduled) : ''),
+      place: tip.place || v.place,
+      reminders: kind === v.kind ? v.reminders : [...defaults[kind]],
+    })
+    smart(false)
+  }
+  const save = async (e?: FormEvent) => {
+    e?.preventDefault()
+    if (saving) return
+    if (!v.title.trim()) {
+      input.current?.focus()
+      tell('请填写标题')
+      return
+    }
+    if (v.ends && v.ends <= v.due) {
+      tell('结束时间需晚于开始时间')
+      return
+    }
+    wait(true)
+    try {
+      const data = { ...v, reminders: hasClock ? v.reminders : [], ends: v.ends || '' }
+      await run(
+        repeat > 1 ? 'repeat' : 'save',
+        { data, count: repeat, every, accept: inbox, source: fresh ? initial.source : undefined },
+        inbox ? '已加入待办' : fresh ? '已添加' : '已保存',
+        true,
+      )
+      onClose()
+    } catch (e) {
+      tell(e.message.split('Error: ').at(-1))
+    } finally {
+      wait(false)
+    }
+  }
+  const del = async (op: string) => {
+    try {
+      await run('action', { id: v.id, op }, op === 'series' ? '已删除后续课程' : '已删除', true)
+      onClose()
+    } catch {}
+  }
+  if (initial.virtual) return <ClassInfo initial={initial as Task} onClose={onClose} />
+  return (
+    <Modal label={fresh ? '新建待办' : '编辑事项'} onClose={onClose} className="editor">
+      <form
+        onSubmit={save}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+            e.preventDefault()
+            void save()
+          }
+        }}
+      >
+        <header className="dialog-head">
+          {v.parentId ? (
+            <span className="tag aqua">专注时段</span>
+          ) : (
+            <Select
+              className={'kind-picker ' + tint(v)}
+              options={kinds}
+              label="事项类型"
+              value={v.kind}
+              onChange={changeKind}
+            />
+          )}
+          {!fresh && <span className="minor">{labels[stateOf(s, initial as Task)]}</span>}
+          <div className="grow" />
+          <Button
+            label="重要"
+            aria-pressed={!!v.important}
+            className={v.important ? 'flag' : ''}
+            onClick={() => change({ important: !v.important })}
+          >
+            <Flag fill={v.important ? 'currentColor' : 'none'} />
+          </Button>
+          <Close action={onClose} />
+        </header>
+        <div className="edit-fields main-scroll">
+          <input
+            className="title-field"
+            ref={input}
+            data-focus
+            aria-label="标题"
+            placeholder="要做什么？"
+            maxLength={120}
+            value={v.title}
+            onChange={(e) => change({ title: e.target.value })}
+          />
+          {tip && auto && (tip.due !== v.due || tip.place) && (
+            <div className="smart-line">
+              <button type="button" className="link" onClick={apply}>
+                <Sparkles />
+                {relative(tip.due)} {clock(tip.due)} {tip.end && '–' + clock(tip.end)} {tip.place}
+                <ArrowRight />
+              </button>
+              <Button label="忽略建议" onClick={() => smart(false)}>
+                <X />
+              </Button>
+            </div>
+          )}
+          <div className="field date-field">
+            <CalendarDays />
+            <input
+              aria-label="日期"
+              type="date"
+              min="2000-01-01"
+              max="2099-12-31"
+              value={day}
+              onChange={(e) =>
+                changeDate(
+                  e.target.value ? e.target.value + (hasClock ? 'T' + clock(v.due) : '') : '',
+                )
+              }
+            />
+            {['今天', '明天'].map((d, i) => (
+              <button
+                type="button"
+                key={d}
+                className={'tiny' + (day === shift(date(), i) ? ' selected' : '')}
+                onClick={() => changeDate(shift(date(), i) + (hasClock ? 'T' + clock(v.due) : ''))}
+              >
+                {d}
+              </button>
+            ))}
+            <div className="grow" />
+            {v.due && (
+              <Button label="清除日期" onClick={() => changeDate('')}>
+                <X />
+              </Button>
+            )}
+          </div>
+          <div className="field time-field">
+            <Clock3 />
+            {hasClock ? (
+              <>
+                <input
+                  aria-label="时间"
+                  type="time"
+                  value={clock(v.due)}
+                  onChange={(e) => changeDate(e.target.value ? day + 'T' + e.target.value : day)}
+                />
+                {v.ends ? (
+                  <>
+                    <span>至</span>
+                    <input
+                      aria-label="结束时间"
+                      type="time"
+                      value={clock(v.ends)}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        change({
+                          ends: val ? (val <= clock(v.due) ? shift(day, 1) : day) + 'T' + val : '',
+                        })
+                      }}
+                    />
+                    {v.ends.slice(0, 10) !== day && <span className="minor">次日</span>}
+                  </>
+                ) : (
+                  !v.deadlineOnly && (
+                    <button
+                      type="button"
+                      className="tiny"
+                      onClick={() => change({ ends: when(stamp(v.due) + 3600000) })}
+                    >
+                      结束时间
+                    </button>
+                  )
+                )}
+                <div className="grow" />
+                <Button label="设为全天" onClick={() => changeDate(day)}>
+                  <X />
+                </Button>
+              </>
+            ) : (
+              <button
+                className="placeholder"
+                type="button"
+                onClick={() => changeDate((day || date()) + 'T' + (schedule ? '09:00' : '22:00'))}
+              >
+                {day ? '全天 · 添加时间' : '添加时间'}
+              </button>
+            )}
+          </div>
+          <label className="field">
+            <BookOpen />
+            <input
+              list="course-picks"
+              aria-label="课程"
+              maxLength={80}
+              placeholder="关联课程"
+              value={v.course}
+              onChange={(e) => change({ course: e.target.value })}
+            />
+          </label>
+          <datalist id="course-picks">
+            {courses.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          <label className="field">
+            <MapPin />
+            <input
+              aria-label="地点"
+              maxLength={100}
+              value={v.place}
+              placeholder="地点"
+              onChange={(e) => change({ place: e.target.value })}
+            />
+          </label>
+          {!schedule && ['待办', '考试'].includes(v.kind) && (
+            <div className="field">
+              <Timer />
+              <label>预计耗时</label>
+              <Select
+                label="预计耗时"
+                value={String(v.minutes || 0)}
+                options={Array.from(new Set([0, 15, 30, 45, 60, 90, 120, 180, 240, v.minutes || 0]))
+                  .sort((a, b) => a - b)
+                  .map(
+                    (n) =>
+                      [
+                        String(n),
+                        n
+                          ? duration(n)
+                          : plan?.estimated && !v.minutes
+                            ? '自动 · ' + duration(plan.estimated)
+                            : '自动',
+                      ] as [string, string],
+                  )}
+                onChange={(n) => change({ minutes: Number(n) })}
+              />
+            </div>
+          )}
+          {suggested && unchanged && !schedule && (
+            <div className="field slot-suggestion">
+              <Sparkles />
+              <span>
+                {relative(suggested.start)} {clock(suggested.start)}–{clock(suggested.end)}
+              </span>
+              <div className="grow" />
+              <button
+                type="button"
+                className="link"
+                onClick={async () => {
+                  try {
+                    await run('reserve', { id: initial.id, ...suggested }, '已安排专注时间', true)
+                    onClose()
+                  } catch {}
+                }}
+              >
+                安排专注
+              </button>
+            </div>
+          )}
+          {hasClock && (
+            <div className="field">
+              <Bell />
+              <div className="reminders">
+                {v.reminders.map((n) => (
+                  <button
+                    type="button"
+                    className="tiny"
+                    key={n}
+                    onClick={() => change({ reminders: v.reminders.filter((m) => m !== n) })}
+                  >
+                    {remindLabel(n)}
+                    <X />
+                  </button>
+                ))}
+                {v.reminders.length < 10 && (
+                  <Select
+                    value=""
+                    label="添加提醒"
+                    onChange={(n) =>
+                      change({ reminders: [...v.reminders, Number(n)].sort((a, b) => b - a) })
+                    }
+                  >
+                    <option value="" disabled>
+                      {v.reminders.length ? '+ 提醒' : '添加提醒'}
+                    </option>
+                    {offsets
+                      .filter((n) => !v.reminders.includes(n))
+                      .map((n) => (
+                        <option value={n} key={n}>
+                          {remindLabel(n)}
+                        </option>
+                      ))}
+                  </Select>
+                )}
+              </div>
+            </div>
+          )}
+          {fresh && v.kind === '课程' && hasClock && (
+            <div className="field">
+              <Repeat2 />
+              <Select
+                value={String(every)}
+                label="上课频率"
+                options={[
+                  ['1', '每周'],
+                  ['2', '隔周'],
+                ]}
+                onChange={(n) => freq(Number(n))}
+              />
+              <Select
+                value={String(repeat)}
+                label="重复次数"
+                options={Array.from(
+                  { length: 26 },
+                  (_, i) =>
+                    [String(i + 1), i ? '共 ' + (i + 1) + ' 次' : '单次课'] as [string, string],
+                )}
+                onChange={(n) => weekly(Number(n))}
+              />
+            </div>
+          )}
+          <button
+            type="button"
+            className="group-button"
+            aria-expanded={more}
+            onClick={() => expand(!more)}
+          >
+            <ChevronDown />
+            备注与链接
+          </button>
+          {more && (
+            <div className="extra">
+              <textarea
+                placeholder="备注"
+                rows={3}
+                aria-label="备注"
+                maxLength={1800}
+                value={v.notes}
+                onChange={(e) => change({ notes: e.target.value })}
+              />
+              <label className="field">
+                <Link2 />
+                <input
+                  aria-label="链接"
+                  placeholder="https://"
+                  value={v.link}
+                  onChange={(e) => change({ link: e.target.value })}
+                />
+              </label>
+            </div>
+          )}
+          {(!fresh || v.source) && <SourceInfo task={v} />}
+          {v.learning && <p className="minor">{v.learning.reason}</p>}
+          {error && (
+            <p role="alert" className="alert">
+              {error}
+            </p>
+          )}
+        </div>
+        <footer className="dialog-foot">
+          {remove ? (
+            <>
+              <button type="button" className="quiet" onClick={() => ask(false)}>
+                取消
+              </button>
+              <div className="grow" />
+              {v.series && (
+                <button type="button" className="plain" onClick={() => del('series')}>
+                  删除本次及后续
+                </button>
+              )}
+              <button type="button" className="primary danger" onClick={() => del('delete')}>
+                确认删除
+              </button>
+            </>
+          ) : (
+            <>
+              {!fresh && (
+                <Button label="删除" onClick={() => ask(true)}>
+                  <Trash2 />
+                </Button>
+              )}
+              <div className="grow" />
+              <button type="button" className="quiet" onClick={onClose}>
+                取消
+              </button>
+              <button type="submit" className="primary" disabled={saving}>
+                {saving && <Spinner />}
+                {inbox ? '加入待办' : '保存'}
+                <kbd>{shortcut(s.platform === 'darwin')}↵</kbd>
+              </button>
+            </>
+          )}
+        </footer>
+      </form>
+    </Modal>
+  )
+}
