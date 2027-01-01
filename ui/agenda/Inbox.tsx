@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { stamp } from '../../src/dates.mjs'
 import {
   Inbox as InboxIcon,
   ArrowRight,
@@ -19,10 +20,12 @@ import type { Task } from '../types'
 import {
   useCampus,
   origin,
+  publicationDate,
   syncTime,
   tint,
   displayKind,
   relative,
+  monthDay,
   timeSpan,
   matches,
   labels,
@@ -30,8 +33,19 @@ import {
 import { Header, Button, Empty, Select } from '../components/controls'
 import { SourceInfo } from '../components/TaskRow'
 
+function receivedAt(t: Task) {
+  const day = publicationDate(t)
+  return day ? stamp(day) : t.sent ? t.sent * 1000 : t.created
+}
+function messageDate(t: Task) {
+  const day = publicationDate(t)
+  if (!day) return syncTime(receivedAt(t))
+  return Date.now() - stamp(day) < 60 * 86400000 ? monthDay(day) : relative(day)
+}
+
 function Detail({ task: t, history }: { task: Task; history: boolean }) {
-  const { s, edit, run, byId, organize } = useCampus()
+  const { s, edit, run, byId, organize, goto } = useCampus()
+  const exam = byId.get(t.noticeFor)
   const [target, choose] = useState(t.decision?.related || '')
   const ref = byId.get(target)
   const linked = ref && ['open', 'late'].includes(ref.state) && !ref.parentId
@@ -45,14 +59,14 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
   const sources = s.tasks
     .filter((a) => a.id !== t.id && ['open', 'late'].includes(a.state) && !a.parentId)
     .sort((a, b) => Number(b.course === t.course) - Number(a.course === t.course))
-  const message = t.notes?.trim()
+  const message = !publicationDate(t) && t.notes?.trim()
   return (
     <section className="inbox-detail">
       <div className="detail-head">
         <span className={'tag ' + tint(t)}>{displayKind(t)}</span>
         <span>{origin(t)}</span>
         <div className="grow" />
-        {!history && !s.demo && (
+        {!history && !s.demo && !exam && (
           <Button label="智能整理" onClick={() => organize([t.id])}>
             <Sparkles />
           </Button>
@@ -69,7 +83,7 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
             {relative(t.due)} {timeSpan(t)}
           </p>
         )}
-        {t.course && (
+        {t.course && !exam && (
           <p>
             <BookMarked />
             {t.course}
@@ -80,6 +94,24 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
             <MapPin />
             {t.place}
           </p>
+        )}
+        {exam && (
+          <button
+            className="notice-exam"
+            onClick={() => (exam.due ? goto('日历', { id: exam.id, at: exam.due }) : edit(exam))}
+          >
+            <CalendarClock />
+            <span>
+              <strong>
+                {exam.course} · {exam.examType}
+              </strong>
+              <small>
+                {[relative(exam.due), timeSpan(exam), exam.place].filter(Boolean).join('　') ||
+                  '时间待定'}
+              </small>
+            </span>
+            <ChevronRight />
+          </button>
         )}
         {t.decision && (
           <div className="reason-list">
@@ -140,6 +172,17 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
             <Undo2 />
             恢复
           </button>
+        ) : exam ? (
+          <>
+            <div className="grow" />
+            <button
+              className="primary"
+              onClick={() => run('action', { id: t.id, op: 'dismiss' }, '已移入历史', true)}
+            >
+              <Check />
+              已阅
+            </button>
+          </>
         ) : (
           <>
             <button
@@ -178,7 +221,7 @@ export function Inbox() {
   )
   const visible = (history ? old : filter === '变更' ? queue.filter((t) => t.change) : queue)
     .filter((t) => matches(t, query))
-    .sort((a, b) => (b.sent || b.created / 1000) - (a.sent || a.created / 1000))
+    .sort((a, b) => receivedAt(b) - receivedAt(a) || b.created - a.created)
   const selected = visible.find((t) => t.id === id) || visible[0]
   const primary = visible.filter(
     (t) =>
@@ -237,9 +280,12 @@ export function Inbox() {
                 <div className="message-meta">
                   {t.source.startsWith('QQ') ? <MessageCircle /> : <BookMarked />}
                   <span>{origin(t)}</span>
-                  <time>{syncTime(t.sent ? t.sent * 1000 : t.created)}</time>
+                  <time>{messageDate(t)}</time>
                 </div>
-                <strong>{t.suggestion?.title || t.title}</strong>
+                <strong>
+                  {t.suggestion?.title ||
+                    (t.noticeFor ? t.title.replace(/^【[^】]*考试\d+】/, '') : t.title)}
+                </strong>
                 <div className="message-hint">
                   {t.change && (
                     <span className="t-change">

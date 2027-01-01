@@ -43,6 +43,8 @@ export type Task = {
   notes: string
   link: string
   course: string
+  examNotice?: {title: string; link: string}
+  noticeFor?: string
   examType?: string
   examTerm?: string
   examEnd?: string
