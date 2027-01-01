@@ -13,6 +13,7 @@ export type Plan = {
   unscheduled: number
   slack: number | null
   blocks: Slot[]
+  review?: Slot[]
 }
 export type Proposal = {
   id: string

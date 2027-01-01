@@ -106,7 +106,7 @@ function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void })
 }
 
 export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: () => void }) {
-  const { s, run } = useCampus()
+  const { s, run, organize } = useCampus()
   const fresh = !initial.id,
     inbox =
       initial.state === 'inbox' &&
@@ -147,6 +147,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
   const suggested = plan?.blocks?.[0]
   const unchanged =
     initial.due === v.due &&
+    (initial.examEnd || initial.ends || '') === v.ends &&
     initial.title === v.title &&
     initial.course === v.course &&
     initial.kind === v.kind &&
@@ -582,6 +583,11 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                 <Button label="删除" onClick={() => ask(true)}>
                   <Trash2 />
                 </Button>
+              )}
+              {!!plan?.review?.length && unchanged && (
+                <button type="button" className="link" onClick={() => organize([initial.id])}>
+                  安排复习
+                </button>
               )}
               <div className="grow" />
               <button type="button" className="quiet" onClick={onClose}>

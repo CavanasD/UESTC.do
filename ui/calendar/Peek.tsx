@@ -49,7 +49,7 @@ export function EventInspector({ children }: { children: ReactNode }) {
 
 function EventDetails({ anchor, items, close }: Selection & { close: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  const { edit, run, s, byId } = useCampus()
+  const { edit, run, s, byId, organize } = useCampus()
   const [chosen, choose] = useState(items.length > 1 ? -1 : 0)
   const stack = chosen === -1
   const event = items[stack ? 0 : chosen]
@@ -223,7 +223,7 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
               edit(parent)
             }}
           >
-            关联待办 <ArrowUpRight />
+            {parent.kind === '考试' ? '关联考试' : '关联待办'} <ArrowUpRight />
           </button>
         )}
         {item.link && !parent && (
@@ -264,6 +264,16 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
           >
             <Check />
             采用时段
+          </button>
+        ) : s.plan?.[item.id]?.review?.length ? (
+          <button
+            className="plain"
+            onClick={() => {
+              close()
+              organize([item.id])
+            }}
+          >
+            安排复习
           </button>
         ) : actionable ? (
           <button
