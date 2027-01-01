@@ -1,5 +1,5 @@
 use crate::{Decision, Message, Task, intent, time};
-use chrono::NaiveDateTime;
+use chrono::{Duration, NaiveDateTime};
 use regex::Regex;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -8,28 +8,13 @@ use std::{
 
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?:实验|作业|项目|测验|第|报告|任务|章节|习题|lab|hw)([0-9零一二三四五六七八九十两]+)",
+        r"(?:实验|作业|项目|测验|第|报告|任务|章节|习题|lab|hw)([0-9零一二三四五六七八九十两]{1,4})",
     )
     .unwrap()
 });
 fn number(s: &str) -> Option<String> {
     let v = NUMBER.captures(s)?;
-    Some(
-        v[1].chars()
-            .map(|c| match c {
-                '一' => '1',
-                '二' | '两' => '2',
-                '三' => '3',
-                '四' => '4',
-                '五' => '5',
-                '六' => '6',
-                '七' => '7',
-                '八' => '8',
-                '九' => '9',
-                _ => c,
-            })
-            .collect(),
-    )
+    Some(time::num(&v[1]).to_string())
 }
 fn grams(s: &str) -> BTreeSet<u64> {
     let c: Vec<_> = s.chars().take(70).collect();
@@ -50,6 +35,7 @@ struct Doc {
     topic: String,
     seq: Option<String>,
     due: String,
+    end: String,
     place: String,
     kind: String,
     action: String,
@@ -68,7 +54,9 @@ pub(crate) struct Index {
 impl Index {
     pub fn from_tasks(tasks: &[Task]) -> Self {
         let mut index = Index::default();
-        for t in tasks {
+        let mut ordered = tasks.iter().collect::<Vec<_>>();
+        ordered.sort_by_key(|t| t.sent);
+        for t in ordered {
             let topic = if t.signature.is_empty() {
                 intent::normalize(&t.title)
             } else {
@@ -83,6 +71,7 @@ impl Index {
                 grams: grams(&topic),
                 topic,
                 due: t.due.clone(),
+                end: t.end.clone(),
                 place: t.place.clone(),
                 action: "add".into(),
                 sent: t.sent,
@@ -114,6 +103,7 @@ impl Index {
             topic: d.signature.clone(),
             seq: number(&d.signature),
             due: d.due.clone(),
+            end: d.end.clone(),
             place: d.place.clone(),
             kind: d.kind.clone(),
             action: d.action.into(),
@@ -137,7 +127,7 @@ impl Index {
         // Containment is useful for a short assignment name repeated in a long notice.
         1.3 * common / (left + right) + 0.35 * common / left.min(right)
     }
-    pub fn link(&self, m: &Message, d: &mut Decision) {
+    pub fn link(&self, m: &Message, d: &mut Decision, now: NaiveDateTime) {
         let tokens = grams(&d.signature);
         let seq = number(&d.signature);
         let mut candidates = BTreeSet::new();
@@ -181,7 +171,7 @@ impl Index {
                 continue;
             }
             let same_date = !d.due.is_empty() && d.due == t.due;
-            let same_place = d.place.is_empty() || t.place.is_empty() || d.place == t.place;
+            let same_place = d.place.is_empty() || d.place == t.place;
             let age = m.sent.abs_diff(t.sent);
             let exact = d.signature == t.topic && !t.topic.is_empty();
             let sim = if exact {
@@ -191,8 +181,10 @@ impl Index {
             };
             let same_subject = seq.is_some() && t.seq == seq;
             let strong = exact || (sim >= 0.85 && (tokens.len() >= 4 || same_subject));
-            if same_group
+            if (same_group
+                || (same_course && same_date && exact && t.scope.is_empty() && d.action == "add"))
                 && same_place
+                && (d.end.is_empty() || d.end == t.end)
                 && strong
                 && t.action == d.action
                 && (same_date || (exact && d.due.is_empty() && t.due.is_empty() && age < 12 * 3600))
@@ -202,7 +194,9 @@ impl Index {
                 d.reasons.push("重复通知");
                 return;
             }
-            if !matches!(t.state.as_str(), "open" | "inbox") || (t.sent > m.sent && t.sent != 0) {
+            if !matches!(t.state.as_str(), "open" | "inbox" | "late")
+                || (t.sent > m.sent && t.sent != 0)
+            {
                 continue;
             }
             if !same_date
@@ -244,6 +238,24 @@ impl Index {
             if best.0 - second >= 0.095 {
                 d.related = t.id.clone();
                 d.reasons.push("关联已有事项");
+                if d.action == "reschedule"
+                    && let Some(due) = d.revision.and_then(|r| r.apply(&t.due))
+                {
+                    d.due = due;
+                    if t.due.len() == 16
+                        && let (Some(a), Some(b), Some(c)) =
+                            (time::read(&t.due), time::read(&t.end), time::read(&d.due))
+                        && b > a
+                        && b - a <= Duration::days(1)
+                    {
+                        d.end = time::fmt(c + (b - a));
+                    }
+                    d.stale = time::read(if d.end.is_empty() { &d.due } else { &d.end })
+                        .is_some_and(|x| x < now);
+                    d.reasons.retain(|r| *r != "待核对");
+                    d.reasons.push("按原时间推算");
+                    d.ambiguous = false;
+                }
                 if d.action == "add" && !t.due.is_empty() && !d.due.is_empty() && t.due != d.due {
                     d.ambiguous = true;
                     d.reasons.push("时间不一致");
@@ -281,7 +293,7 @@ pub fn continue_notice(
     if d.id != prev.id || d.fragment != 0 || d.duplicate {
         return;
     }
-    let t = time::parse(&m.text, at);
+    let t = time::parse(&time::canonical(&m.text), at);
     let place = intent::place(&m.text);
     let mut changed = false;
     if d.due.is_empty() && !t.due.is_empty() && !t.unclear {
