@@ -191,6 +191,7 @@ export type AppState = {
   updateUrl: string
 }
 export type Run = (name: string, x?: any, message?: string, undo?: boolean) => Promise<any>
+export type CalendarTarget = { id: string; at: string }
 export type AppTools = {
   s: AppState
   run: Run
@@ -199,7 +200,8 @@ export type AppTools = {
   now: string
   events: Task[]
   byId: Map<string, Task>
-  goto: (v: View, day?: string) => void
+  calendarTarget: CalendarTarget | null
+  goto: (v: View, day?: string | CalendarTarget) => void
   pick: (day: string) => void
   edit: (task?: Partial<Task>) => void
   settings: (t?: Setting) => void
