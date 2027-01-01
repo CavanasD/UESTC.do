@@ -62,6 +62,28 @@ export function visibleLearning(doc, site, courseCard) {
         })
     }
   }
+  const examLimits = (s) => {
+    const limit = s.match(/(?:考试总?时长|答题时长|限时)\s*[:：]?\s*(\d{1,3})\s*分钟/)
+    return {
+      limitMinutes: limit ? Number(limit[1]) : undefined,
+      singleAttempt:
+        /(?:仅有|只有|限|仅限|最多)\s*[一1]\s*次(?:作答|答题|考试)(?:机会)?/.test(s) || undefined,
+    }
+  }
+  // A pre-start notice can add a time limit to an existing exam. It is
+  // neither a submission receipt nor evidence of a deadline.
+  if (site === '中国大学 MOOC') {
+    const title = find(doc, 'h2')
+    if (title && title.length <= 120 && /考试|期末考|期中考/.test(title)) {
+      const intro = (doc.body.innerText || '').split('请您认真阅读以下注意事项，再开始考试')
+      if (intro.length === 2) {
+        const limits = examLimits(intro[0].slice(-380))
+        if (limits.limitMinutes || limits.singleAttempt)
+          rows.push({ title, kind: '考试', summaryOnly: true, ...limits })
+        return { course, rows, courses }
+      }
+    }
+  }
   const selectors =
     site === '中国大学 MOOC'
       ? '.learn-assessment-card,.u-quizHwListItem,.j-quizItem,.j-hwItem,.u-examListItem,.eaxmListItem'
@@ -141,6 +163,7 @@ export function visibleLearning(doc, site, courseCard) {
     rows.push({
       title,
       kind: isExam || /考试|期末考|期中考|试卷/.test(title) ? '考试' : '待办',
+      ...examLimits(info),
       due,
       label: [...new Set(badges)].join(' ').slice(0, 100),
     })
