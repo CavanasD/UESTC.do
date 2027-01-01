@@ -35,6 +35,7 @@ import {
 } from '../model'
 import { Close, Modal, Button, Select, Spinner } from './controls'
 import { SourceInfo } from './TaskRow'
+import { CourseAlerts } from './CourseAlerts'
 import type { Task } from '../types'
 const offsets = [0, 5, 10, 15, 30, 60, 90, 120, 180, 720, 1440, 2880, 4320, 10080]
 const remindLabel = (v: number) =>
@@ -48,7 +49,7 @@ const remindLabel = (v: number) =>
 const kinds = Object.keys(defaults)
 
 function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void }) {
-  const { s, goto, edit, run } = useCampus()
+  const { goto, edit } = useCampus()
   return (
     <Modal label="课程详情" onClose={onClose} className="editor">
       <header className="dialog-head">
@@ -69,6 +70,7 @@ function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void })
           <MapPin />
           {initial.place || '教室待定'}
         </p>
+        <CourseAlerts term={initial.courseTerm} />
       </section>
       <footer className="dialog-foot">
         <button
@@ -81,19 +83,6 @@ function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void })
           日历 <ArrowUpRight />
         </button>
         <div className="grow" />
-        {!s.demo && (
-          <button
-            className="plain"
-            onClick={async () => {
-              try {
-                const n = await run('useTerm', initial.courseTerm)
-                if (n != null) onClose()
-              } catch {}
-            }}
-          >
-            开启学期提醒
-          </button>
-        )}
         <button
           className="primary"
           onClick={() => edit({ course: initial.course, due: initial.due })}
