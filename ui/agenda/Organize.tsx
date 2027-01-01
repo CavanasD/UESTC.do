@@ -16,10 +16,17 @@ export function Organize({ ids, onClose }: { ids: string[]; onClose: () => void 
     .filter(
       (t) => t && ['inbox', 'open', 'late'].includes(t.state) && !['日程', '课程'].includes(t.kind),
     )
-  const local =
-    s.demo || tasks.some((t) => s.plan?.[t.id]?.blocks?.length || s.plan?.[t.id]?.unscheduled)
-  const [section, change] = useState(local ? '安排时间' : 'AI 整理')
-  const plan = s.demo || section === '安排时间'
+  const local = tasks.some((t) => s.plan?.[t.id]?.blocks?.length || s.plan?.[t.id]?.unscheduled)
+  const exams = tasks.some((t) => s.plan?.[t.id]?.review?.length)
+  const single = ids.length === 1 && exams
+  const sections = [
+    ...(local || (s.demo && !exams) ? ['安排时间'] : []),
+    ...(exams ? ['考前复习'] : []),
+    ...(s.demo || single ? [] : ['AI 整理']),
+  ]
+  const [selectedSection, change] = useState(sections[0])
+  const section = sections.includes(selectedSection) ? selectedSection : sections[0]
+  const plan = section !== 'AI 整理'
   const candidates = tasks.slice(0, 18)
   const request = async () => {
     wait(true)
@@ -47,14 +54,9 @@ export function Organize({ ids, onClose }: { ids: string[]; onClose: () => void 
     <Modal label="整理建议" className="organize" onClose={onClose}>
       <header className="dialog-head">
         <Sparkles />
-        <h2>智能整理</h2>
-        {!s.demo && local && (
-          <Tabs
-            items={['安排时间', 'AI 整理']}
-            value={section}
-            onChange={change}
-            label="整理方式"
-          />
+        <h2>{single ? '考前复习' : '智能整理'}</h2>
+        {sections.length > 1 && (
+          <Tabs items={sections} value={section} onChange={change} label="整理方式" />
         )}
         <div className="grow" />
         {!s.demo && (
@@ -68,7 +70,7 @@ export function Organize({ ids, onClose }: { ids: string[]; onClose: () => void 
         <Close action={onClose} />
       </header>
       {plan ? (
-        <PlanChoices tasks={tasks} />
+        <PlanChoices key={section} tasks={tasks} review={section === '考前复习'} />
       ) : busy ? (
         <Empty icon={<Spinner />}>正在整理 {candidates.length} 项</Empty>
       ) : (

@@ -325,6 +325,14 @@
 .block.crowded time {
   display: none;
 }
+.block.compact {
+  justify-content: center;
+  padding-block: 1px;
+  line-height: 1.28;
+}
+.block.compact > time {
+  margin-top: 0;
+}
 .block.short,
 .block.point {
   justify-content: center;
@@ -343,6 +351,19 @@
 
 .block.collision svg {
   color: var(--alert);
+}
+.block.revealed {
+  animation: reveal-event 1.45s ease-out;
+}
+@keyframes reveal-event {
+  0%,
+  34% {
+    background-color: color-mix(in srgb, var(--tint) 22%, var(--bg));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 66%, transparent);
+  }
+  100% {
+    box-shadow: inset 0 0 0 1px transparent;
+  }
 }
 .block.moving {
   opacity: 0.42;
@@ -615,12 +636,23 @@
   color: var(--muted);
 }
 .month-cell .pill.complete span,
+.day-pill.complete span,
+.stack-entry.complete span,
+.all-day .pill.complete,
+.block.complete .block-label strong,
 .agenda-line.complete strong {
   text-decoration: line-through;
   color: var(--muted);
 }
-.month-cell .pill.complete i {
+.month-cell .pill.complete i,
+.day-pill.complete i,
+.stack-entry.complete i {
   opacity: 0.45;
+}
+.cal-page .expired,
+.stack-entry.expired {
+  --tint: var(--muted);
+  color: var(--muted);
 }
 .overflow {
   color: var(--muted);
@@ -784,9 +816,6 @@
   .bar .demo-flag {
     display: none;
   }
-  .block.short .block-label time {
-    display: none;
-  }
 }
 
 .event-info {
@@ -901,10 +930,6 @@
 .stack-entry time {
   color: var(--muted);
   font-size: 11.5px;
-}
-.stack-entry.complete span {
-  text-decoration: line-through;
-  color: var(--muted);
 }
 .time-grid.resizing,
 .block .stretch {

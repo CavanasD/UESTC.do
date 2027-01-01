@@ -1,7 +1,7 @@
 import { defaultEngine } from './engine.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import { stamp, defaults, when, shift } from './dates.mjs'
+import { stamp, defaults, when, shift, canSnooze } from './dates.mjs'
 const clean = (s, n = 120) => (typeof s === 'string' ? s.trim().slice(0, n) : '')
 export function validate(d) {
   const title = clean(d.title)
@@ -285,7 +285,12 @@ export class Store {
             this.remove(item.id)
       })
     if (op === 'later' && t.state === 'open') {
-      t.alarms = [Date.now() + 600000, ...t.alarms.filter((a) => a > Date.now() + 660000)]
+      const now = Date.now()
+      if (!canSnooze(t, now)) throw Error('剩余时间不足 10 分钟')
+      const next = now + 600000
+      const remaining = t.alarms.filter((a) => a > now)
+      if (!remaining.some((a) => Math.abs(a - next) < 60000)) remaining.push(next)
+      t.alarms = remaining.sort((a, b) => a - b)
       return this.put(t)
     }
     if (op === 'accept' && t.state === 'inbox') return this.save(t, { accept: true })

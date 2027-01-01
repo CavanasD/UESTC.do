@@ -15,7 +15,7 @@ import { Engine, binaryName, planFor } from './engine.mjs'
 import { calendar, portals, syncFeed } from './sources.mjs'
 import { scheduleState, calendarLessons } from './course-cache.mjs'
 import { integration } from './integrations.mjs'
-import { seedDemo } from './demo.mjs'
+import { seedDemo, demoGrades } from './demo.mjs'
 import { Organizer } from './ai/organizer.mjs'
 import { reserve, routineFrom, standardRoutine } from './planning.mjs'
 import { date } from './dates.mjs'
@@ -36,8 +36,13 @@ export class Workspace {
     this.changed = (...args) => {
       if (this.active()) send(...args)
     }
-    this.notify = (title, body) =>
-      this.active() && !demo && this.preferences().notifications && alert(title, body)
+    this.notify = (title, body, target) => {
+      if (!this.active() || demo || !this.preferences().notifications) return false
+      const navigate = target
+        ? () => this.changed(null, 'notification', { ...target, epoch: this.epoch })
+        : undefined
+      return alert(title, body, navigate)
+    }
     this.feedErrors = {}
     this.timers = []
     this.schoolEvent = ''
@@ -57,7 +62,14 @@ export class Workspace {
       this.schoolEvent = event
       this.changed()
     }
-    this.academic = new Academic(db, this.changed, this.notify, this.school)
+    this.academic = new Academic(
+      db,
+      this.changed,
+      this.notify,
+      this.school,
+      demo ? null : safeStorage,
+    )
+    if (demo) demoGrades(db, this.academic.grades)
     this.weq = new WeQ(db, bridge, this.changed, (n) => this.inboxAlert(n), safeStorage)
     this.weq.onIdentity = (account, identity) => profiles.bind(id, account, identity)
   }
@@ -106,7 +118,7 @@ export class Workspace {
       mooc: this.study.courses.state(tasks),
       browser: this.browser.state(),
       sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
-      timetable: scheduleState(db),
+      timetable: scheduleState(db, tasks),
       semester: academic.status().semester,
       academic: { ...academic.status(), event: this.schoolEvent },
     }
@@ -117,7 +129,8 @@ export class Workspace {
     this.incoming = (this.incoming || 0) + n
     clearTimeout(this.notifyTimer)
     this.notifyTimer = setTimeout(() => {
-      if (!this.window.isFocused()) this.notify('校园收件箱', this.incoming + ' 条新事项待核对')
+      if (!this.window.isFocused())
+        this.notify('校园收件箱', this.incoming + ' 条新事项待核对', { kind: 'inbox' })
       this.incoming = 0
     }, 3000)
   }
@@ -134,7 +147,10 @@ export class Workspace {
       status.expires * 1000 - Date.now() < 3 * 86400000 &&
       db.get('expiryWarning') !== date()
     ) {
-      this.notify('WeQ 校园组件' + (status.ready ? '即将到期' : '已到期'), '请在数据源中检查更新')
+      this.notify('WeQ 校园组件' + (status.ready ? '即将到期' : '已到期'), '请在数据源中检查更新', {
+        kind: 'settings',
+        tab: 'QQ 群聊',
+      })
       db.set('expiryWarning', date())
     }
     this.changed()
@@ -190,14 +206,22 @@ export class Workspace {
               .slice(0, 3)
               .map((t) => t.title)
               .join('、')
-          : [t.due.replace('T', ' '), t.place, t.course].filter(Boolean).join('  ·  '),
+          : [
+              t.due.replace('T', ' '),
+              t.place,
+              t.course && !t.title.includes(t.course) ? t.course : '',
+            ]
+              .filter(Boolean)
+              .join('  ·  '),
+        { kind: 'reminders', ids: batch.map((r) => r.id) },
       )
     })
   }
   async refresh() {
     if (this.demo || !this.active()) return
     const { weq } = this
-    const qq = weq.state().connected && weq.available() && weq.state().groups.length
+    const state = weq.state()
+    const qq = state.connected && !state.unlocking && weq.available() && state.groups.length
     await Promise.allSettled([
       this.update(),
       this.academic.sync(true),
@@ -251,7 +275,7 @@ export class Workspace {
         return db.edit(() => db.action(x.id, x.op))
       case 'bulk':
         if (
-          !['accept', 'dismiss', 'done', 'open'].includes(x.op) ||
+          !['accept', 'dismiss', 'done', 'open', 'later'].includes(x.op) ||
           !Array.isArray(x.ids) ||
           x.ids.length > 600
         )
@@ -290,9 +314,11 @@ export class Workspace {
         db.set('preferences', prefs)
         return prefs
       }
+      case 'grades':
+        return this.academic.grades.read(x)
       case 'viewTerm':
         if (demo && !db.get('courseCache', {})[x.key]) throw Error('体验版提供两个学期')
-        return this.academic.viewTerm(x.key, !!x.force && !demo)
+        return this.academic.viewTerm(x.key, !!x.force && !demo, x.fetchClasses !== false)
       case 'open': {
         if (demo) return
         if (x?.task) {

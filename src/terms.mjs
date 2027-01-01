@@ -1,5 +1,6 @@
 import { date, dow, shift, stamp } from './dates.mjs'
 export const starts = { '2026-1': '2026-08-31', '2026-2': '2027-03-01' }
+export const alertMinutes = [-1, 0, 5, 10, 15, 30, 60]
 export const periods = [
   '08:30',
   '09:20',

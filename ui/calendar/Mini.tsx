@@ -2,14 +2,23 @@ import { useState, useEffect } from 'react'
 import { days, monthOffset, monthTitle, monday, useCampus, calendarTint, relative } from '../model'
 import { cn } from '../../src/dates.mjs'
 import { Arrows } from '../components/controls'
-export function Mini({ value, onPick }: { value: string; onPick: (d: string) => void }) {
-  const { events, now } = useCampus()
+import type { Task } from '../types'
+export function Mini({
+  value,
+  onPick,
+  events,
+}: {
+  value: string
+  onPick: (d: string) => void
+  events?: Task[]
+}) {
+  const { events: all, now } = useCampus()
   const today = now.slice(0, 10)
   const [month, select] = useState(value.slice(0, 7) + '-01')
   useEffect(() => select(value.slice(0, 7) + '-01'), [value])
   const first = monday(month)
   const marks = new Map<string, Set<string>>()
-  for (const t of events) {
+  for (const t of events ?? all) {
     const key = t.due.slice(0, 10)
     if (!marks.has(key)) marks.set(key, new Set())
     marks.get(key).add(calendarTint(t))

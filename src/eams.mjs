@@ -90,6 +90,9 @@ export function readTables(tables, start = '', selectedExam = '') {
           course,
           get(/^最终$/) || get(/^(总评成绩|最终成绩|成绩|总成绩|百分制成绩)$/),
           [semester, code, course].join('/'),
+          semester,
+          get(/^(?:学分|课程学分)$/),
+          get(/^(?:绩点|课程绩点)$/),
         ])
         continue
       }

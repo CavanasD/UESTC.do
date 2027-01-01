@@ -40,6 +40,21 @@
   border-radius: 6px;
   padding: 6px 9px;
 }
+.term-alert {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--body);
+  font-size: 13px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.term-alert .select {
+  margin-left: auto;
+}
+.lesson-summary .term-alert {
+  margin-top: 16px;
+}
 .course-scroll {
   overflow: auto;
   min-height: 0;
@@ -146,13 +161,15 @@
   margin: 0 0 15px;
   min-height: 46px;
 }
+.exam-view .line-tabs button:last-child {
+  margin-left: auto;
+}
 .exam-table > div,
 .exam-table > button {
   display: grid;
-  grid-template-columns: minmax(0, 2.5fr) minmax(110px, 1.3fr) minmax(90px, 1.6fr) minmax(
-      40px,
-      0.6fr
-    ) minmax(54px, 0.75fr);
+  grid-template-columns:
+    minmax(0, 2.5fr) minmax(110px, 1.3fr) minmax(90px, 1.6fr) minmax(40px, 0.6fr)
+    minmax(54px, 0.75fr);
   width: 100%;
   align-items: center;
   gap: 10px;
@@ -217,4 +234,42 @@
   .week-pager {
     gap: 8px;
   }
+}
+
+.grade-view {
+  padding: 4px var(--pad) 36px;
+}
+.grade-view table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.grade-view caption {
+  padding: 20px 8px;
+  text-align: left;
+}
+.grade-view caption small {
+  float: right;
+}
+.grade-view th,
+.grade-view td {
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+  padding: 15px 8px;
+  font-weight: 450;
+}
+.grade-view th:first-child {
+  text-align: left;
+  width: 55%;
+}
+.grade-view thead th {
+  padding-block: 9px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.grade-view td:last-child {
+  font-weight: 600;
+}
+.grade-view tbody tr:hover {
+  background: var(--hover-light);
 }
