@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <style>
+    :root {
+      color-scheme: light dark;
+    }
+    body {
+      margin: 0;
+      padding: 18px;
+      width: 244px;
+      font: 13px system-ui;
+      color: light-dark(#252930, #f5f6f8);
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 600;
+      font-size: 15px;
+    }
+    span {
+      margin-left: auto;
+      font-size: 12px;
+      font-weight: 400;
+      color: #738398;
+    }
+    p {
+      color: light-dark(#6a7381, #bdc5d0);
+      margin: 14px 0 12px;
+      line-height: 1.5;
+    }
+    form {
+      display: flex;
+      gap: 7px;
+    }
+    input,
+    button {
+      font: inherit;
+      border: 1px solid #8791a44d;
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+    input {
+      flex: 1;
+      min-width: 0;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 1px;
+    }
+    button {
+      border: 0;
+      background: #2367de;
+      color: white;
+      cursor: pointer;
+    }
+    [hidden] {
+      display: none;
+    }
+    button#stop {
+      color: inherit;
+      background: #808a9c20;
+    }
+  </style>
+  <header><img src="icon.png" width="24" alt="" />UESTC.do<span></span></header>
+  <p role="status"></p>
+  <form>
+    <input
+      inputmode="numeric"
+      pattern="[0-9]{8}"
+      autocomplete="off"
+      required
+      maxlength="8"
+      placeholder="八位配对码"
+    /><button>连接</button>
+  </form>
+  <button id="stop" hidden>断开连接</button>
+  <script src="popup.js"></script>
+</html>

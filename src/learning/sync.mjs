@@ -1,7 +1,8 @@
 import { alarms } from '../store.mjs'
 import { defaults, when } from '../dates.mjs'
 import { normalizeExam } from '../exams.mjs'
-import { learningPage, learningSites } from './records.mjs'
+import { learningPage } from './records.mjs'
+import { learningSites } from './sites.mjs'
 
 const writes = new WeakMap()
 export function syncLearning(db, site, input, options = {}) {

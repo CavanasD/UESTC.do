@@ -1,0 +1,55 @@
+import { syncOrigin, siteOf } from '../src/learning/sites.mjs'
+
+const storage = chrome.storage.local
+const init = storage.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
+async function post(path, body, grant) {
+  const response = await fetch(syncOrigin + path, {
+    method: 'POST',
+    redirect: 'error',
+    credentials: 'omit',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8000),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(grant ? { Authorization: 'Bearer ' + grant } : {}),
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) return null
+  return response.json()
+}
+async function handle(message, sender) {
+  await init
+  const local = sender.url === chrome.runtime.getURL('popup.html')
+  if (local && message.type === 'pair') {
+    if (!/^\d{8}$/.test(message.code)) return { error: '请输入八位配对码' }
+    const data = await post('/pair', { code: message.code })
+    if (!data?.grant) return { error: '请重新生成配对码' }
+    await storage.set({ grant: data.grant, last: null })
+    return { ok: true }
+  }
+  if (local && message.type === 'stop') {
+    await storage.clear()
+    return { ok: true }
+  }
+  if (message.type !== 'page' || !sender.tab) return {}
+  const site = siteOf(sender.url)
+  if (!site) return {}
+  const { grant } = await storage.get('grant')
+  if (!grant) return {}
+  const { rows, course, courses } = message.page
+  const top =
+    sender.frameId && site === '学习通'
+      ? sender.tab.title?.replace(/^(个人空间|课程|作业|考试|学习通)$/, '')
+      : ''
+  const result = await post('/learning', { site, course: top || course, rows, courses }, grant)
+  if (!result) return {}
+  await storage.set({ last: { site, count: result.count, at: Date.now() } })
+  return { ok: true }
+}
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  handle(message, sender)
+    .then(reply)
+    .catch(() => reply({ error: '请先打开 UESTC.do' }))
+  return true
+})
