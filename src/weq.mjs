@@ -1,4 +1,4 @@
-import { ingestMessages } from './messages.mjs'
+import { ingestMessages, forgetContext } from './messages.mjs'
 import { createHash } from 'node:crypto'
 import { statSync, watch } from 'node:fs'
 import { basename, dirname } from 'node:path'
@@ -50,6 +50,7 @@ export class WeQ {
   }
   stop() {
     this.revision++
+    forgetContext(this.db)
     clearTimeout(this.timer)
     this.timer = null
     clearInterval(this.interval)
@@ -76,6 +77,15 @@ export class WeQ {
     }
     this.interval = setInterval(run, mode === 'notices' ? 3500 : 45000)
     run()
+    // Older versions retained candidates without a message timestamp. Migrate the
+    // existing selection once; never increase the user's original lookback.
+    if (
+      mode === 'desktop' &&
+      !this.db.get('qqReviewV1') &&
+      this.db.all().some((t) => t.state === 'inbox' && !t.sent && t.source.startsWith('QQ · '))
+    ) {
+      void this.recheck().catch(() => {})
+    }
   }
   disconnect() {
     this.stop()
@@ -234,7 +244,82 @@ export class WeQ {
       ]
     })
   }
+  async recheck() {
+    const rev = this.revision
+    if (this.review && this.reviewRev === rev) return this.review
+    const { mode, groups } = this.state()
+    if (mode !== 'desktop' || !groups.length) throw Error('请先选择 WeQ 课程群')
+    const active = () => rev === this.revision
+    const requireCurrent = () => {
+      if (!active()) throw Error('连接已取消')
+    }
+    this.reviewRev = rev
+    this.review = (async () => {
+      if (this.pollingRev === rev && this.polling) await this.polling
+      requireCurrent()
+      const since = Math.floor(Date.now() / 1000) - 30 * 86400
+      const report = { checked: 0, added: 0, updated: 0 }
+      let failed
+      await this.desktop(async (client, account) => {
+        for (const g of groups) {
+          requireCurrent()
+          const group = { ...g, since: Math.max(g.since, since) }
+          const events = []
+          const visited = new Set()
+          let before = '',
+            size = 0
+          try {
+            do {
+              requireCurrent()
+              if (visited.has(before) || visited.size >= 300)
+                throw Error('群记录分页过多，请稍后重试')
+              visited.add(before)
+              const page = await client.messages(group, before)
+              requireCurrent()
+              for (const event of page.events) {
+                size += event.text.length
+                if (size > 12_000_000) throw Error('群记录过多，请缩短同步范围')
+                events.push(event)
+              }
+              before = page.next
+            } while (before)
+            report.added += await ingestMessages(
+              this.db,
+              { events },
+              account,
+              [group],
+              active,
+              report,
+            )
+          } catch (e) {
+            requireCurrent()
+            failed = e
+          }
+        }
+      })
+      requireCurrent()
+      if (failed) throw failed
+      this.db.set('qqReviewV1', { ...report, at: Date.now() })
+      this.error = ''
+      return report
+    })()
+      .catch((e) => {
+        if (active()) this.error = e.message
+        throw e
+      })
+      .finally(() => {
+        if (active()) {
+          this.review = null
+          this.changed()
+        }
+      })
+    return this.review
+  }
   async poll() {
+    if (this.review && this.reviewRev === this.revision) {
+      await this.review
+      return 0
+    }
     if (this.polling && this.pollingRev === this.revision) return this.polling
     const rev = this.revision
     this.pollingRev = rev
