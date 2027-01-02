@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { randomBytes, randomInt } from 'node:crypto'
-import { digest } from '../engine.mjs'
+import { digest } from '../keys.mjs'
 import { syncLearning, loginRequired } from './sync.mjs'
 import { sites, syncOrigin } from './sites.mjs'
 

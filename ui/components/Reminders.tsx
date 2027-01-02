@@ -1,6 +1,6 @@
 import { AlarmClock, Bell, CalendarDays } from 'lucide-react'
 import { canSnooze } from '../../src/dates.mjs'
-import { useCampus, ordered, isActive } from '../model'
+import { useCampus, ordered, isActive, relative, sharedCourseEnd } from '../model'
 import { Close, Modal } from './controls'
 import { TaskRow } from './TaskRow'
 import type { Task } from '../types'
@@ -12,6 +12,7 @@ export function Reminders({ ids, onClose }: { ids: string[]; onClose: () => void
     .filter((t): t is Task => !!t)
     .sort(ordered)
   const first = tasks[0]
+  const closing = sharedCourseEnd(tasks.map((t) => s.plan?.[t.id]?.courseEnds))
   const snooze = tasks.filter((t) => isActive(s, t) && canSnooze(t))
   const later = async () => {
     try {
@@ -23,13 +24,16 @@ export function Reminders({ ids, onClose }: { ids: string[]; onClose: () => void
     <Modal label="日程提醒" onClose={onClose} className="reminders-sheet">
       <header className="dialog-head">
         <Bell size={16} />
-        <strong>{tasks.length > 1 ? tasks.length + ' 项提醒' : '提醒'}</strong>
+        <strong>
+          {closing && relative(closing) + '结课 · '}
+          {tasks.length > 1 ? tasks.length + ' 项提醒' : '提醒'}
+        </strong>
         <div className="grow" />
         <Close action={onClose} />
       </header>
       <section className="main-scroll">
         {tasks.length ? (
-          tasks.map((t) => <TaskRow key={t.id} task={t} compact />)
+          tasks.map((t) => <TaskRow key={t.id} task={t} compact sharedEnd={closing} />)
         ) : (
           <p>事项已移除</p>
         )}

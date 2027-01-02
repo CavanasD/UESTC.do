@@ -1,7 +1,7 @@
 import { BrowserWindow, WebContentsView, session } from 'electron'
 import { join } from 'node:path'
 import { allowed, portals } from './sources.mjs'
-import { digest } from './engine.mjs'
+import { digest } from './keys.mjs'
 import { CourseSync, mooc } from './learning/course-sync.mjs'
 import { readCourse } from './learning/course-view.mjs'
 import { courseCard, courseList } from './learning/links.mjs'

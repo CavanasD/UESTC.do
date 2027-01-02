@@ -84,7 +84,7 @@ export class Store {
     return r ? JSON.parse(r.v) : other
   }
   set(k, v) {
-    if (k === 'courseCache') this.revision++
+    if (k === 'courseCache' || k.startsWith('learning:')) this.revision++
     this.db.prepare('INSERT OR REPLACE INTO kv VALUES(?,?)').run(k, JSON.stringify(v))
   }
   transaction(fn) {
@@ -155,6 +155,17 @@ export class Store {
       .all(state, wall)
       .map((row) => JSON.parse(row.body))
       .filter((t) => t.due < wall.slice(0, t.due.length))
+  }
+  learningReminders() {
+    return this.db
+      .prepare(
+        `SELECT body FROM tasks WHERE json_extract(body,'$.state')='open'
+           AND json_extract(body,'$.alarms[0]') IS NOT NULL
+           AND json_extract(body,'$.reminders[0]') IS NOT NULL
+           AND json_extract(body,'$.learning.site') IS NOT NULL`,
+      )
+      .all()
+      .map((row) => JSON.parse(row.body))
   }
   expireMessages(now) {
     const rows = this.before('inbox', when(now)).filter((t) => {

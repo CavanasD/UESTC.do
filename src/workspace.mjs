@@ -11,6 +11,7 @@ import { Portals } from './portal.mjs'
 import { courseList } from './learning/links.mjs'
 import { BrowserBridge } from './learning/bridge.mjs'
 import { advanceLearning, learningState } from './learning/sync.mjs'
+import { CourseEndAlerts } from './learning/course-end.mjs'
 import { Engine, binaryName, planFor } from './engine.mjs'
 import { calendar, portals } from './sources.mjs'
 import { Subscriptions } from './notices/subscriptions.mjs'
@@ -56,6 +57,7 @@ export class Workspace {
     if (demo) seedDemo(db)
     this.organizer = new Organizer(db, safeStorage, this.active, this.changed)
     this.study = new Portals(db, this.changed, id)
+    this.courseEndAlerts = new CourseEndAlerts(db, this.notify)
     this.browser = new BrowserBridge(db, this.changed)
     this.school = webkit
       ? new School(helper, temporary || demo, id)
@@ -195,6 +197,7 @@ export class Workspace {
         { kind: 'reminders', ids: batch.map((r) => r.id) },
       )
     })
+    this.courseEndAlerts.check(Date.now(), this.preferences())
   }
   async refresh() {
     if (this.demo || !this.active()) return

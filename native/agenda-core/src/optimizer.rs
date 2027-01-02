@@ -7,6 +7,7 @@ use std::{cmp::Reverse, collections::BTreeMap};
 pub(crate) struct Job {
     pub id: usize,
     pub deadline: i64,
+    pub preferred: i64,
     pub minutes: i64,
     pub atomic: bool,
     pub value: i64,
@@ -29,6 +30,11 @@ fn admit(jobs: &[Job], supply: &Supply) -> Vec<bool> {
     dp[0] = 0;
     let mut reached = 0;
     for (ix, j) in jobs.iter().enumerate() {
+        // A later assignment with an early course end may fill unused gaps.
+        // It must not displace a task actually due inside the planning window.
+        if j.deadline > HORIZON {
+            continue;
+        }
         let (free, longest) = supply.before(j.deadline);
         if j.atomic && j.minutes > longest {
             continue;
@@ -62,6 +68,7 @@ enum Strategy {
     Earliest,
     Balanced,
     ProtectExams,
+    BeforeClose,
 }
 
 struct Layout<'a> {
@@ -72,6 +79,7 @@ struct Layout<'a> {
     previous: [Option<usize>; DAYS],
     slots: Vec<Reservation>,
     value: i64,
+    early: i64,
     cost: i64,
 }
 impl<'a> Layout<'a> {
@@ -84,6 +92,7 @@ impl<'a> Layout<'a> {
             previous: [None; DAYS],
             slots: Vec::new(),
             value: 0,
+            early: 0,
             cost: 0,
         }
     }
@@ -147,9 +156,9 @@ impl<'a> Layout<'a> {
         let mut left = job.minutes;
         while left > 0 {
             let mut choice = None;
-            let mut best = (i64::MAX, i64::MAX);
+            let mut best = (true, i64::MAX, i64::MAX);
             for (k, &w) in self.free.iter().enumerate() {
-                if w.start >= job.deadline {
+                if w.start >= job.deadline || (job.deadline > HORIZON && w.start >= job.preferred) {
                     break;
                 }
                 let n = self.fit(job, left, w, style);
@@ -167,7 +176,7 @@ impl<'a> Layout<'a> {
                     start,
                     end: start + n,
                 };
-                let score = match style {
+                let (cost, tie) = match style {
                     Strategy::Earliest => (if n == left { 0 } else { 1 }, start),
                     Strategy::ProtectExams if align_end => (-start, 0),
                     _ => {
@@ -179,6 +188,11 @@ impl<'a> Layout<'a> {
                         (self.penalty(r, job) + pieces * 4, start)
                     }
                 };
+                let score = (
+                    style == Strategy::BeforeClose && r.end > job.preferred,
+                    cost,
+                    tie,
+                );
                 if score < best {
                     best = score;
                     choice = Some((k, r));
@@ -205,10 +219,16 @@ impl<'a> Layout<'a> {
                 );
             }
             self.cost += self.penalty(r, job);
+            if job.preferred < job.deadline && r.end <= job.preferred {
+                self.early += r.end - r.start;
+            }
             self.load[w.day()] += r.end - r.start;
             self.previous[w.day()] = Some(job.id);
             self.slots.push(r);
             left -= r.end - r.start;
+        }
+        if job.deadline > HORIZON {
+            return;
         }
         self.value += if left == 0 {
             job.value * 100
@@ -235,7 +255,13 @@ fn order_series(tasks: &[Task], jobs: &[Job], slots: &mut [Reservation]) {
             continue;
         }
         let t = &tasks[slot.id];
-        let key = (job.deadline, job.minutes, job.value, t.important);
+        let key = (
+            job.deadline,
+            job.preferred,
+            job.minutes,
+            job.value,
+            t.important,
+        );
         groups
             .entry(key)
             .or_insert_with(Vec::new)
@@ -263,18 +289,29 @@ pub(crate) fn schedule(
         return vec![];
     }
     let admitted = admit(jobs, supply);
+    let early_close = jobs.iter().any(|j| j.preferred < j.deadline);
     let mut best = Layout::new(tasks, supply, policy, load);
     for style in [
         Strategy::Balanced,
         Strategy::Earliest,
         Strategy::ProtectExams,
+        Strategy::BeforeClose,
     ] {
+        if style == Strategy::BeforeClose && !early_close {
+            continue;
+        }
         let mut layout = Layout::new(tasks, supply, policy, load);
         let mut order: Vec<_> = (0..jobs.len()).collect();
         order.sort_by_key(|&i| {
             (
+                jobs[i].deadline > HORIZON,
                 !admitted[i],
                 style == Strategy::ProtectExams && !jobs[i].atomic,
+                if style == Strategy::BeforeClose {
+                    jobs[i].preferred
+                } else {
+                    jobs[i].deadline
+                },
                 i,
             )
         });
@@ -284,7 +321,9 @@ pub(crate) fn schedule(
             }
             layout.place(&jobs[index], style)
         }
-        if (layout.value, Reverse(layout.cost)) > (best.value, Reverse(best.cost)) {
+        if (layout.value, layout.early, Reverse(layout.cost))
+            > (best.value, best.early, Reverse(best.cost))
+        {
             best = layout
         }
     }
