@@ -28,6 +28,7 @@ import { AI } from './AI'
 import { Vault } from './Vault'
 import { QQ } from './QQ'
 import { Feeds } from './Feeds'
+import { palettes } from '../../src/palettes.mjs'
 const tabs: [Setting, typeof Monitor][] = [
   ['通用', Settings2],
   ['账户', UserRound],
@@ -195,6 +196,25 @@ function Preferences() {
               run('preferences', { theme: Object.keys(theme).find((k) => theme[k] === v) })
             }
           />
+        </div>
+        <div className="palette-choices" role="radiogroup" aria-label="主题配色">
+          {Object.entries(palettes).map(([id, label]) => (
+            <label key={id}>
+              <input
+                type="radio"
+                name="palette"
+                value={id}
+                checked={id === prefs.palette}
+                onChange={() => run('preferences', { palette: id })}
+              />
+              <span data-palette={id} className="palette-sample" aria-hidden="true">
+                <i />
+                <span />
+                <Check strokeWidth={3} />
+              </span>
+              {label}
+            </label>
+          ))}
         </div>
         {(
           [

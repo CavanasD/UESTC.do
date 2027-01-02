@@ -222,6 +222,7 @@ export type AppState = {
   profiles: Profile[]
   preferences: {
     theme: 'system' | 'dark' | 'light'
+    palette: keyof typeof import('../src/palettes.mjs').palettes
     notifications: boolean
     weekends: boolean
     focus: boolean

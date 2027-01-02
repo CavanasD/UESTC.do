@@ -17,7 +17,7 @@
   pointer-events: none;
 }
 .letter {
-  background: linear-gradient(145deg, #7daeed, #326ac7);
+  background: var(--action);
   color: white;
   font-size: 16px;
   font-weight: 550;

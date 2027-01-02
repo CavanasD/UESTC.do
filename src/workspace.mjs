@@ -27,6 +27,7 @@ import { seedDemo, demoGrades, demoCatalog } from './demo.mjs'
 import { Organizer } from './ai/organizer.mjs'
 import { reserve, routineFrom, standardRoutine } from './planning.mjs'
 import { date } from './dates.mjs'
+import { validPalette } from './palettes.mjs'
 import { deadlineLabel } from './attention.mjs'
 
 const mac = process.platform === 'darwin'
@@ -188,6 +189,7 @@ export class Workspace {
     }
   }
   preferences() {
+    const saved = this.db.get('preferences', {})
     return {
       theme: 'system',
       notifications: true,
@@ -197,7 +199,8 @@ export class Workspace {
       zoom: 0,
       history: true,
       routine: standardRoutine,
-      ...this.db.get('preferences', {}),
+      ...saved,
+      palette: validPalette(saved.palette) ? saved.palette : 'campus',
     }
   }
   async state() {
@@ -427,6 +430,7 @@ export class Workspace {
       case 'preferences': {
         const prefs = this.preferences()
         if (['light', 'dark', 'system'].includes(x.theme)) prefs.theme = x.theme
+        if (validPalette(x.palette)) prefs.palette = x.palette
         if (['日', '周', '月', '时间线'].includes(x.calendar)) prefs.calendar = x.calendar
         if ([0, 44, 56, 80].includes(x.zoom)) prefs.zoom = x.zoom
         for (const key of ['notifications', 'weekends', 'focus', 'history'])

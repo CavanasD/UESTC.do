@@ -421,7 +421,7 @@ hr {
   position: absolute;
   top: 3px;
   left: 0;
-  background: light-dark(#fff, #41444d);
+  background: var(--tab, light-dark(#fff, #41444d));
   border-radius: 8px;
   box-shadow:
     0 1px 3px #1821361c,

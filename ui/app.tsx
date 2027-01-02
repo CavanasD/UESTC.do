@@ -57,6 +57,7 @@ import { colorCourses } from './calendar/colors'
 import { Settings } from './settings/Settings'
 import { Organize } from './agenda/Organize'
 import './styles/base.css'
+import './styles/themes.css'
 import './styles/agenda.css'
 import './styles/calendar.css'
 import './styles/courses.css'
@@ -442,9 +443,10 @@ function App() {
   useLayoutEffect(() => {
     if (!s) return
     document.documentElement.dataset.theme = s.preferences.theme
+    document.documentElement.dataset.palette = s.preferences.palette || 'campus'
     document.documentElement.dataset.platform = s.platform
     document.documentElement.toggleAttribute('data-continuous', s.continuousCorners)
-  }, [s?.preferences.theme, s?.platform, s?.continuousCorners])
+  }, [s?.preferences.theme, s?.preferences.palette, s?.platform, s?.continuousCorners])
   const events = useMemo(
     () =>
       s
