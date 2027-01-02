@@ -1,10 +1,14 @@
 import { validTerm } from './terms.mjs'
+import { digest } from './keys.mjs'
+import { factorValue } from './grade-evaluation.mjs'
 
 export function gradeTerm(label) {
-  const text = String(label || '').trim()
+  const text = String(label || '')
+    .normalize('NFKC')
+    .trim()
   if (validTerm(text)) return text
   const match = text.match(
-    /^(20\d\d)\s*[-–—/]\s*20\d\d(?:学年)?[\s-]*(?:第)?([123一二三])(?:学期)?$/,
+    /^(20\d\d)\s*[-–—/]\s*20\d\d\s*(?:学年)?[\s-]*(?:第\s*)?([123一二三])\s*(?:学期)?$/,
   )
   if (!match) return ''
   return match[1] + '-' + (Number(match[2]) || ' 一二三'.indexOf(match[2]))
@@ -29,8 +33,8 @@ export function bySemester(entries, current) {
   return terms
 }
 
-// A profile keeps its own book. Only the selected semester is sent to the
-// grades view. Reminders use the separate change index, never the score.
+// Read only the semesters requested by the grades view. The evaluation
+// preferences have no access to the original score or the change index.
 export class GradeBook {
   constructor(db, storage) {
     this.db = db
@@ -98,6 +102,47 @@ export class GradeBook {
     }
     return { at: snapshot.at, rows: JSON.parse(snapshot.json) }
   }
+  async report(term, scope = 'term') {
+    if (!validTerm(term) || !['term', 'year', 'all'].includes(scope)) throw Error('请选择学期')
+    const generation = this.generation
+    const terms =
+      scope === 'term'
+        ? [term]
+        : this.terms()
+            .filter((key) => scope === 'all' || key.slice(0, 4) === term.slice(0, 4))
+            .sort()
+            .reverse()
+    const choices = this.db.get('gradeWeights', {})
+    const rows = []
+    let at = 0
+    for (const key of terms) {
+      const sheet = await this.read(key)
+      if (generation !== this.generation) return null
+      if (!sheet) continue
+      at = Math.max(at, sheet.at)
+      const occurrences = new Map()
+      for (const row of sheet.rows) {
+        const name = row.course.normalize('NFKC').replace(/\s/g, '')
+        const index = occurrences.get(name) || 0
+        occurrences.set(name, index + 1)
+        const id = digest(JSON.stringify([key, name, index]))
+        rows.push({ ...row, term: key, id, choice: choices[id] })
+      }
+    }
+    return rows.length ? { rows, at } : null
+  }
+  configure(changes) {
+    if (!Array.isArray(changes) || changes.length > 2000) throw Error('请检查评估设置')
+    const choices = this.db.get('gradeWeights', {})
+    for (const { id, factor, excluded } of changes) {
+      const number = factorValue(factor)
+      if (!/^[a-f0-9]{64}$/.test(id) || number === null || typeof excluded !== 'boolean')
+        throw Error('请输入有效的成绩系数')
+      if (number === 1 && !excluded) delete choices[id]
+      else choices[id] = { factor: number, excluded }
+    }
+    this.db.set('gradeWeights', choices)
+  }
   close() {
     this.generation++
     this.current.clear()
@@ -105,5 +150,6 @@ export class GradeBook {
   clear() {
     this.close()
     this.db.set('gradeSheets', {})
+    this.db.set('gradeWeights', {})
   }
 }
