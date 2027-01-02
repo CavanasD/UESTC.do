@@ -13,6 +13,9 @@ private let app = NSApplication.shared
 // The two desktop hosts use the same visible navigation labels.
 private let statusCode = String(decoding: Data(base64Encoded: "/*STATUS*/")!, as: UTF8.self)
 private let identityCode = String(decoding: Data(base64Encoded: "/*IDENTITY*/")!, as: UTF8.self)
+private let hiddenWeChatCode = String(decoding: Data(base64Encoded: "/*WECHAT*/")!, as: UTF8.self)
+private let transcriptCode = String(decoding: Data(base64Encoded: "/*TRANSCRIPT*/")!, as: UTF8.self)
+private let fillCode = String(decoding: Data(base64Encoded: "/*FILL*/")!, as: UTF8.self)
 private let ephemeral = CommandLine.arguments.contains("--temporary")
 private let dataStore: WKWebsiteDataStore = {
   if ephemeral { return .nonPersistent() }
@@ -40,7 +43,7 @@ private func safe(_ url: URL?) -> Bool {
   return u.host == school || u.host == identity
 }
 
-private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
+private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WKScriptMessageHandlerWithReply {
   #if SCHOOL_TEST
     var fixture: String?
     var identityFixture: String?
@@ -59,9 +62,42 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
   var version = 0
   var code = 0
   var bgCode = 0
-  func makeView() -> WKWebView {
+  private var fillRequest = 0
+  private var fillReply: ((Any?, String?) -> Void)?
+  private var canFill: Bool {
+    guard let web = browser, safe(web.url), web.url?.host == identity,
+      web.url?.path == "/authserver/login", code == 200, !web.isLoading,
+      window?.isKeyWindow == true, window?.isVisible == true else { return false }
+    return true
+  }
+  private func finishFill(_ value: Any? = nil) {
+    let callback = fillReply
+    fillReply = nil
+    callback?(value, nil)
+  }
+  func userContentController(_ userContentController: WKUserContentController,
+    didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+    guard message.name == "fillLogin", message.webView === browser,
+      message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == identity,
+      message.frameInfo.securityOrigin.protocol == "https", canFill, fillReply == nil
+    else { replyHandler(nil, nil); return }
+    fillRequest += 1
+    let request = fillRequest
+    fillReply = replyHandler
+    send(["event": "fillLogin", "request": request])
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+      if self?.fillRequest == request { self?.finishFill() }
+    }
+  }
+  func makeView(interactive: Bool = false) -> WKWebView {
     let cfg = WKWebViewConfiguration()
     cfg.websiteDataStore = dataStore
+    if interactive {
+      let scripts = cfg.userContentController
+      scripts.addScriptMessageHandler(self, contentWorld: .defaultClient, name: "fillLogin")
+      scripts.addUserScript(WKUserScript(source: fillCode, injectionTime: .atDocumentStart,
+        forMainFrameOnly: true, in: .defaultClient))
+    }
     let web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1180, height: 790), configuration: cfg)
     web.navigationDelegate = self
     return web
@@ -72,7 +108,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
   }
   @objc func goHome() { startSignIn(home) }
   @objc func goAuth() { startSignIn(auth) }
-  func show(returnToApp: Bool) {
+  func show(returnToApp: Bool, authenticate: Bool) {
     self.returnToApp = self.returnToApp || returnToApp
     if let w = window {
       if browser?.isLoading == false && ((announced && returnToApp) || code >= 400 || failedLogin) {
@@ -80,7 +116,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
         fallback = false
         returnCount = 0
         retried = false
-        goHome()
+        startSignIn(authenticate ? auth : home)
       } else if announced {
         send(["event": "viewing"])
       }
@@ -96,7 +132,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     w.isReleasedWhenClosed = false
     w.delegate = self
     w.minSize = NSSize(width: 790, height: 520)
-    let web = makeView()
+    let web = makeView(interactive: true)
     let controls = NSStackView(views: [
       NSTextField(labelWithString: "成电教务   ·   登录后自动同步"), NSView(),
       NSButton(title: "教务首页", target: self, action: #selector(goHome)),
@@ -139,10 +175,11 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
         return
       }
     #endif
-    goHome()
+    startSignIn(authenticate ? auth : home)
   }
   func windowWillClose(_ notification: Notification) {
     if !announced { send(["event": "closed"]) }
+    finishFill()
     browser?.stopLoading()
     browser = nil
     window = nil
@@ -153,7 +190,22 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     _ web: WKWebView, decidePolicyFor action: WKNavigationAction,
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
-    if action.targetFrame?.isMainFrame == false {
+    if let frame = action.targetFrame, !frame.isMainFrame {
+      if let url = action.request.url, safe(url), url.host == identity,
+        url.path == "/authserver/combinedLogin.do" {
+        if web !== browser {
+          decisionHandler(.cancel)
+          return
+        }
+        web.evaluateJavaScript(hiddenWeChatCode, in: frame, in: .defaultClient) { result in
+          if case .success(let hidden) = result, hidden as? Bool == true {
+            decisionHandler(.cancel)
+          } else {
+            decisionHandler(.allow)
+          }
+        }
+        return
+      }
       decisionHandler(.allow)
       return
     }
@@ -184,6 +236,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
   }
   func webView(_ web: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
     if web === browser {
+      finishFill()
       version += 1
       window?.title = "UESTC.do · 正在加载学校页面"
     }
@@ -325,10 +378,18 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
         identityFixture = input["identity"] as? String
         reply()
     #endif
+    case "fillLogin":
+      guard let request = input["request"] as? Int, request == fillRequest,
+        fillReply != nil else { reply(false); return }
+      if let data = input["data"] as? [String: String], canFill {
+        finishFill(data)
+      } else { finishFill() }
+      reply()
     case "notices":
       notices.read(input["list"] as? String, reply)
     case "login":
-      show(returnToApp: input["returnToApp"] as? Bool == true)
+      show(returnToApp: input["returnToApp"] as? Bool == true,
+        authenticate: input["authenticate"] as? Bool == true)
       reply()
     case "close":
       window?.close()
@@ -366,6 +427,18 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
       #endif
       w.load(URLRequest(url: home))
       ready(w, 90, reply)
+    case "transcript":
+      #if SCHOOL_TEST
+        if fixture != nil { reply(false); return }
+      #endif
+      guard let w = worker, safe(w.url), w.url?.host == school,
+        w.url?.path.hasPrefix("/eams/") == true, bgCode == 200, !w.isLoading
+      else { reply(false); return }
+      w.callAsyncJavaScript("return await " + transcriptCode, arguments: [:], in: nil,
+        in: .defaultClient) { result in
+        if w === self.worker, case .success(let value) = result { reply(value) }
+        else { reply(false) }
+      }
     case "scan":
       guard let w = worker, safe(w.url), w.url?.host == school,
         w.url?.path.hasPrefix("/eams/") == true, bgCode == 200, !w.isLoading,

@@ -32,6 +32,15 @@ for (const [name, width] of [
     new Resvg(logo, { fitTo: { mode: 'width', value: width } }).render().asPng(),
   )
 await build({
+  entryPoints: ['src/vault/preload.mjs'],
+  bundle: true,
+  platform: 'browser',
+  external: ['electron'],
+  format: 'cjs',
+  target: 'chrome140',
+  outfile: 'build/fill-login.cjs',
+})
+await build({
   entryPoints: ['src/main.mjs'],
   bundle: true,
   platform: 'node',

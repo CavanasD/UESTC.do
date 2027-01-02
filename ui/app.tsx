@@ -28,7 +28,7 @@ import {
   ClipboardPen,
   Undo2,
 } from 'lucide-react'
-import type { AppState, View, Task, Setting, Run, Profile, CalendarTarget, Notice } from './types'
+import type { AppState, View, Task, Setting, Run, CalendarTarget, Notice } from './types'
 import {
   Campus,
   useCampus,
@@ -46,6 +46,7 @@ import {
 import { canOrganize } from '../src/ai/batches.mjs'
 import { date, when } from '../src/dates.mjs'
 import { Modal, Popup, MenuItem, Button, Spinner, Empty } from './components/controls'
+import { Avatar } from './components/Avatar'
 import { Editor } from './components/Editor'
 import { Reminders } from './components/Reminders'
 import { DeadlineIsland } from './components/DeadlineIsland'
@@ -79,18 +80,6 @@ type Overlay =
   | { kind: 'AI'; ids: string[] }
   | { kind: 'reminders'; ids: string[] }
 const activeWindow = () => document.hasFocus()
-function Avatar({ user }: { user: Profile }) {
-  return (
-    <span className="avatar">
-      {user.custom || user.qq ? (
-        <span className="letter">{user.name.slice(0, 1)}</span>
-      ) : (
-        <img src="logo.svg" alt="UESTC.do" />
-      )}
-      {user.paired && <i />}
-    </span>
-  )
-}
 function Rail({ addUser }: { addUser: () => void }) {
   const { view, goto, s, settings, run, organize } = useCampus()
   const [menu, open] = useState<HTMLElement>(null)
@@ -417,6 +406,8 @@ function App() {
         key = e.key.toLowerCase()
       if (!cmd || overlay) return
       if (key === 'n') edit(view === '日历' ? { due: day } : {})
+      else if (key === 'f' && document.getElementById('page-filter'))
+        document.querySelector<HTMLInputElement>('#page-filter')?.select()
       else if (key === 'k' || key === 'f') search()
       else if (key === ',') settings()
       else if (key === 'z' && toast?.undo) {

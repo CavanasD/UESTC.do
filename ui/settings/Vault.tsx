@@ -1,0 +1,369 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  ArrowUpRight,
+  ChevronLeft,
+  KeyRound,
+  LockKeyhole,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react'
+import { vaultSites } from '../../src/vault/sites.mjs'
+import type { VaultState } from '../types'
+import { useCampus } from '../model'
+import { Button, Switch, Spinner } from '../components/controls'
+import '../styles/vault.css'
+
+type Entry = VaultState['sites'][number]
+type Change = (op: string, input?: Record<string, unknown>) => Promise<void>
+
+function Master({
+  mode,
+  submit,
+  cancel,
+  busy,
+}: {
+  mode: 'change' | 'create' | 'unlock'
+  submit: Change
+  cancel: () => void
+  busy: boolean
+}) {
+  const repeat = mode !== 'unlock'
+  const [length, show] = useState(0)
+  const [issue, tell] = useState('')
+  const handle = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const form = e.currentTarget
+    const data = new FormData(form)
+    const master = String(data.get('master'))
+    if (repeat && master !== data.get('again')) {
+      tell('两次主密码不一致')
+      return
+    }
+    tell('')
+    form.reset()
+    show(0)
+    void submit(mode, { master, previous: data.get('previous') })
+  }
+  return (
+    <section className="master-panel">
+      <div className="vault-intro">
+        <span>
+          <KeyRound size={20} />
+        </span>
+        <div>
+          <strong>
+            {mode === 'create'
+              ? '创建本机密码库'
+              : mode === 'change'
+                ? '更改主密码'
+                : '密码库已锁定'}
+          </strong>
+          <small>
+            {repeat ? '至少 16 个字符，建议使用一组无关联的词。' : '解锁后可使用自动填充'}
+          </small>
+        </div>
+      </div>
+      <form className="form-area" autoComplete="off" onSubmit={handle}>
+        {mode === 'change' && (
+          <label>
+            当前主密码
+            <input
+              type="password"
+              name="previous"
+              autoComplete="off"
+              autoFocus
+              required
+              maxLength={512}
+            />
+          </label>
+        )}
+        <label>
+          <span className="row">
+            {mode === 'change' ? '新主密码' : '主密码'}
+            {repeat && length > 0 && (
+              <small className={length < 16 || length > 128 ? 'flag' : ''}>{length} 个字符</small>
+            )}
+          </span>
+          <input
+            aria-label={mode === 'change' ? '新主密码' : '主密码'}
+            autoFocus={mode !== 'change'}
+            name="master"
+            type="password"
+            autoComplete="new-password"
+            required
+            maxLength={512}
+            onInput={(e) => {
+              show(Array.from(e.currentTarget.value.normalize('NFKC').trim()).length)
+              tell('')
+            }}
+          />
+        </label>
+        {repeat && (
+          <label>
+            确认主密码
+            <input
+              name="again"
+              type="password"
+              autoComplete="new-password"
+              required
+              maxLength={512}
+              onInput={() => tell('')}
+            />
+          </label>
+        )}
+        {issue && (
+          <small className="alert" role="alert">
+            {issue}
+          </small>
+        )}
+        <div className="row end">
+          {mode === 'change' && (
+            <button type="button" className="quiet" onClick={cancel}>
+              取消
+            </button>
+          )}
+          <button
+            className="primary"
+            type="submit"
+            disabled={busy || !length || (repeat && (length < 16 || length > 128))}
+          >
+            {busy && <Spinner />}
+            {mode === 'unlock' ? '解锁' : mode === 'change' ? '更改主密码' : '创建密码库'}
+          </button>
+        </div>
+      </form>
+    </section>
+  )
+}
+
+function Site({
+  site,
+  entry,
+  busy,
+  submit,
+  cancel,
+}: {
+  site: string
+  entry?: Entry
+  busy: boolean
+  submit: Change
+  cancel: () => void
+}) {
+  const [auto, enable] = useState(entry?.auto ?? false)
+  const [deleting, confirm] = useState(false)
+  const handle = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const form = e.currentTarget
+    const data = new FormData(form)
+    form.reset()
+    void submit('save', {
+      site,
+      username: data.get('username'),
+      password: data.get('password'),
+      auto,
+    })
+  }
+  return (
+    <section>
+      <div className="vault-edit-title row">
+        <Button label="返回密码库" onClick={cancel}>
+          <ChevronLeft />
+        </Button>
+        <strong>{site}</strong>
+      </div>
+      <form className="form-area" onSubmit={handle} autoComplete="off">
+        <label>
+          平台账号
+          <input
+            name="username"
+            spellCheck={false}
+            autoComplete="off"
+            required
+            maxLength={256}
+            autoFocus
+          />
+        </label>
+        <label>
+          平台密码
+          <input
+            name="password"
+            type="password"
+            autoComplete="new-password"
+            required
+            maxLength={2048}
+          />
+        </label>
+        <div className="setting-row">
+          <div>
+            <strong>自动填充</strong>
+            <small>在应用内登录页点入账号或密码框时填入</small>
+          </div>
+          <Switch label="自动填充" value={auto} onChange={enable} />
+        </div>
+        <div className="row end">
+          {entry && (
+            <Button label="删除凭据" onClick={() => confirm(true)}>
+              <Trash2 />
+            </Button>
+          )}
+          <div className="grow" />
+          <button type="button" className="quiet" onClick={cancel}>
+            取消
+          </button>
+          <button type="submit" className="primary" disabled={busy}>
+            {entry ? '替换登录信息' : '保存'}
+          </button>
+        </div>
+      </form>
+      {deleting && (
+        <div className="setting-row">
+          <div>删除已保存的{site}登录信息？</div>
+          <button className="quiet" onClick={() => confirm(false)}>
+            取消
+          </button>
+          <button
+            className="primary danger"
+            onClick={() => submit('remove', { site })}
+            disabled={busy}
+          >
+            确认删除
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function Vault() {
+  const { run } = useCampus()
+  const [state, update] = useState<VaultState>()
+  const [busy, wait] = useState(false)
+  const [error, tell] = useState('')
+  const [page, go] = useState('')
+  const [version, refresh] = useState(0)
+  const number = useRef(0)
+  const pending = useRef(false)
+  const reset = () => {
+    tell('')
+    go('')
+    refresh((n) => n + 1)
+  }
+  const submit: Change = async (op, input) => {
+    const request = ++number.current
+    pending.current = ['unlock', 'change', 'create'].includes(op)
+    wait(true)
+    tell('')
+    try {
+      const reply = await window.campus.vault(op, input)
+      if (number.current !== request) return
+      if (reply.error) {
+        tell(reply.error)
+        return
+      }
+      update(reply.status)
+      reset()
+    } catch {
+      if (number.current === request) tell('密码库暂时不可用')
+    } finally {
+      if (number.current === request) {
+        pending.current = false
+        wait(false)
+      }
+    }
+  }
+  useEffect(() => {
+    const off = window.campus.onLock(() => {
+      number.current++
+      pending.current = false
+      wait(false)
+      reset()
+      update((s) => s && { ...s, unlocked: false, sites: [] })
+    })
+    void submit('status')
+    return () => {
+      number.current++
+      off()
+      if (pending.current) void window.campus.vault('lock')
+    }
+  }, [])
+  return (
+    <>
+      <div className="section-title">
+        <h2>密码库</h2>
+        {state?.unlocked && (
+          <button className="plain" onClick={() => submit('lock')}>
+            <LockKeyhole />
+            锁定
+          </button>
+        )}
+      </div>
+      {error && (
+        <div className="vault-error alert" role="alert">
+          {error}
+        </div>
+      )}
+      {!state ? (
+        busy && <Spinner />
+      ) : !state.unlocked || page === 'change' ? (
+        <Master
+          key={version}
+          mode={!state.created ? 'create' : state.unlocked ? 'change' : 'unlock'}
+          busy={busy}
+          submit={submit}
+          cancel={reset}
+        />
+      ) : page ? (
+        <Site
+          site={page}
+          entry={state.sites.find((e) => e.site === page)}
+          busy={busy}
+          submit={submit}
+          cancel={reset}
+        />
+      ) : (
+        <>
+          <section className="vault-list">
+            <h3>自动填充</h3>
+            {vaultSites.map((site) => {
+              const entry = state.sites.find((e) => e.site === site)
+              return (
+                <div className="setting-row" key={site}>
+                  <div>
+                    <strong>{site}</strong>
+                  </div>
+                  {entry && (
+                    <>
+                      <Switch
+                        label={site + '自动填充'}
+                        value={entry.auto}
+                        onChange={(auto) => submit('auto', { site, auto })}
+                        disabled={busy}
+                      />
+                      <Button
+                        label={'打开' + site}
+                        onClick={() => run(site === '成电教务' ? 'loginAcademic' : 'portal', site)}
+                      >
+                        <ArrowUpRight />
+                      </Button>
+                    </>
+                  )}
+                  <Button label={(entry ? '编辑' : '添加') + site} onClick={() => go(site)}>
+                    {entry ? <Pencil /> : <Plus />}
+                  </Button>
+                </div>
+              )
+            })}
+          </section>
+          <div className="vault-bottom row">
+            <small>10 分钟后自动锁定</small>
+            <div className="grow" />
+            <button className="link" onClick={() => go('change')}>
+              更改主密码
+            </button>
+          </div>
+        </>
+      )}
+    </>
+  )
+}

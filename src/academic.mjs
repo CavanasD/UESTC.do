@@ -1,5 +1,5 @@
 import { GradeBook } from './grades.mjs'
-import { readGradeHistory, readHistoryTable } from './grade-query.mjs'
+import { readGradeHistory } from './grade-query.mjs'
 import { timetableTerm } from './term-reader.mjs'
 import { validTerm } from './terms.mjs'
 import {
@@ -57,13 +57,14 @@ function collect(labels, document, activityRows, getTerm) {
       document.querySelector('#allSemesterScoreForm') ||
       (document.querySelector('#semesterGrade,form#allSemesterForm') && document.body)
     if (!root) return false
-    const button = Array.from(root.querySelectorAll('a,button,td,span,div,[role=button]')).find(
-      (el) =>
-        el.getClientRects().length &&
-        clean(el.innerText) === '所有学期成绩' &&
-        !el.closest('form,[download]') &&
-        !el.querySelector('a,button,td,span,div,[role=button]'),
-    )
+    const button = Array.from(root.querySelectorAll('a,button,td,span,div,[role=button]'))
+      .reverse()
+      .find(
+        (el) =>
+          el.getClientRects().length &&
+          [clean(el.innerText), clean(el.title)].some((t) => /^(所有|全部)学期成绩$/.test(t)) &&
+          !el.closest('form,[download]'),
+      )
     if (!button) return false
     const link = button.closest('a')?.getAttribute('href')
     if (link && !/^(?:#|javascript:)/i.test(link)) {
@@ -72,6 +73,14 @@ function collect(labels, document, activityRows, getTerm) {
         return false
     }
     const old = document.querySelector('#semesterGrade table')
+    // The first search populates the same target as the history action.
+    // Wait for it so a late response can't masquerade as the transcript.
+    if (
+      !old &&
+      document.querySelector('#semesterForm') &&
+      !clean(document.querySelector('#semesterGrade')?.innerText)
+    )
+      return false
     document.__uestcGradeTable = old?.rows[1] || old
     button.click()
     return true
@@ -90,6 +99,19 @@ function collect(labels, document, activityRows, getTerm) {
     return true
   }
   if (labels) {
+    if (labels.includes('我的成绩')) {
+      const entry = Array.from(document.querySelectorAll('a.childMenu[href]')).find(
+        (a) =>
+          a.origin === location.origin &&
+          a.pathname === '/eams/teach/grade/course/person.action' &&
+          a.getClientRects().length &&
+          !a.closest('form,[download]'),
+      )
+      if (entry) {
+        entry.click()
+        return true
+      }
+    }
     const candidates = Array.from(
       document.querySelectorAll(
         'a, [role=menuitem], [role=tab], [onclick], .menu-item, button[type=button]',
@@ -315,7 +337,11 @@ export class Academic {
       if (this.running || this.browsing) this.stopQueries()
     }
     try {
-      return await this.school.send('login', { returnToApp })
+      const state = this.status()
+      return await this.school.send('login', {
+        returnToApp,
+        authenticate: !state.enabled || !!state.expired,
+      })
     } catch (e) {
       this.signingIn = false
       throw e
@@ -360,8 +386,7 @@ export class Academic {
           })
           throw Error('请重新登录教务系统')
         }
-        await this.grades.record(entries, currentTerm(this.db))
-        if (active()) this.historyAt = Date.now()
+        await this.recordHistory(entries, active)
       })
       .finally(async () => {
         if (this.historyJob !== job) return
@@ -372,6 +397,14 @@ export class Academic {
       })
     this.browsing = this.historyJob = job
     return job
+  }
+  async recordHistory(entries, active) {
+    if (!entries.length || !active()) return
+    await this.grades.record(entries, currentTerm(this.db))
+    if (!active()) return
+    this.historyAt = Date.now()
+    if (this.grades.current.size && [...this.grades.current.values()].every((s) => s.saved))
+      this.db.set('gradeHistoryAt', this.historyAt)
   }
   stop() {
     this.signingIn = false
@@ -624,13 +657,8 @@ export class Academic {
       // also primes offline evaluation after the first successful sign-in.
       if (found.has('成绩') && !this.historyAt && valid()) {
         try {
-          if (await inspect('allGrades')) {
-            const history = await readHistoryTable(this.school, valid, true)
-            if (valid() && history.length) {
-              await this.grades.record(history, currentTerm(db))
-              if (valid()) this.historyAt = Date.now()
-            }
-          }
+          const history = await readGradeHistory(this.school, valid, true)
+          await this.recordHistory(history, valid)
         } catch {
           // An unavailable history tab can be retried from the grade view.
         }

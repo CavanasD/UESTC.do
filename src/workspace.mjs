@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { existsSync, statSync, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { Store } from './store.mjs'
+import { Vault } from './vault/index.mjs'
 import { School } from './school.mjs'
 import { ElectronSchool } from './school-electron.mjs'
 import { Academic } from './academic.mjs'
@@ -56,6 +57,10 @@ export class Workspace {
       this.engine,
     ))
     if (demo) seedDemo(db)
+    this.vault = new Vault(db, id, () => {
+      if (this.active() && !window.isDestroyed())
+        window.webContents.send('vault-locked', this.epoch)
+    })
     upgradeAssignments(db)
     this.organizer = new Organizer(db, safeStorage, this.active, this.changed)
     this.study = new Portals(db, this.changed, id)
@@ -64,6 +69,10 @@ export class Workspace {
     this.school = webkit
       ? new School(helper, temporary || demo, id)
       : new ElectronSchool(temporary || demo, id)
+    if (!demo) {
+      this.school.vault = this.vault
+      this.study.vault = this.vault
+    }
     this.notices = new Subscriptions(
       db,
       webkit ? (list) => this.school.send('notices', { list }) : readCollege,
@@ -85,7 +94,21 @@ export class Workspace {
     )
     if (demo) demoGrades(db, this.academic.grades)
     this.weq = new WeQ(db, bridge, this.changed, (n) => this.inboxAlert(n), safeStorage)
-    this.weq.onIdentity = (account, identity) => profiles.bind(id, account, identity)
+    this.weq.onIdentity = (account, identity) => {
+      if (!this.active()) return
+      profiles.bind(id, account, identity)
+      void this.updateAvatar(identity)
+    }
+  }
+  async updateAvatar(identity, force = false) {
+    if (!this.active() || this.demo) return false
+    try {
+      const changed = await this.profiles.avatars.refresh(this.id, identity, force)
+      if (changed) this.changed()
+      return changed
+    } catch {
+      return false
+    }
   }
   preferences() {
     return {
@@ -220,6 +243,7 @@ export class Workspace {
     const qq = state.connected && !state.unlocking && weq.available() && state.groups.length
     await Promise.allSettled([
       this.update(),
+      this.updateAvatar(),
       this.academic.sync(true),
       this.study.courses.refresh(),
       this.notices.refresh(),
@@ -244,6 +268,7 @@ export class Workspace {
   close() {
     if (this.closed) return
     this.closed = true
+    this.vault.close()
     this.timers.forEach(clearInterval)
     clearTimeout(this.notifyTimer)
     this.browser.close()
@@ -319,14 +344,29 @@ export class Workspace {
         const { term, scope = 'term', force } = typeof x === 'string' ? { term: x } : x
         const { academic } = this
         const cache = await academic.grades.report(term, scope)
-        if (demo || !this.active() || (cache && !force && scope === 'term')) return cache
-        if (!academic.status().enabled || academic.status().expired) return cache
+        if (!this.active()) return null
+        if (demo || (cache && !force && scope === 'term')) return cache
+        const cached = (message) => {
+          if (!cache) return null
+          const history = academic.historyAt || db.get('gradeHistoryAt')
+          const partial = scope !== 'term' && !history
+          return {
+            ...cache,
+            partial,
+            warning: partial
+              ? '仅同步了 ' + new Set(cache.rows.map((row) => row.term)).size + ' 个学期'
+              : message,
+          }
+        }
+        if (!academic.status().enabled || academic.status().expired) return cached('离线成绩')
         try {
           await academic.loadHistory(!!force)
           if (!this.active()) return null
+          if (!academic.historyAt) return cached('等待同步')
           return await academic.grades.report(term, scope)
         } catch (e) {
-          if (cache) return { ...cache, warning: e.message }
+          if (!this.active()) return null
+          if (cache) return cached('刷新失败，显示上次同步的成绩')
           throw e
         }
       }
