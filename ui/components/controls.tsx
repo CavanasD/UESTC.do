@@ -164,7 +164,7 @@ export function Header({
   controls = true,
   syncAction,
 }: {
-  title: string
+  title: ReactNode
   meta?: ReactNode
   children?: ReactNode
   controls?: boolean

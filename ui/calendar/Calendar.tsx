@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Plus,
   SlidersHorizontal,
+  ChevronDown,
   ChevronRight,
   ChevronLeft,
   ArrowUpRight,
@@ -268,17 +269,21 @@ function usePaging(period: string, move: (step: number) => void) {
 export function Calendar() {
   const { s, now, events, day, byId, pick, run, calendarTarget } = useCampus()
   const { calendar, zoom, history: showDone, weekends } = s.preferences
-  // A deep link may need a day that the saved calendar view hides.
+  // A deep link or an explicit date can point outside the saved workweek.
   const [released, release] = useState<typeof calendarTarget>(null)
+  const [temporaryDay, showDay] = useState(false)
   const target = calendarTarget === released ? null : calendarTarget
   const forceDay = target && (calendar !== '周' || (!weekends && dow(target.at.slice(0, 10)) > 5))
-  const mode = forceDay ? '日' : calendar
+  const mode = forceDay || temporaryDay ? '日' : calendar
   const choose = (calendar: string) => {
     release(calendarTarget)
+    showDay(false)
     return run('preferences', { calendar }).catch(() => {})
   }
   const [jump, tick] = useState(0)
   const [options, menu] = useState<HTMLElement>(null)
+  const headingButton = useRef<HTMLButtonElement>(null)
+  const [jumping, showDates] = useState(false)
   const physical = useMemo(
     () =>
       events
@@ -300,35 +305,63 @@ export function Calendar() {
     pick(d)
     choose('日')
   }
+  const goToDate = (d: string) => {
+    if (jumping) {
+      showDates(false)
+      headingButton.current?.focus()
+    }
+    if (calendar === '周') showDay(!weekends && dow(d) > 5)
+    pick(d)
+  }
   const page = usePaging(mode === '周' ? week : mode === '月' ? day.slice(0, 7) : day, move)
   const home = () => {
-    pick(today)
+    goToDate(today)
     tick((x) => x + 1)
   }
   const label = mode === '月' ? '个月' : mode === '日' ? '天' : '周'
   const heading = mode === '日' ? monthDay(day) + ' ' + weekDay(day) : monthTitle(day)
   const grid = mode === '日' || mode === '周'
+  const mac = s.platform === 'darwin'
+  const mod = mac ? '⌘' : 'Ctrl+'
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (
-        document.querySelector('dialog[open],.event-info,.popup') ||
-        e.metaKey ||
-        e.ctrlKey ||
-        e.shiftKey ||
+        e.defaultPrevented ||
+        document.querySelector('dialog[open],.event-info,.popup,.time-grid.dragging') ||
+        (mac ? e.ctrlKey : e.metaKey) ||
         e.altKey ||
         /INPUT|TEXTAREA|SELECT/.test((e.target as Element).tagName)
       )
         return
-      if (e.key === 'ArrowLeft') move(-1)
-      if (e.key === 'ArrowRight') move(1)
-      if (e.key.toLowerCase() === 't') home()
+      if (e.shiftKey) {
+        if (!(mac ? e.metaKey : e.ctrlKey) || e.key.toLowerCase() !== 't') return
+        showDates(true)
+      } else if (e.key === 'ArrowLeft') move(-1)
+      else if (e.key === 'ArrowRight') move(1)
+      else if (e.key.toLowerCase() === 't') home()
+      else return
+      e.preventDefault()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
   return (
     <div className="cal-page">
-      <Header title={heading}>
+      <Header
+        title={
+          <button
+            className="date-heading"
+            ref={headingButton}
+            aria-haspopup="dialog"
+            aria-expanded={jumping}
+            title={'前往日期  ' + (mac ? '⇧⌘T' : 'Ctrl+Shift+T')}
+            onClick={() => showDates(!jumping)}
+          >
+            {heading}
+            <ChevronDown />
+          </button>
+        }
+      >
         <Tabs
           value={mode}
           onChange={choose}
@@ -336,13 +369,21 @@ export function Calendar() {
           items={['日', '周', '月', '时间线']}
         />
         <div className="cal-jump">
-          <Button label={'上一' + label} onClick={() => move(-1)}>
+          <Button
+            label={'上一' + label}
+            title={'上一' + label + '  ' + mod + '←'}
+            onClick={() => move(-1)}
+          >
             <ChevronLeft />
           </Button>
-          <button onClick={home} title="今天  T">
+          <button onClick={home} title={'今天  ' + mod + 'T'}>
             今天
           </button>
-          <Button label={'下一' + label} onClick={() => move(1)}>
+          <Button
+            label={'下一' + label}
+            title={'下一' + label + '  ' + mod + '→'}
+            onClick={() => move(1)}
+          >
             <ChevronRight />
           </Button>
         </div>
@@ -350,6 +391,13 @@ export function Calendar() {
           <SlidersHorizontal />
         </Button>
       </Header>
+      {jumping && (
+        <Popup anchor={headingButton.current} width={276} onClose={() => showDates(false)}>
+          <div role="dialog" aria-label="前往日期" className="date-panel">
+            <Mini value={day} onPick={goToDate} events={physical} editable />
+          </div>
+        </Popup>
+      )}
       {options && (
         <Popup anchor={options} align="right" onClose={() => menu(null)} width={188}>
           {mode === '周' && (
