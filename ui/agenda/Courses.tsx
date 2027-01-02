@@ -37,7 +37,7 @@ import {
   labels,
 } from '../model'
 import { Header, Empty, Tabs, Button, Select, Arrows, Popup, Spinner } from '../components/controls'
-import { Grades } from './Grades'
+import { Grades, GradeRange } from './Grades'
 import { CourseAlerts } from '../components/CourseAlerts'
 import { Priority, Venue, Seat } from '../components/TaskBadges'
 import type { Lesson, Task } from '../types'
@@ -203,6 +203,8 @@ export function Courses() {
   const [tab, select] = useState('课程')
   const [busy, load] = useState(false)
   const [problem, tell] = useState('')
+  const [range, setRange] = useState('')
+  const gradeKey = range || term
   const [gradeRefresh, refreshGrades] = useState(0)
   const [readingGrades, gradeBusy] = useState(false)
   const [menu, open] = useState<HTMLElement>(null)
@@ -248,6 +250,7 @@ export function Courses() {
     )
   }, [term, tm.terms, tm.courses, tm.current, s.academic.gradeTerms, s.demo, today])
   const view = async (key: string, force = false) => {
+    if (key !== term) setRange('')
     load(true)
     tell('')
     try {
@@ -287,7 +290,8 @@ export function Courses() {
   return (
     <>
       <Header
-        title="课表"
+        title={tab === '课程' ? '课表' : tab}
+        create={tab !== '成绩'}
         syncAction={
           <Button
             label={college ? '刷新教务' : s.academic.enabled ? '重新登录教务' : '连接成电教务'}
@@ -306,13 +310,17 @@ export function Courses() {
           </Button>
         }
       >
-        <Select
-          label="选择学期"
-          className="term-select"
-          value={term}
-          onChange={view}
-          options={options}
-        />
+        {tab === '成绩' ? (
+          <GradeRange value={gradeKey} options={options} onChange={setRange} />
+        ) : (
+          <Select
+            label="选择学期"
+            className="term-select"
+            value={term}
+            onChange={view}
+            options={options}
+          />
+        )}
         <Tabs
           label="课表视图"
           value={tab}
@@ -352,7 +360,19 @@ export function Courses() {
         </Popup>
       )}
       {tab === '成绩' ? (
-        <Grades term={term} refresh={gradeRefresh} onBusy={gradeBusy} />
+        <Grades
+          term={
+            gradeKey === 'all'
+              ? term
+              : gradeKey.startsWith('year:')
+                ? gradeKey.slice(5) + '-1'
+                : gradeKey
+          }
+          scope={gradeKey === 'all' ? 'all' : gradeKey.startsWith('year:') ? 'year' : 'term'}
+          refresh={gradeRefresh}
+          retry={update}
+          onBusy={gradeBusy}
+        />
       ) : tab === '考试' ? (
         <Exams term={term} />
       ) : tab === '选课' ? (

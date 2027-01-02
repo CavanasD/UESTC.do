@@ -162,6 +162,7 @@ export function Header({
   meta,
   children,
   controls = true,
+  create = true,
   syncAction,
   filter,
 }: {
@@ -169,6 +170,7 @@ export function Header({
   meta?: ReactNode
   children?: ReactNode
   controls?: boolean
+  create?: boolean
   syncAction?: ReactNode
   filter?: { label: string; query: string; change: (text: string) => void }
 }) {
@@ -232,16 +234,18 @@ export function Header({
                 <RefreshCw className={busy || s.academic.busy ? 'spin' : ''} />
               </Button>
             ))}
-          <button
-            type="button"
-            className="primary create"
-            aria-label="新建待办"
-            title={'新建待办  ' + mod + 'N'}
-            onClick={() => edit(view === '日历' ? { due: day } : undefined)}
-          >
-            <Plus />
-            <span>新建</span>
-          </button>
+          {create && (
+            <button
+              type="button"
+              className="primary create"
+              aria-label="新建待办"
+              title={'新建待办  ' + mod + 'N'}
+              onClick={() => edit(view === '日历' ? { due: day } : undefined)}
+            >
+              <Plus />
+              <span>新建</span>
+            </button>
+          )}
         </div>
       )}
     </header>
