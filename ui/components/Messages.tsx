@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, CircleAlert, Undo2, X } from 'lucide-react'
-import type { AppTools } from '../types'
+import type { AppTools, MessageAction } from '../types'
 import { Button } from './controls'
 import '../styles/messages.css'
 
@@ -9,6 +9,7 @@ type Message = {
   id: number
   text: string
   kind: 'success' | 'error' | 'undo'
+  action?: MessageAction
   leaving?: boolean
 }
 
@@ -17,10 +18,11 @@ type Message = {
 export function useMessages() {
   const [items, set] = useState<Message[]>([])
   const serial = useRef(0)
-  const notify: AppTools['notify'] = useCallback((text, kind = 'success') => {
+  const notify: AppTools['notify'] = useCallback((text, kind = 'success', action) => {
     if (!text?.trim()) return
-    const item: Message = { id: ++serial.current, text, kind }
+    const item: Message = { id: ++serial.current, text, kind, action }
     set((all) => {
+      if (action && all.some((m) => m.action && m.text === text && !m.leaving)) return all
       const rest = all.filter((m) => m.kind !== kind || (kind !== 'undo' && m.text !== text))
       const list = [item, ...rest]
       if (list.length > 3) {
@@ -49,11 +51,11 @@ function MessageCard({
   item: Message
   undo: () => void
 }) {
-  const { id, kind, leaving, text } = item
+  const { id, kind, leaving, text, action } = item
   const [hover, point] = useState(false)
   const [focused, focus] = useState(false)
   const error = kind === 'error'
-  const until = useRef(Date.now() + (kind === 'undo' ? 6500 : error ? 5000 : 3000))
+  const until = useRef(Date.now() + (action ? 8000 : kind === 'undo' ? 6500 : error ? 5000 : 3000))
   const hardStop = useRef(Date.now() + 25000)
   useEffect(() => {
     if (leaving) {
@@ -92,6 +94,18 @@ function MessageCard({
           {error ? <CircleAlert /> : <Check />}
         </span>
         <span className="toast-text">{text}</span>
+        {action && (
+          <button
+            className="toast-action"
+            type="button"
+            onClick={() => {
+              dismiss(id)
+              action.run()
+            }}
+          >
+            {action.label}
+          </button>
+        )}
         {kind === 'undo' && (
           <button className="toast-undo" type="button" onClick={undo}>
             <Undo2 />
@@ -136,6 +150,28 @@ export function MessageStack({
     root.showPopover()
     return () => root.remove()
   }, [visible, overlay, root])
+  useLayoutEffect(() => {
+    const close = root.closest('dialog')?.querySelector('button[aria-label="关闭"]')
+    if (!close) return
+    const cards = [...root.querySelectorAll<HTMLElement>('.toast')]
+    const place = () => {
+      const button = close.getBoundingClientRect()
+      // Measure the cards, not their collapsing animated grid rows.
+      const height = cards.reduce((sum, el) => sum + Math.max(45, el.scrollHeight + 2) + 8, 0)
+      const fits = 16 + height <= button.top || root.getBoundingClientRect().left > button.right + 8
+      root.style.top = fits ? '16px' : Math.ceil(button.bottom + 8) + 'px'
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(root.parentElement)
+    for (const el of cards) observer.observe(el)
+    window.addEventListener('resize', place)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', place)
+      root.style.removeProperty('top')
+    }
+  }, [overlay, messages.items, root])
   return createPortal(
     messages.items.map((item) => (
       <MessageCard
