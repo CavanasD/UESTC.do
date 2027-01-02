@@ -4,7 +4,8 @@ import { randomBytes } from 'node:crypto'
 import { Vault } from '../src/vault/index.mjs'
 
 test('密码库只在当前用户解锁并启用相应平台时填充', async () => {
-  const master = randomBytes(24).toString('base64url')
+  const original = randomBytes(24).toString('base64url')
+  const master = 'a2R$z8Kxp!'
   const entry = {
     site: '成电教务',
     username: 'sample-account',
@@ -18,8 +19,9 @@ test('密码库只在当前用户解锁并启用相应平台时填充', async ()
     },
   }
   const vault = new Vault(db, 'first')
+  await assert.rejects(vault.command('create', { master: master.slice(1) }))
   await assert.rejects(vault.command('create', { master: 'password12345678' }))
-  await vault.command('create', { master })
+  await vault.command('create', { master: original })
   const state = await vault.command('save', entry)
   for (const value of [master, entry.username, entry.password])
     assert(!JSON.stringify([record, state]).includes(value))
@@ -28,6 +30,9 @@ test('密码库只在当前用户解锁并启用相应平台时填充', async ()
     false,
   )
   await vault.command('auto', { site: entry.site, auto: true })
+  await vault.command('change', { master, previous: original })
+  vault.lock()
+  await vault.command('unlock', { master })
   assert.equal(
     vault.fill('学习通', () => true),
     false,

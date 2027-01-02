@@ -1,5 +1,6 @@
 import { deriveKey, seal, unseal } from './crypto.mjs'
 import { vaultSites } from './sites.mjs'
+import { rateMaster } from './strength.mjs'
 
 const recordName = 'passwordVault'
 const lifetime = 10 * 60_000
@@ -96,9 +97,9 @@ export class Vault {
       if (op === 'unlock') {
         next = await this.#verify(data.master, record, version)
       } else {
-        const { strongMaster } = await import('./strength.mjs')
+        const rating = await rateMaster(data.master)
         check()
-        if (!strongMaster(data.master)) reject('请使用 16–128 个字符，避开常用词、重复和连续字符')
+        if (rating.level < 2) reject(rating.message)
         if (op === 'change') {
           old = await this.#verify(data.previous, record, version)
           check()
