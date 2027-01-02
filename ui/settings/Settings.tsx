@@ -390,7 +390,7 @@ function Account({ initial }: { initial: boolean }) {
 function Academic() {
   const { s, run, goto } = useCampus()
   const ac = s.academic,
-    connected = ac.enabled && !ac.expired
+    connected = ac.enabled && !ac.expired && !ac.verification
   const [ask, confirm] = useState(false)
   return (
     <>
@@ -410,7 +410,7 @@ function Academic() {
             </button>
           ) : (
             <button className="primary" onClick={() => run('loginAcademic')}>
-              {ac.expired ? '重新认证' : '统一身份认证'}
+              {ac.verification ? '继续验证' : ac.expired ? '重新认证' : '统一身份认证'}
               <ArrowUpRight />
             </button>
           )}
@@ -432,6 +432,7 @@ function Academic() {
         ))}
         {ac.problem && <p className="warning">{ac.problem}</p>}
         {ac.event === 'authentication' && !connected && <p className="minor">等待统一认证</p>}
+        {ac.event === 'verifying' && <p className="minor">学校正在验证浏览器</p>}
       </section>
       <div className="setting-row">
         <button className="plain" onClick={() => goto('课表')}>
