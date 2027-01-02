@@ -2,11 +2,12 @@ import { BrowserWindow, WebContentsView, session } from 'electron'
 import { join } from 'node:path'
 import { allowed, portals } from './sources.mjs'
 import { digest } from './keys.mjs'
-import { CourseSync, mooc } from './learning/course-sync.mjs'
+import { CourseSync, mooc, overview } from './learning/course-sync.mjs'
 import { readCourse } from './learning/course-view.mjs'
 import { courseCard, courseList } from './learning/links.mjs'
 import { syncLearning, loginRequired } from './learning/sync.mjs'
 import { visibleLearning } from './learning/reader.mjs'
+import { inspectionScript } from './learning/inspect.mjs'
 
 const script = (name) =>
   '(' +
@@ -131,6 +132,7 @@ export class Portals {
       try {
         const pages = []
         const shell = web.mainFrame
+        const start = web.getURL()
         const login = shell.framesInSubtree.some(
           (f) =>
             (f === shell || (name === '学习通' && f.name?.startsWith('frame_content-'))) &&
@@ -139,11 +141,16 @@ export class Portals {
         )
         for (const frame of frames()) {
           try {
-            const value = await frame.executeJavaScript(script(name))
+            const value =
+              name === mooc && frame === shell
+                ? await web.executeJavaScriptInIsolatedWorld(1001, [
+                    { code: inspectionScript(name) },
+                  ])
+                : await frame.executeJavaScript(script(name))
             if (value) pages.push(value)
           } catch {}
         }
-        if (!live()) return ''
+        if (!live() || web.getURL() !== start) return ''
         if (login || pages.some((p) => p.login)) {
           fingerprint = ''
           const status = this.db.get('learning:' + name)?.connected ? '请重新登录' : '等待登录'
@@ -233,7 +240,7 @@ export class Portals {
     win.webContents.on('will-navigate', (e) => e.preventDefault())
     win
       .loadFile(join(__dirname, 'portal.html'), { query: { name } })
-      .then(() => web.loadURL(list || (name === mooc ? url + 'home.htm#/home/spocCourse' : url)))
+      .then(() => web.loadURL(list || (name === mooc ? overview : url)))
       .catch(() => {
         if (!win.isDestroyed()) win.webContents.send('status', '连接失败，请刷新')
       })

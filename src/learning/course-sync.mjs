@@ -5,6 +5,7 @@ import { courseList } from './links.mjs'
 import { syncLearning } from './sync.mjs'
 
 export const mooc = '中国大学 MOOC'
+export const overview = 'https://www.icourse163.org/home.htm#/home/spocCourse'
 const key = 'moocFollow'
 const hour = 3600000
 
@@ -16,7 +17,7 @@ export function courseQueue(tasks, day = date(), courses = []) {
   const lists = new Map()
   const spoc = new Set()
   const overview = courses
-    .filter((c) => c.list && !c.closed && (!c.ends || c.ends >= day))
+    .filter((c) => c.list && ((!c.closed && (!c.ends || c.ends >= day)) || c.term === term))
     .map((c) => ({ course: c.name, learning: { site: mooc, list: c.list, term } }))
   for (const { learning: info, course } of [...overview, ...tasks]) {
     if (info?.site !== mooc || !info.list) continue
@@ -79,8 +80,6 @@ export class CourseSync {
     const info = this.db.get(key, {})
     const since = Date.now() - (info.checked || 0)
     if (!info.connected || (!force && (!info.enabled || info.login || since < hour))) return
-    const queue = this.queue(this.db.all())
-    if (!queue.length) return
     const job = (this.job = new AbortController())
     const active = () => !job.signal.aborted && job === this.job
     this.changed()
@@ -88,6 +87,17 @@ export class CourseSync {
       login = false,
       loaded = 0
     try {
+      const home = await this.read(overview, job.signal).catch(() => null)
+      if (!active()) return
+      if (home?.login) {
+        login = true
+        return
+      }
+      if (home?.courses?.length)
+        await syncLearning(this.db, mooc, { courses: home.courses }, { active, via: 'app' })
+      if (!active()) return
+      const queue = this.queue(this.db.all())
+      if (!queue.length && !home?.courses?.length) failed++
       for (const list of queue) {
         if (!active()) return
         try {
@@ -107,6 +117,8 @@ export class CourseSync {
           if (!loaded && failed >= 2) break
         }
       }
+    } catch {
+      failed++
     } finally {
       if (active()) {
         this.job = null
