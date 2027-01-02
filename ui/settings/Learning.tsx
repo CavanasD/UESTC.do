@@ -5,7 +5,7 @@ import { termLabel } from '../../src/terms.mjs'
 import { Switch, Spinner } from '../components/controls'
 
 export function Platforms({ browser }: { browser: () => void }) {
-  const { s, run, notify } = useCampus()
+  const { s, run, notify, promptLogin } = useCampus()
   const [ask, confirm] = useState('')
   return (
     <>
@@ -25,7 +25,7 @@ export function Platforms({ browser }: { browser: () => void }) {
           try {
             const result = await run('moocSync', { site })
             if (!result) return
-            if (result.login) notify(site + '需要重新登录', 'error')
+            if (result.login) promptLogin(site)
             else if (result.mismatch) notify('慕课学期与当前学期不符', 'error')
             else if (result.failed) notify(site + ' · 部分列表未同步', 'error')
             else notify(site + '已同步')

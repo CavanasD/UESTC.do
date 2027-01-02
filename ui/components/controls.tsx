@@ -174,14 +174,15 @@ export function Header({
   syncAction?: ReactNode
   filter?: { label: string; query: string; change: (text: string) => void }
 }) {
-  const { s, edit, search, run, view, day, notify } = useCampus()
+  const { s, edit, search, run, view, day, notify, promptLogin } = useCampus()
   const [busy, wait] = useState(false)
   const mod = shortcut(s.platform === 'darwin')
   const refresh = async () => {
     wait(true)
     try {
-      await run('refresh')
-      notify('已检查更新')
+      const result = await run('refresh')
+      if (result?.logins?.length) result.logins.forEach((site: string) => promptLogin(site))
+      else notify('已检查更新')
     } catch {
     } finally {
       wait(false)

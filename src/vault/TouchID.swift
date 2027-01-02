@@ -57,9 +57,13 @@ private func run() throws {
   else { throw Failure.invalid }
   let op = CommandLine.arguments[1]
   if op == "check" { return }
-  guard op == "enable" || op == "unlock" else { throw Failure.invalid }
   context.localizedFallbackTitle = ""
-  context.localizedReason = op == "enable" ? "为 UESTC.do 密码库启用触控 ID" : "解锁 UESTC.do 密码库"
+  switch op {
+  case "enable": context.localizedReason = "为 UESTC.do 密码库启用触控 ID"
+  case "unlock": context.localizedReason = "解锁 UESTC.do 密码库"
+  case "fill": context.localizedReason = "在 UESTC.do 中填充本次登录信息"
+  default: throw Failure.invalid
+  }
   let limit = 32 + 16_384
   var input = Data(capacity: limit + 1)
   defer { input.resetBytes(in: input.indices) }

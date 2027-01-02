@@ -265,7 +265,7 @@ function Site({
         <div className="setting-row">
           <div>
             <strong>自动填充</strong>
-            <small>在应用内登录页点入账号或密码框时填入</small>
+            <small>点空白账号或密码框填入</small>
           </div>
           <Switch label="自动填充" value={auto} onChange={enable} />
         </div>
@@ -402,7 +402,11 @@ export function Vault() {
                     {!state.device.available ? (
                       <small>设备验证暂不可用</small>
                     ) : (
-                      state.device.sessionOnly && <small>重启应用后首次解锁需用主密码</small>
+                      <small>
+                        {state.device.sessionOnly
+                          ? '支持登录填充，重启后先用主密码解锁'
+                          : '密码库锁定时也可验证填充'}
+                      </small>
                     )}
                   </div>
                 </div>

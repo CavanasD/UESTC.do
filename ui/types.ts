@@ -223,6 +223,7 @@ export type AppState = {
 export type Run = (name: string, x?: any, message?: string, undo?: boolean) => Promise<any>
 export type Notice = { epoch: string } & (
   | { kind: 'reminders'; ids: string[] }
+  | { kind: 'login'; site: string }
   | { kind: 'inbox' | 'today' }
   | { kind: 'settings'; tab: Setting }
 )
@@ -242,8 +243,10 @@ export type AppTools = {
   settings: (t?: Setting) => void
   search: () => void
   organize: (ids?: string[]) => void
-  notify: (text: string, kind?: 'success' | 'error' | 'undo') => void
+  notify: (text: string, kind?: 'success' | 'error' | 'undo', action?: MessageAction) => void
+  promptLogin: (site: string) => void
 }
+export type MessageAction = { label: string; run: () => void }
 declare global {
   interface Window {
     campus: {

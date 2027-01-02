@@ -75,6 +75,19 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     fillReply = nil
     callback?(value, nil)
   }
+  private func cancelFill() {
+    guard fillReply != nil else { return }
+    send(["event": "cancelFill", "request": fillRequest])
+    finishFill()
+  }
+  private func completeFill(_ request: Int, _ data: [String: String], attempts: Int = 10) {
+    guard fillRequest == request, fillReply != nil else { return }
+    if canFill { finishFill(data); return }
+    guard attempts > 0, window?.isVisible == true else { finishFill(); return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
+      self?.completeFill(request, data, attempts: attempts - 1)
+    }
+  }
   func userContentController(_ userContentController: WKUserContentController,
     didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
     guard message.name == "fillLogin", message.webView === browser,
@@ -85,8 +98,8 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     let request = fillRequest
     fillReply = replyHandler
     send(["event": "fillLogin", "request": request])
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-      if self?.fillRequest == request { self?.finishFill() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 65) { [weak self] in
+      if self?.fillRequest == request { self?.cancelFill() }
     }
   }
   func makeView(interactive: Bool = false) -> WKWebView {
@@ -179,7 +192,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
   }
   func windowWillClose(_ notification: Notification) {
     if !announced { send(["event": "closed"]) }
-    finishFill()
+    cancelFill()
     browser?.stopLoading()
     browser = nil
     window = nil
@@ -236,7 +249,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
   }
   func webView(_ web: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
     if web === browser {
-      finishFill()
+      cancelFill()
       version += 1
       window?.title = "UESTC.do · 正在加载学校页面"
     }
@@ -381,8 +394,8 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     case "fillLogin":
       guard let request = input["request"] as? Int, request == fillRequest,
         fillReply != nil else { reply(false); return }
-      if let data = input["data"] as? [String: String], canFill {
-        finishFill(data)
+      if let data = input["data"] as? [String: String] {
+        completeFill(request, data)
       } else { finishFill() }
       reply()
     case "notices":
