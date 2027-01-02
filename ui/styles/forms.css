@@ -62,7 +62,6 @@
 .dialog-foot {
   flex: none;
   padding: 13px 20px;
-  border-top: 1px solid var(--line);
 }
 .dialog-foot .primary {
   padding-inline: 15px;
@@ -96,11 +95,14 @@
 }
 .field {
   min-height: 43px;
+  border-radius: 10px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  transition: background 0.16s;
   display: flex;
   align-items: center;
   gap: 10px;
   color: var(--body);
-  border-bottom: 1px solid var(--faint);
   font-size: 13px;
 }
 .field > svg,
@@ -110,6 +112,9 @@
   width: 16px;
   margin-right: 3px;
   stroke-width: 1.65;
+}
+.field:focus-within {
+  background: var(--wash);
 }
 .field:focus-within > svg {
   color: var(--accent);
@@ -288,10 +293,12 @@
   display: flex;
   gap: 12px;
   align-items: center;
-  padding: 0 18px;
+  padding: 0 14px;
+  margin: 7px;
+  border-radius: 14px;
+  background: var(--wash);
   height: 58px;
   flex: none;
-  border-bottom: 1px solid var(--line);
 }
 .search-input svg {
   color: var(--quiet);
@@ -365,8 +372,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--faint);
+  padding: 12px;
+  margin: 5px 0;
+  background: var(--wash);
+  border-radius: 12px;
 }
 .proposal > div {
   min-width: 0;
@@ -402,9 +411,11 @@
   width: 162px;
   flex: none;
   background: var(--rail);
-  border-right: 1px solid var(--line);
   gap: 2px;
-  padding: 19px 11px 15px;
+  padding: 12px 9px 13px;
+  margin: 7px 0 7px 7px;
+  border-radius: 15px;
+  overflow-y: auto;
 }
 .setting-nav h2 {
   height: 36px;
@@ -413,7 +424,7 @@
   margin-bottom: 8px;
 }
 .setting-nav button {
-  height: 35px;
+  min-height: 34px;
   padding: 0 11px;
   display: flex;
   gap: 11px;
@@ -445,10 +456,11 @@
   padding: 0 6px;
   font-size: 11px;
   color: var(--quiet);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  margin-top: 10px;
 }
 .setting-pane {
-  padding: 17px 21px 30px 27px;
+  padding: 17px 24px 28px;
   animation: page-in 0.19s var(--ease);
 }
 .section-title {
@@ -474,12 +486,10 @@
   top: 17px;
 }
 .setting-pane section {
-  padding: 9px 0 14px;
-  border-bottom: 1px solid var(--line);
+  padding: 12px 16px;
+  background: var(--wash);
+  border-radius: 15px;
   margin-bottom: 8px;
-}
-.setting-pane section:last-child {
-  border-bottom: 0;
 }
 .setting-pane section h3 {
   margin-bottom: 12px;

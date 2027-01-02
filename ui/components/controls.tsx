@@ -162,13 +162,17 @@ export function Header({
   meta,
   children,
   controls = true,
+  create = true,
   syncAction,
+  filter,
 }: {
   title: ReactNode
   meta?: ReactNode
   children?: ReactNode
   controls?: boolean
+  create?: boolean
   syncAction?: ReactNode
+  filter?: { label: string; query: string; change: (text: string) => void }
 }) {
   const { s, edit, search, run, view, day, notify } = useCampus()
   const [busy, wait] = useState(false)
@@ -192,9 +196,33 @@ export function Header({
       {children}
       {controls && (
         <div className="bar-actions">
-          <Button label={'搜索  ' + mod + 'K'} onClick={search}>
-            <Search />
-          </Button>
+          {filter ? (
+            <label className="search-box">
+              <Search />
+              <input
+                id="page-filter"
+                aria-label={filter.label}
+                placeholder={filter.label}
+                value={filter.query}
+                onChange={(e) => filter.change(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    if (filter.query) filter.change('')
+                    else e.currentTarget.blur()
+                  }
+                }}
+              />
+              {filter.query && (
+                <Button label="清空搜索" onClick={() => filter.change('')}>
+                  <X />
+                </Button>
+              )}
+            </label>
+          ) : (
+            <Button label={'搜索  ' + mod + 'K'} onClick={search}>
+              <Search />
+            </Button>
+          )}
           {!s.demo &&
             (syncAction ?? (
               <Button
@@ -206,16 +234,18 @@ export function Header({
                 <RefreshCw className={busy || s.academic.busy ? 'spin' : ''} />
               </Button>
             ))}
-          <button
-            type="button"
-            className="primary create"
-            aria-label="新建待办"
-            title={'新建待办  ' + mod + 'N'}
-            onClick={() => edit(view === '日历' ? { due: day } : undefined)}
-          >
-            <Plus />
-            <span>新建</span>
-          </button>
+          {create && (
+            <button
+              type="button"
+              className="primary create"
+              aria-label="新建待办"
+              title={'新建待办  ' + mod + 'N'}
+              onClick={() => edit(view === '日历' ? { due: day } : undefined)}
+            >
+              <Plus />
+              <span>新建</span>
+            </button>
+          )}
         </div>
       )}
     </header>

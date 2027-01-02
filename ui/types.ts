@@ -1,6 +1,11 @@
 export type View = '今天' | '待办' | '收件箱' | '日历' | '课表'
 export type Setting =
-  '通用' | '账户' | 'QQ 群聊' | '成电教务' | '学习平台' | '校园公告' | '浏览器' | '智能整理'
+  '通用' | '账户' | 'QQ 群聊' | '成电教务' | '学习平台' | '校园公告' | '浏览器' | '智能整理' | '密码库'
+export type VaultState = {
+  created:boolean
+  unlocked:boolean
+  sites:{site:string;auto:boolean}[]
+}
 export type Slot = { start: string; end: string }
 export type Plan = {
   state: string
@@ -97,7 +102,11 @@ export type Term = {
   lessons: Lesson[]
 }
 export type Group = { id: string; name: string; course?: string }
-export type Profile = { id: string; name: string; qq: string; custom: string; paired: boolean }
+export type Profile = { id: string; name: string; qq: string; custom: string; paired: boolean
+  avatarAt:number
+  frame:'auto'|'none'|'ginkgo'|'orbit'|'aurora'
+  framed:boolean
+}
 export type AIConfig = {
   base: string
   protocol: string
@@ -228,6 +237,8 @@ declare global {
   interface Window {
     campus: {
       invoke: Run
+      vault:(operation:string,input?: Record<string,unknown>)=>Promise<{status?:VaultState; error?:string}>
+      onLock:(callback:()=>void)=>()=>void
       on: (cb: (text?: string, source?: string, target?: Notice) => void) => () => void
     }
   }

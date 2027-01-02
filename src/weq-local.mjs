@@ -74,7 +74,10 @@ class LocalSession {
     if (!Array.isArray(accounts) || accounts.length !== 1 || !accounts[0].configId)
       throw Error('请在 WeQ 将专用令牌仅只读授权给当前一个账号')
     const { configId, open, uin, displayName } = accounts[0]
+    const { avatarUrl, avatar, avatarPendant, pendant, pendantUrl } = accounts[0]
     this.identity = {
+      picture: avatarUrl || avatar,
+      pendant: pendantUrl || avatarPendant || pendant,
       qq: /^[1-9]\d{4,11}$/.test(String(uin)) ? String(uin) : '',
       nickname: typeof displayName === 'string' ? displayName.trim().slice(0, 32) : '',
     }

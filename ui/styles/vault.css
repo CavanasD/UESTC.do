@@ -1,0 +1,48 @@
+.vault-intro {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 19px;
+}
+.vault-intro > span {
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  width: 40px;
+  height: 40px;
+  color: var(--accent);
+  background: var(--active);
+}
+.vault-intro strong {
+  font-weight: 560;
+  font-size: 14px;
+}
+.vault-intro small {
+  display: block;
+  margin-top: 3px;
+}
+.master-panel form .row span,
+.master-panel label small {
+  margin-left: auto;
+}
+.vault-edit-title {
+  margin: 0 0 15px -6px;
+  gap: 3px;
+}
+.vault-edit-title strong {
+  font-size: 14px;
+}
+.vault-list .setting-row {
+  min-height: 54px;
+}
+.vault-list .setting-row .icon svg {
+  width: 16px;
+  height: 16px;
+}
+.vault-bottom {
+  padding: 4px 10px;
+}
+.vault-error {
+  font-size: 12px;
+  margin-bottom: 10px;
+}

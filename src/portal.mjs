@@ -1,3 +1,4 @@
+import { bindLogin, fillPreferences } from './vault/electron.mjs'
 import { BrowserWindow, WebContentsView, session } from 'electron'
 import { join } from 'node:path'
 import { allowed, portals } from './sources.mjs'
@@ -96,9 +97,16 @@ export class Portals {
     })
     const partition = this.partition(name)
     const view = new WebContentsView({
-      webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false },
+      webPreferences: {
+        partition,
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        ...(this.vault && fillPreferences(name)),
+      },
     })
     const web = view.webContents
+    if (this.vault) bindLogin(web, win, name, this.vault)
     const siteSession = web.session
     siteSession.setPermissionRequestHandler((_a, _b, cb) => cb(false))
     siteSession.setPermissionCheckHandler(() => false)

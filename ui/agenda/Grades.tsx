@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
-import { GraduationCap, RotateCcw } from 'lucide-react'
-import { useCampus, syncTime, errorText } from '../model'
-import { Empty, Spinner, Tabs, Select, Button } from '../components/controls'
+import { GraduationCap, RotateCcw, SlidersHorizontal, List, CloudOff } from 'lucide-react'
+import { useCampus, syncTime, errorText, groupBy } from '../model'
+import { Empty, Spinner, Select, Button } from '../components/controls'
 import { numericGrade, factorValue, weightedAverage } from '../../src/grade-evaluation.mjs'
 import { termLabel } from '../../src/terms.mjs'
 
@@ -16,17 +16,55 @@ type Row = {
   category?: string
   choice?: Rule
 }
-type Sheet = { at: number; rows: Row[]; warning?: string }
-type Props = { term: string; refresh: number; onBusy: (active: boolean) => void }
+type Sheet = { at: number; rows: Row[]; warning?: string; partial?: boolean }
+type Props = {
+  term: string
+  scope: 'term' | 'year' | 'all'
+  refresh: number
+  retry: () => void
+  onBusy: (active: boolean) => void
+}
 const base: Rule = { factor: 1, excluded: false }
 const scoreText = (v: number | null) =>
   v == null ? '—' : (Math.round(Number((v * 100).toFixed(8))) / 100).toFixed(2)
 const special = (r: Row) => /挑战(?:性)?课|图灵/.test(r.course + ' ' + (r.category || ''))
-const scopeOptions: [string, string][] = [
-  ['term', '本学期'],
-  ['year', '本学年'],
-  ['all', '全部学期'],
-]
+export function GradeRange({
+  value,
+  options,
+  onChange,
+}: {
+  value: string
+  options: [string, string][]
+  onChange: (value: string) => void
+}) {
+  const { s } = useCampus()
+  const known = new Set([
+    ...(s.academic.gradeTerms || []),
+    s.timetable.current,
+    s.timetable.selected,
+  ])
+  const terms = options.filter(([key]) => known.has(key) || key <= s.timetable.current)
+  const years = [...new Set(terms.map(([key]) => key.slice(0, 4)))]
+  return (
+    <Select label="成绩范围" className="term-select" value={value} onChange={onChange}>
+      <option value="all">全部学期</option>
+      <optgroup label="学期">
+        {terms.map(([key, label]) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </optgroup>
+      <optgroup label="学年">
+        {years.map((y) => (
+          <option key={y} value={'year:' + y}>
+            {y}–{Number(y) + 1} 学年
+          </option>
+        ))}
+      </optgroup>
+    </Select>
+  )
+}
 
 function Factor({ row, rule, save }: { row: Row; rule: Rule; save: (rule: Rule) => void }) {
   const [draft, set] = useState<string | null>(null)
@@ -75,10 +113,14 @@ function GradeTable({
   sheet,
   evaluate,
   scope,
+  toggle,
+  loading,
 }: {
   sheet: Sheet
   evaluate: boolean
   scope: string
+  toggle: () => void
+  loading: boolean
 }) {
   const { run } = useCampus()
   const { rows } = sheet
@@ -109,54 +151,61 @@ function GradeTable({
   )
   return (
     <>
-      <div className={'grade-summary' + (evaluate ? ' evaluating' : '')}>
-        <div>
-          <small>{evaluate ? '评估均分' : '学分加权均分'}</small>
-          <b aria-live="polite" title="成绩 × 系数 × 学分之和，除以计入学分">
-            {scoreText(evaluate ? result.mean : original.mean)}
-          </b>
-        </div>
-        {evaluate && (
+      {!sheet.partial && (
+        <div className={'grade-summary' + (evaluate ? ' evaluating' : '')}>
           <div>
-            <small>原始均分</small>
-            <strong>{scoreText(original.mean)}</strong>
+            <small>{evaluate ? '评估均分' : '学分加权均分'}</small>
+            <b aria-live="polite" title="成绩 × 系数 × 学分之和，除以计入学分">
+              {scoreText(evaluate ? result.mean : original.mean)}
+            </b>
           </div>
-        )}
-        <div>
-          <small>计入学分</small>
-          <strong>{Number((evaluate ? result : original).credits.toFixed(3))}</strong>
+          {evaluate && (
+            <div>
+              <small>原始均分</small>
+              <strong>{scoreText(original.mean)}</strong>
+            </div>
+          )}
+          <div>
+            <small>计入学分</small>
+            <strong>{Number((evaluate ? result : original).credits.toFixed(3))}</strong>
+          </div>
+          <div>
+            <small>计入课程</small>
+            <strong>
+              {(evaluate ? result : original).count} <em>/ {rows.length}</em>
+            </strong>
+          </div>
+          <div className="grow" />
+          <div className="grade-actions">
+            {loading && <Spinner />}
+            <button className={evaluate ? 'tiny selected' : 'plain'} onClick={toggle}>
+              {evaluate ? <List /> : <SlidersHorizontal />}
+              {evaluate ? '成绩单' : '均分评估'}
+            </button>
+            {!evaluate && !sheet.warning && <small>{syncTime(sheet.at)} 更新</small>}
+          </div>
         </div>
-        <div>
-          <small>计入课程</small>
-          <strong>
-            {(evaluate ? result : original).count} <em>/ {rows.length}</em>
-          </strong>
-        </div>
-        <div className="grow" />
-        {evaluate ? (
-          <>
-            {!!bonus.length && (
-              <button
-                className="plain"
-                onClick={() =>
-                  update(bonus.map((r) => ({ id: r.id, excluded: false, factor: 1.1 })))
-                }
-              >
-                挑战课、图灵课 ×1.1
-              </button>
-            )}
-            <Button
-              label="重置当前评估"
-              disabled={!adjusted.length}
-              onClick={() => update(adjusted.map((r) => ({ id: r.id, ...base })))}
+      )}
+      {evaluate && (
+        <div className="grade-tools">
+          {!!bonus.length && (
+            <button
+              className="tiny"
+              onClick={() => update(bonus.map((r) => ({ id: r.id, excluded: false, factor: 1.1 })))}
             >
-              <RotateCcw />
-            </Button>
-          </>
-        ) : (
-          <small>{syncTime(sheet.at)} 更新</small>
-        )}
-      </div>
+              挑战课、图灵课 ×1.1
+            </button>
+          )}
+          <div className="grow" />
+          <Button
+            label="重置当前评估"
+            disabled={!adjusted.length}
+            onClick={() => update(adjusted.map((r) => ({ id: r.id, ...base })))}
+          >
+            <RotateCcw />
+          </Button>
+        </div>
+      )}
       <table className={evaluate ? 'assessment-table' : ''}>
         <thead>
           <tr>
@@ -172,66 +221,72 @@ function GradeTable({
             )}
           </tr>
         </thead>
-        <tbody>
-          {rows.map((r) => {
-            const value = numericGrade(r)
-            const rule = choices[r.id] || base
-            const save = (v: Rule) => update([{ id: r.id, ...v }])
-            const excluded = !value || rule.excluded
-            return (
-              <tr key={r.id} className={evaluate && excluded ? 'omitted' : ''}>
-                <th scope="row">
-                  <label>
-                    {evaluate && (
-                      <input
-                        type="checkbox"
-                        aria-label={'计入 ' + r.course}
-                        checked={!excluded}
-                        disabled={!value}
-                        onChange={(e) => save({ ...rule, excluded: !e.target.checked })}
-                      />
-                    )}
-                    <span>
-                      {r.course}
-                      {evaluate && r.category && special(r) && !r.course.includes(r.category) && (
-                        <small className="accent">{r.category}</small>
-                      )}
-                      {scope !== 'term' && (
-                        <small>{termLabel(r.term).replace(' 学年 · ', ' ')}</small>
-                      )}
-                    </span>
-                  </label>
+        {groupBy(rows, (r) => r.term).map(([term, records]) => (
+          <tbody key={term}>
+            {scope !== 'term' && (
+              <tr className="grade-term">
+                <th scope="rowgroup" colSpan={evaluate ? 5 : 4}>
+                  {termLabel(term).replace(' 学年 · ', ' ')}
+                  <span>{records.length} 门</span>
                 </th>
-                <td>{r.credits || '—'}</td>
-                {!evaluate && <td>{r.points || '—'}</td>}
-                <td>{r.score}</td>
-                {evaluate && (
-                  <>
-                    <td>
-                      {value ? (
-                        <Factor row={r} rule={rule} save={save} />
-                      ) : (
-                        <small>{Number(r.credits) > 0 ? '等级制' : '无学分'}</small>
-                      )}
-                    </td>
-                    <td className={!excluded && rule.factor !== 1 ? 'accent' : ''}>
-                      {excluded ? '—' : scoreText(value.score * rule.factor)}
-                    </td>
-                  </>
-                )}
               </tr>
-            )
-          })}
-        </tbody>
+            )}
+            {records.map((r) => {
+              const value = numericGrade(r)
+              const rule = choices[r.id] || base
+              const save = (v: Rule) => update([{ id: r.id, ...v }])
+              const excluded = !value || rule.excluded
+              return (
+                <tr key={r.id} className={evaluate && excluded ? 'omitted' : ''}>
+                  <th scope="row">
+                    <label>
+                      {evaluate && (
+                        <input
+                          type="checkbox"
+                          aria-label={'计入 ' + r.course}
+                          checked={!excluded}
+                          disabled={!value}
+                          onChange={(e) => save({ ...rule, excluded: !e.target.checked })}
+                        />
+                      )}
+                      <span>
+                        {r.course}
+                        {evaluate && r.category && special(r) && !r.course.includes(r.category) && (
+                          <small className="accent">{r.category}</small>
+                        )}
+                      </span>
+                    </label>
+                  </th>
+                  <td>{r.credits || '—'}</td>
+                  {!evaluate && <td>{r.points || '—'}</td>}
+                  <td>{r.score}</td>
+                  {evaluate && (
+                    <>
+                      <td>
+                        {value ? (
+                          <Factor row={r} rule={rule} save={save} />
+                        ) : (
+                          <small>{Number(r.credits) > 0 ? '等级制' : '无学分'}</small>
+                        )}
+                      </td>
+                      <td className={!excluded && rule.factor !== 1 ? 'accent' : ''}>
+                        {excluded ? '—' : scoreText(value.score * rule.factor)}
+                      </td>
+                    </>
+                  )}
+                </tr>
+              )
+            })}
+          </tbody>
+        ))}
       </table>
     </>
   )
 }
 
-export function Grades({ term, refresh, onBusy }: Props) {
+export function Grades({ term, scope, refresh, onBusy, retry }: Props) {
   const { s, run } = useCampus()
-  const [mode, select] = useState('成绩单')
-  const [scope, range] = useState('term')
+  const [evaluate, setEvaluate] = useState(false)
   const [answer, show] = useState<{ key: string; data: Sheet | null; error?: string }>()
   const [loading, wait] = useState(false)
   const lastRequest = useRef(refresh)
@@ -265,21 +320,23 @@ export function Grades({ term, refresh, onBusy }: Props) {
   }, [key, enabled, expired, last, run, refresh])
   return (
     <div className="grade-panel">
-      <div className="grade-bar">
-        <Tabs label="成绩视图" items={['成绩单', '均分评估']} value={mode} onChange={select} />
-        <div className="grow" />
-        {loading && current?.data && <Spinner />}
-        <Select label="成绩范围" value={scope} options={scopeOptions} onChange={range} />
-      </div>
       {current?.data ? (
         <div className="main-scroll grade-view" key={key}>
-          {(current.error || (login && scope !== 'term')) && (
-            <small className="grade-warning">{current.error || '显示已缓存的学期'}</small>
+          {current.error && (
+            <div className="grade-warning" role="status">
+              {loading ? <Spinner /> : <CloudOff size={16} />}
+              {current.error}
+              <button className="link" onClick={retry} disabled={loading || busy}>
+                {login ? '登录教务' : '重新同步'}
+              </button>
+            </div>
           )}
           <GradeTable
             sheet={current.data}
             scope={scope}
-            evaluate={mode === '均分评估'}
+            evaluate={evaluate && !current.data.partial}
+            toggle={() => setEvaluate(!evaluate)}
+            loading={loading}
             key={current.data.at}
           />
         </div>
@@ -289,9 +346,9 @@ export function Grades({ term, refresh, onBusy }: Props) {
         <Empty
           icon={<GraduationCap />}
           action={
-            login && (
-              <button className="primary" onClick={() => run('loginAcademic')}>
-                登录教务
+            !s.demo && (
+              <button className="primary" onClick={retry}>
+                {login ? '登录教务' : '重新同步'}
               </button>
             )
           }

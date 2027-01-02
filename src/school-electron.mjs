@@ -1,9 +1,11 @@
+import { bindLogin, fillPreferences } from './vault/electron.mjs'
 import { BrowserWindow, session } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { EAMS, SCHOOL_AUTH, isEamsPage } from './eams.mjs'
 import { validTerm } from './terms.mjs'
-import { identityCode, statusCode } from './school-status.mjs'
+import { hiddenWeChatCode, identityCode, statusCode } from './school-status.mjs'
 import { queries, scanScript } from './academic.mjs'
+import { transcriptCode } from './transcript.mjs'
 
 const home = EAMS + '/home.action'
 const identity = new URL(SCHOOL_AUTH).origin
@@ -51,6 +53,19 @@ export class ElectronSchool {
       (temporary ? 'school-test' : 'persist:uestc-eams') + suffix,
     )
     this.partition.setPermissionCheckHandler(() => false)
+    this.partition.webRequest.onBeforeRequest(
+      { urls: [identity + '/authserver/combinedLogin.do*'] },
+      ({ frame, resourceType, webContentsId }, reply) => {
+        if (resourceType !== 'subFrame') return reply({})
+        if (!this.browser || webContentsId !== this.browser.win.webContents.id)
+          return reply({ cancel: true })
+        if (!frame || frame.detached) return reply({})
+        void Promise.race([frame.executeJavaScript(hiddenWeChatCode), delay(600, false)]).then(
+          (hidden) => reply({ cancel: hidden === true }),
+          () => reply({}),
+        )
+      },
+    )
     this.partition.setPermissionRequestHandler((_web, _permission, reply) => reply(false))
     if (!this.partition.listenerCount('will-download'))
       this.partition.on('will-download', (e) => e.preventDefault())
@@ -74,10 +89,12 @@ export class ElectronSchool {
         nodeIntegration: false,
         backgroundThrottling: visible,
         webSecurity: true,
+        ...(visible && this.vault && fillPreferences('成电教务')),
       },
     })
     const view = { win, code: 0, seq: 0, returns: 0, announced: false }
     const web = win.webContents
+    if (visible && this.vault) bindLogin(web, win, '成电教务', this.vault)
     win.on('page-title-updated', (e) => e.preventDefault())
     win.on('closed', () => {
       view.seq++
@@ -232,12 +249,15 @@ export class ElectronSchool {
           view.fallback = false
           view.retried = false
           view.failedLogin = false
-          this.load(view, home)
+          this.load(view, params.authenticate ? SCHOOL_AUTH : home)
         } else if (view.announced) this.onEvent?.('viewing')
         break
       }
       case 'home':
         return this.home()
+      case 'transcript':
+        if (!this.worker || !isEamsPage(this.worker.win.webContents.getURL())) return null
+        return evaluate(this.worker, transcriptCode, 13000)
       case 'scan':
         if (!this.worker || !isEamsPage(this.worker.win.webContents.getURL())) return false
         if (params.view === 'selectTerm') {
