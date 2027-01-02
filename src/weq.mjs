@@ -147,7 +147,7 @@ export class WeQ {
     this.allowed = new Map(groups.map((g) => [g.id, g.name]))
     return groups
   }
-  async desktop(read) {
+  async desktop(read, announce = true) {
     const rev = this.revision
     const { port, account, sealed } = this.db.get('weq', {})
     const pending = setTimeout(() => {
@@ -174,9 +174,14 @@ export class WeQ {
     if (rev !== this.revision) throw Error('连接已取消')
     return localWeQ(port, secret, account, (client, id) => {
       if (rev !== this.revision) throw Error('连接已取消')
-      this.onIdentity?.(id, client.identity)
+      if (announce) this.onIdentity?.(id, client.identity)
       return read(client, id)
     })
+  }
+  async portrait() {
+    const revision = this.revision
+    const identity = await this.desktop((client) => client.portrait(), false)
+    return revision === this.revision ? identity : null
   }
   async directory() {
     const { mode, file, account } = this.db.get('weq', {})

@@ -103,6 +103,23 @@ export class Workspace {
   async updateAvatar(identity, force = false) {
     if (!this.active() || this.demo) return false
     try {
+      // Keep online dress requests off the group polling path. Fetch once
+      // per account and periodically thereafter, or on explicit refresh.
+      if (
+        this.weq.state().mode === 'desktop' &&
+        (force ||
+          (identity?.qq && (identity.qq !== this.frameOwner || Date.now() >= this.nextFrame)))
+      ) {
+        this.frameOwner = identity?.qq || this.frameOwner
+        this.nextFrame = Date.now() + 600_000
+        const art = await this.weq.portrait().catch(() => null)
+        if (!this.active()) return false
+        if (art?.qq && (!identity || art.qq === identity.qq)) {
+          identity = art
+          this.frameOwner = art.qq
+          if (art.widget !== undefined) this.nextFrame = Date.now() + 6 * 3600_000
+        }
+      }
       const changed = await this.profiles.avatars.refresh(this.id, identity, force)
       if (changed) this.changed()
       return changed

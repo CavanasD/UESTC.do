@@ -2,7 +2,13 @@ import { readLimited } from './component.mjs'
 
 const day = 86_400_000
 const avatarHosts = ['q1.qlogo.cn', 'q2.qlogo.cn', 'q.qlogo.cn', 'thirdqq.qlogo.cn']
-const frameHosts = ['gxh.vip.qq.com', 'i.gtimg.cn', 'qzonestyle.gtimg.cn', 'p.qpic.cn']
+const frameHosts = [
+  'tianquan.gtimg.cn',
+  'gxh.vip.qq.com',
+  'i.gtimg.cn',
+  'qzonestyle.gtimg.cn',
+  'p.qpic.cn',
+]
 
 function official(input, hosts) {
   const value = typeof input === 'string' ? input : input?.url
@@ -14,7 +20,7 @@ function official(input, hosts) {
   return null
 }
 
-async function thumbnail(url, image) {
+async function thumbnail(url, image, frame = false) {
   if (!url) return null
   const response = await fetch(url, {
     signal: AbortSignal.timeout(8000),
@@ -25,13 +31,28 @@ async function thumbnail(url, image) {
     await response.body?.cancel()
     return null
   }
-  const bytes = await readLimited(response, 512 * 1024)
+  const bytes = await readLimited(response, frame ? 2 * 1024 * 1024 : 512 * 1024)
   const source = image.createFromBuffer(bytes)
   const { width, height } = source.getSize()
   if (source.isEmpty() || Math.min(width, height) < 24 || Math.max(width, height) > 2048)
     return null
-  const edge = Math.min(144, width, height)
+  const edge = Math.min(frame ? 240 : 144, width, height)
   return source.resize({ width: edge, height: edge, quality: 'best' }).toPNG()
+}
+
+async function loadFrame(identity, image) {
+  const direct = official(identity?.pendant, frameHosts)
+  const urls = new Set(direct ? [direct.href] : [])
+  if (/^[1-9]\d{0,14}$/.test(identity?.widget)) {
+    const base = 'https://tianquan.gtimg.cn/faceAddon/item/' + identity.widget
+    urls.add(base + '/newPreview2.png')
+    urls.add(base + '/newPreview1.png')
+  }
+  for (const url of urls) {
+    const data = await thumbnail(url, image, true).catch(() => null)
+    if (data) return data
+  }
+  return null
 }
 
 // Cache re-encoded thumbnails separately from the account list. Only a
@@ -71,39 +92,45 @@ export class Avatars {
   refresh(id, identity, force = false) {
     const profile = this.db
       .prepare(
-        `SELECT p.qq, art.updated, art.pendant IS NOT NULL AS framed
+        `SELECT p.qq, art.picture IS NOT NULL AS hasPhoto, art.updated, art.pendant IS NOT NULL AS framed
       FROM profiles p LEFT JOIN portraits art USING(id,qq) WHERE p.id=? AND p.active=1`,
       )
       .get(id)
     if (!this.image || !/^[1-9]\d{4,11}$/.test(profile?.qq)) return false
     const { qq, updated, framed } = profile
-    const frame = official(identity?.pendant, frameHosts)
-    const key = id + '/' + qq + (frame ? '/frame' : '')
+    if (identity?.qq && identity.qq !== qq) return false
+    const frame = identity?.widget || official(identity?.pendant, frameHosts)
+    const remove = identity?.widget === null && !!framed
+    const key = id + '/' + qq + (frame || remove ? '/frame' : '')
     if (this.pending.has(key)) return this.pending.get(key)
+    const refreshPhoto =
+      force || !profile.hasPhoto || !!identity?.widget || Date.now() - updated >= day
     if (
       !force &&
-      (this.retry.get(key) > Date.now() || (Date.now() - updated < day && (!frame || framed)))
+      !remove &&
+      identity?.widget === undefined &&
+      (this.retry.get(key) > Date.now() || (!refreshPhoto && (!frame || framed)))
     )
       return false
     const url =
       official(identity?.picture, avatarHosts) ||
       new URL('https://q1.qlogo.cn/g?b=qq&nk=' + qq + '&s=100')
     const job = Promise.all([
-      thumbnail(url, this.image).catch(() => null),
-      thumbnail(frame, this.image).catch(() => null),
+      refreshPhoto ? thumbnail(url, this.image).catch(() => null) : null,
+      remove ? null : loadFrame(identity, this.image),
     ])
       .then(([picture, pendant]) => {
-        if (this.closed || (!picture && !pendant)) return false
+        if (this.closed || (!picture && !pendant && !remove)) return false
         const write = this.db
           .prepare(
             `INSERT INTO portraits (id,qq,picture,pendant,updated)
         SELECT id,qq,?,?,? FROM profiles WHERE id=? AND qq=? AND active=1
         ON CONFLICT(id) DO UPDATE SET
         picture=COALESCE(excluded.picture,portraits.picture),
-        pendant=COALESCE(excluded.pendant,portraits.pendant),
+        pendant=CASE WHEN ? THEN NULL ELSE COALESCE(excluded.pendant,portraits.pendant) END,
         updated=excluded.updated`,
           )
-          .run(picture, pendant, Date.now(), id, qq)
+          .run(picture, pendant, Date.now(), id, qq, Number(remove))
         return !!write.changes
       })
       .finally(() => {

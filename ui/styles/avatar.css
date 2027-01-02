@@ -31,10 +31,12 @@
   border-radius: 50%;
 }
 .avatar .portrait-pendant {
-  width: 138%;
-  height: 138%;
+  /* The circular portrait occupies 60% of a QQ square preview. */
+  width: calc(100% / 0.6);
+  height: calc(100% / 0.6);
   position: absolute;
-  inset: -19%;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
   object-fit: contain;
 }
 .avatar i {
