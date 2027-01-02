@@ -8,6 +8,7 @@
   display: grid;
   place-items: center;
   border-radius: 13px;
+  corner-shape: var(--curve, round);
   width: 40px;
   height: 40px;
   color: var(--accent);
@@ -21,9 +22,76 @@
   display: block;
   margin-top: 3px;
 }
-.master-panel form .row span,
 .master-panel label small {
   margin-left: auto;
+}
+.master-field {
+  position: relative;
+}
+.master-panel label + .master-field {
+  padding-top: 25px;
+}
+.strength-float {
+  --strength: var(--alert);
+  position: absolute;
+  z-index: 1;
+  bottom: 42px;
+  right: 0;
+  width: 212px;
+  padding: 10px 12px 11px;
+  pointer-events: none;
+  border-radius: 13px;
+  corner-shape: var(--curve, round);
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--shadow), 0 0 0 1px var(--wash);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(3px) scale(0.97);
+  transform-origin: 85% bottom;
+  transition: opacity 120ms, transform 180ms var(--ease);
+}
+.master-field:focus-within .strength-float {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  animation: pop 160ms var(--ease);
+}
+.master-field:focus-within .strength-hint {
+  visibility: hidden;
+}
+.strength-float[data-level='2'] {
+  --strength: var(--orange);
+}
+.strength-float[data-level='3'] {
+  --strength: var(--green);
+}
+.strength-float > .row {
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.strength-float b {
+  color: var(--strength);
+  transition: color 160ms;
+}
+.strength-float small {
+  font-size: 11px;
+}
+.strength-bars {
+  margin-top: 8px;
+  display: flex;
+  gap: 5px;
+}
+.strength-bars i {
+  flex: 1;
+  height: 5px;
+  background: color-mix(in srgb, var(--muted) 19%, transparent);
+  border-radius: 6px;
+  transition: background-color 180ms;
+}
+.strength-bars i.lit {
+  background: var(--strength);
 }
 .vault-edit-title {
   margin: 0 0 15px -6px;
@@ -31,6 +99,15 @@
 }
 .vault-edit-title strong {
   font-size: 14px;
+}
+.setting-pane section.device-setting {
+  padding-block: 6px;
+}
+.device-setting .row > svg {
+  width: 21px;
+  height: 21px;
+  color: var(--accent);
+  margin-right: 3px;
 }
 .vault-list .setting-row {
   min-height: 54px;
