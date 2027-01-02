@@ -10,22 +10,9 @@ private let school = "eams.uestc.edu.cn"
 private let identity = "idas.uestc.edu.cn"
 private let readers: [String: String] = [ /*READERS*/]
 private let app = NSApplication.shared
-// A successful IDAS sign-in may land on the digital identity dashboard.
-// Only return a boolean about the public navigation labels to the host.
-private let dashboard = """
-  (()=>{
-    if (location.origin!=='https://idas.uestc.edu.cn') return false
-    const labels=new Set(['数字身份','账号安全','认证记录','偏好设置','最近访问应用'])
-    const matches=new Set()
-    for (const item of document.querySelectorAll('a,span,li,h1,h2,h3,h4,p,button,div')) {
-      if (item.childElementCount || !item.getClientRects().length) continue
-      const label=item.textContent.trim()
-      if(labels.has(label))matches.add(label)
-    }
-    return matches.has('数字身份') && matches.size>=3 &&
-      !Array.from(document.querySelectorAll('input[type=password]')).some(e=>e.getClientRects().length)
-  })()
-  """
+// The two desktop hosts use the same visible navigation labels.
+private let statusCode = String(decoding: Data(base64Encoded: "/*STATUS*/")!, as: UTF8.self)
+private let identityCode = String(decoding: Data(base64Encoded: "/*IDENTITY*/")!, as: UTF8.self)
 private let ephemeral = CommandLine.arguments.contains("--temporary")
 private let dataStore: WKWebsiteDataStore = {
   if ephemeral { return .nonPersistent() }
@@ -192,7 +179,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     if host == identity && code == 200 {
       announced = false
       send(["event": "authentication"])
-      checkDashboard(web, version, 600)
+      checkDashboard(web, version, 0)
       return
     }
     guard host == school else { return }
@@ -218,9 +205,11 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
       return (web === self.browser && self.version == v && !self.announced) || web === self.worker
     }
     guard active() else { return }
-    web.evaluateJavaScript(dashboard, in: nil, in: .defaultClient) { [weak self] result in
+    let script = web === browser ? identityCode : statusCode
+    web.callAsyncJavaScript("return await " + script, arguments: [:], in: nil, in: .defaultClient) {
+      [weak self] result in
       guard let self, active() else { return }
-      if case .success(let value) = result, value as? Bool == true {
+      if case .success(let value) = result, value as? String == "dashboard" {
         let visible = web === self.browser
         let count = visible ? self.returnCount : self.workerReturnCount
         guard count < 2 else {
@@ -244,9 +233,9 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
           }
         #endif
         web.load(URLRequest(url: count == 0 ? home : auth))
-      } else if attempts > 0 {
+      } else if web === self.browser || attempts > 0 {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
-          self?.checkDashboard(web, v, attempts - 1)
+          self?.checkDashboard(web, v, max(0, attempts - 1))
         }
       }
     }
@@ -255,14 +244,11 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     guard web === browser, code == 200, version == v, !announced, web.url?.host == school,
       web.url?.path.hasPrefix("/eams/") == true
     else { return }
-    let test = """
-      location.origin==='https://eams.uestc.edu.cn' && !document.querySelector('input[type=password]') && (document.querySelector('.welcome_bar')!==null || document.querySelector('a.subMenu[mytitle],a.childMenu[mytitle]')!==null)
-      """
-    web.evaluateJavaScript(test, in: nil, in: .defaultClient) { [weak self] result in
+    web.evaluateJavaScript(statusCode, in: nil, in: .defaultClient) { [weak self] result in
       guard let self = self, self.version == v, self.browser === web, !self.announced else {
         return
       }
-      if case .success(let value) = result, value as? Bool == true {
+      if case .success(let value) = result, value as? String == "ready" {
         self.announced = true
         self.window?.title = "成电教务 · 登录成功，正在同步，可关闭窗口"
         send(["event": "authorized"])
@@ -363,9 +349,28 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
       reply("unavailable")
       return
     }
+    func retry() {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.ready(w, retries - 1, reply) }
+    }
     if !w.isLoading, bgCode == 200, let url = w.url, safe(url) {
-      if url.host == school, url.path.hasPrefix("/eams/"), !url.path.contains("login.action") {
-        reply("ready")
+      if url.host == school, url.path.hasPrefix("/eams/") {
+        w.evaluateJavaScript(statusCode, in: nil, in: .defaultClient) { result in
+          guard w === self.worker else {
+            reply("unavailable")
+            return
+          }
+          if !w.isLoading, url == w.url, case .success(let value) = result {
+            if value as? String == "ready" {
+              reply("ready")
+              return
+            }
+            if value as? String == "login", retries < 65 {
+              reply("expired")
+              return
+            }
+          }
+          retry()
+        }
         return
       }
       if url.host == identity, retries < 65 {
@@ -377,7 +382,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
       reply("unavailable")
       return
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.ready(w, retries - 1, reply) }
+    retry()
   }
 }
 app.setActivationPolicy(.accessory)
