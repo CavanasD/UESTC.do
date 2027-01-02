@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { stamp, defaults, when, shift, canSnooze } from './dates.mjs'
 import { normalizeExam } from './exams.mjs'
+import { expiredMessage } from './message-state.mjs'
 const clean = (s, n = 120) => (typeof s === 'string' ? s.trim().slice(0, n) : '')
 export function validate(d) {
   const title = clean(d.title)
@@ -170,18 +171,7 @@ export class Store {
       .map((row) => JSON.parse(row.body))
   }
   expireMessages(now) {
-    const rows = this.before('inbox', when(now)).filter((t) => {
-      // The first desktop importer saved a due date but no message ID or
-      // sender timestamp. Keep the parsed date until WeQ can replay the row.
-      if ((!t.messageId && !t.source?.startsWith('QQ · ')) || t.reviewed || t.change) return false
-      const day = t.due.slice(0, 10)
-      const other = t.decision?.alternateDay
-      const extra = other > day ? stamp(other) - stamp(day) : 0
-      if (t.due.length === 10) return stamp(shift(day, 1)) + extra <= now
-      if (t.ends) return stamp(t.ends) + extra <= now
-      const duration = t.deadlineOnly ? 0 : { 考试: 120, 课程: 95, 日程: 60 }[t.kind] || 0
-      return stamp(t.due) + extra + duration * 60000 <= now
-    })
+    const rows = this.before('inbox', when(now)).filter((t) => expiredMessage(t, now))
     if (rows.length)
       this.transaction(() => {
         for (const t of rows) this.put({ ...t, state: 'expired', alarms: [] })

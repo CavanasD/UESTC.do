@@ -93,8 +93,11 @@ test('独立桌面连接无需私有组件，拒绝不安全的系统存储', as
   q.disconnect()
   const groups = await q.pair(port, sample)
   q.select([groups[0]], 30)
-  await q.poll()
+  assert.equal(await q.poll(), 2)
   assert.equal(db.all().length, 3)
+  const expired = db.all().find((t) => t.state === 'expired')
+  assert.equal(expired?.decision.action, 'reschedule')
+  assert.deepEqual(expired.alarms, [])
   const count = state.calls.length
   q.vault = { ...vault, getSelectedStorageBackend: () => 'basic_text' }
   await assert.rejects(q.directory(), /密钥存储/)
