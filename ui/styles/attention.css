@@ -1,0 +1,151 @@
+.chip {
+  --ink: var(--accent);
+  display: inline-flex;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 17px;
+  font-weight: 550;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 11%, var(--bg));
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chip svg {
+  flex: none;
+}
+.chip.venue > span,
+.deadline-main p,
+.exam-name strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip.seat {
+  --ink: light-dark(#6c48b5, #c2a6ff);
+  flex: none;
+}
+.chip.homework {
+  --ink: light-dark(#087668, #62d7bf);
+  flex: none;
+}
+.chip.closing,
+.chip.level-2 {
+  --ink: var(--alert);
+  flex: none;
+}
+.chip.level-1 {
+  --ink: light-dark(#ac5800, #ffc071);
+  flex: none;
+}
+.task-context,
+.exam-name {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-context .meta {
+  min-width: 0;
+}
+.task-context .venue {
+  flex: 0 1 auto;
+}
+.task-copy:has(.chip) {
+  gap: 5px;
+}
+.task.done .chip,
+.past .chip {
+  --ink: var(--muted);
+}
+.task-tail .tag {
+  border-radius: 8px;
+}
+.importance-picker {
+  color: var(--muted);
+  font-weight: 550;
+  font-size: 12px;
+}
+.importance-picker.level-1 {
+  color: var(--orange);
+}
+.importance-picker.level-2 {
+  color: var(--alert);
+}
+.importance-picker:not(.level-0) {
+  background: color-mix(in srgb, currentColor 11%, transparent);
+}
+.importance-picker > svg {
+  color: inherit;
+}
+.event-info p.task-context {
+  flex-wrap: wrap;
+  margin-left: 0;
+}
+.exam-table > button .chip {
+  justify-self: start;
+}
+.deadline-island {
+  z-index: 20;
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  width: min(348px, 80vw);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 9px 8px 10px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--alert) 23%, var(--line));
+  background: color-mix(in srgb, var(--paper) 91%, transparent);
+  box-shadow:
+    var(--shadow),
+    0 6px 18px #2e142312;
+  backdrop-filter: blur(20px) saturate(145%);
+  animation: alert-in 0.32s var(--ease);
+}
+.deadline-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 10px;
+  text-align: left;
+  color: var(--muted);
+  padding: 4px;
+  border-radius: 12px;
+}
+.deadline-main:hover {
+  background: var(--hover-light);
+}
+.deadline-main > div {
+  flex: 1;
+  min-width: 0;
+}
+.deadline-main > span {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  width: 38px;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  color: var(--alert);
+}
+.deadline-main strong {
+  font-size: 12px;
+  color: var(--alert);
+}
+.deadline-main p {
+  color: var(--fg);
+  font-weight: 550;
+}
+@keyframes alert-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.965);
+  }
+}

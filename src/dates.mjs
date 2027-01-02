@@ -1,3 +1,5 @@
+import { isAssignment } from './attention.mjs'
+
 const day = 86400000
 export function when(ms = Date.now()) {
   return new Date(ms + 8 * 3600000).toISOString().slice(0, 16)
@@ -103,7 +105,10 @@ export function extract(text, at = Date.now()) {
 // A ten-minute snooze must leave time to act on a fixed start or online deadline.
 export function canSnooze(task, now = Date.now()) {
   if (task.state !== 'open') return false
-  if (!task.due || (!task.deadlineOnly && !['课程', '日程', '考试'].includes(task.kind)))
+  if (
+    !task.due ||
+    (!task.deadlineOnly && !isAssignment(task) && !['课程', '日程', '考试'].includes(task.kind))
+  )
     return true
   const until = task.due.length === 10 ? task.due + 'T23:59' : task.due
   return stamp(until) - now > 600000

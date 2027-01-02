@@ -119,7 +119,7 @@ function commitPage(store, decisions, batch, fresh, previous) {
       kind: d.kind,
       due: d.due,
       ends: d.end,
-      ...(d.kind === '考试' ? { deadlineOnly: !!d.deadlineOnly } : {}),
+      deadlineOnly: !!d.deadlineOnly,
       course: g.course || '',
       place: d.place,
       notes,

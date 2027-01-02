@@ -304,9 +304,11 @@ pub fn extract(m: &Message, at: NaiveDateTime, now: NaiveDateTime) -> Vec<Decisi
         }
         let f = features(s);
         let kind = classify(s, f, !timing.end.is_empty());
+        let deadline_only = exam_deadline(s, kind, &timing);
+        let kind = if deadline_only { "待办" } else { kind };
         return vec![Decision {
             id: m.id.clone(),
-            deadline_only: exam_deadline(s, kind, &timing),
+            deadline_only,
             title: if timing.unclear || m.text.contains("://") {
                 m.text.clone()
             } else {
@@ -434,6 +436,7 @@ fn one(
     };
     let kind = classify(s, flags, !timing.end.is_empty());
     let deadline_only = exam_deadline(s, kind, &timing);
+    let kind = if deadline_only { "待办" } else { kind };
     let mut reasons = vec![];
     let mut score = 0;
     let mut evidence = |value, label| {
