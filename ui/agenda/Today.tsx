@@ -196,7 +196,7 @@ export function Today() {
               </div>
             ) : (
               <>
-                {!current.length && (
+                {!current.length && !waiting.length && (
                   <div className="day-free">
                     <SunMedium size={18} />
                     {today === day ? '今天暂无安排' : '这一天暂无安排'}

@@ -36,6 +36,8 @@ export function courseAdvice(end?: string, today = date()) {
   if (!end) return ''
   return relative(end, today) + '结课，' + (end > today ? '建议提前完成' : '请核对提交入口')
 }
+export const sharedCourseEnd = (ends: (string | undefined)[]) =>
+  ends[0] && ends.every((end) => end === ends[0]) ? ends[0] : ''
 export const syncTime = (ts: number) =>
   ts ? relative(when(ts)) + ' ' + clock(when(ts)) : '尚未同步'
 export const stateOf = (s: AppState, t: Task) => s.plan?.[t.id]?.state || t.state
