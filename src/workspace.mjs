@@ -77,10 +77,11 @@ export class Workspace {
     )
     upgradeAssignments(db)
     this.organizer = new Organizer(db, safeStorage, this.active, this.changed)
-    this.school = new ElectronSchool(temporary || demo, id)
+    this.school = webkit
+      ? new School(helper, temporary || demo, id)
+      : new ElectronSchool(temporary || demo, id)
     const { identity } = this.school
     this.study = new Portals(db, this.changed, id, this.notify, identity)
-    this.college = webkit ? new School(helper, temporary || demo, id) : null
     this.courseEndAlerts = new CourseEndAlerts(db, this.notify)
     this.browser = new BrowserBridge(db, this.changed)
     if (!demo) {
@@ -89,13 +90,15 @@ export class Workspace {
     }
     this.notices = new Subscriptions(
       db,
-      this.college ? (list) => this.college.send('notices', { list }) : readCollege,
+      webkit ? (list) => this.school.send('notices', { list }) : readCollege,
       this.changed,
       (n) => this.inboxAlert(n),
     )
     this.browser.onNotices = (list, links, active) => this.notices.receive(list, links, active)
     this.school.onEvent = (event) => {
-      if (['closed', 'unavailable', 'viewing'].includes(event)) this.academic.signingIn = false
+      if (['closed', 'unavailable', 'verification', 'viewing'].includes(event))
+        this.academic.signingIn = false
+      if (event === 'verification' && !this.signingOut) this.academic.requireAccess(event, false)
       this.schoolEvent = event
       this.changed()
     }
@@ -124,7 +127,7 @@ export class Workspace {
       if (
         site === campusMooc &&
         academic.enabled &&
-        (interruptedSchool || (authorized && academic.expired))
+        (interruptedSchool || (authorized && (academic.expired || academic.problem)))
       )
         void this.academic.sync(true)
       if (
@@ -344,7 +347,6 @@ export class Workspace {
     this.school.onEvent = this.school.onAuthorized = null
     this.school.close()
     this.school.identity.dispose()
-    this.college?.close()
     this.engine.close()
     this.db.db.close()
   }
@@ -354,11 +356,7 @@ export class Workspace {
     try {
       this.academic.reset()
       this.schoolEvent = ''
-      await Promise.all([
-        this.study.clear(campusMooc),
-        this.school.send('clear'),
-        this.college?.send('clear'),
-      ])
+      await Promise.all([this.study.clear(campusMooc), this.school.send('clear')])
     } finally {
       this.signingOut = false
       this.changed()
@@ -440,7 +438,8 @@ export class Workspace {
               : message,
           }
         }
-        if (!academic.status().enabled || academic.status().expired) return cached('离线成绩')
+        if (academic.needsLogin())
+          return cached(academic.status().verification ? '等待浏览器验证' : '离线成绩')
         try {
           await academic.loadHistory(!!force)
           if (!this.active()) return null
@@ -502,8 +501,13 @@ export class Workspace {
         const logins = [...this.study.follows.values()]
           .filter((source) => source.info().login && !source.browsing)
           .map((source) => source.site)
-        if (this.academic.status().expired && !this.academic.signingIn) logins.unshift('成电教务')
-        return { logins }
+        const { expired, verification } = this.academic.status()
+        if ((expired || verification) && !this.academic.signingIn) {
+          const campus = logins.indexOf(campusMooc)
+          if (campus >= 0) logins.splice(campus, 1)
+          logins.unshift('成电教务')
+        }
+        return { logins, verification }
       }
       case 'test':
         if (!this.notify('UESTC.do', '校园提醒已开启')) throw Error('请启用系统提醒')
