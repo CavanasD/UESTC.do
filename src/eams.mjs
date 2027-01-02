@@ -39,7 +39,9 @@ export function readTables(tables, start = '', selectedExam = '') {
     )
     if (i < 0) continue
     const headers = rows[i].map((c) => c.replace(/\s/g, ''))
-    const isGrade = headers.some((c) => /^(?:总评成绩|最终成绩|成绩|总成绩|百分制成绩)$/.test(c))
+    const isGrade = headers.some((c) =>
+      /^(?:总评成绩|最终成绩|成绩|总成绩|百分制成绩|最终|总评)$/.test(c),
+    )
     const isExam = headers.some((c) =>
       /^(?:考试日期|考试时间|考试地点|考试安排|考场|考试科目)/.test(c),
     )
@@ -67,7 +69,8 @@ export function readTables(tables, start = '', selectedExam = '') {
       const get = (pattern) => field(headers, row, pattern)
       const course = get(/^(课程名(称)?|考试科目|课程中文名|选课阶段|选课轮次)$/)
       if (!course || course.length > 96 || headers.includes(course)) continue
-      const semester = get(/^学期|开课学期|学年学期/),
+      const semester =
+          get(/^学年学期|开课学期/) || [get(/^学年$/), get(/^学期/)].filter(Boolean).join(' '),
         code = get(/^(课程代码|课程号|课序号|课程序号|教学班号)$/)
       if (history) {
         const kind = get(/^(操作类型|选退课|选课类型|操作内容|操作)$/)
@@ -88,7 +91,9 @@ export function readTables(tables, start = '', selectedExam = '') {
       if (isGrade) {
         grades.push([
           course,
-          get(/^最终$/) || get(/^(总评成绩|最终成绩|成绩|总成绩|百分制成绩)$/),
+          [get(/^(最终|最终成绩)$/), get(/^(总评成绩|总评|成绩|总成绩|百分制成绩)$/)].find(
+            (s) => s && !['-', '未录入', '暂无'].includes(s),
+          ) || '',
           [semester, code, course].join('/'),
           semester,
           get(/^(?:学分|课程学分)$/),

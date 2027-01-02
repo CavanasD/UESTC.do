@@ -53,6 +53,8 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
   var returnToApp = false
   var fallback = false
   var returnCount = 0
+  var retried = false
+  var failedLogin = false
   var workerReturnCount = 0
   var version = 0
   var code = 0
@@ -64,16 +66,23 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     web.navigationDelegate = self
     return web
   }
-  @objc func goHome() { browser?.load(URLRequest(url: home)) }
-  @objc func goAuth() { browser?.load(URLRequest(url: auth)) }
+  func startSignIn(_ url: URL) {
+    failedLogin = false
+    browser?.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+  }
+  @objc func goHome() { startSignIn(home) }
+  @objc func goAuth() { startSignIn(auth) }
   func show(returnToApp: Bool) {
-    self.returnToApp = returnToApp
+    self.returnToApp = self.returnToApp || returnToApp
     if let w = window {
-      if (announced && returnToApp) || code >= 400 {
+      if browser?.isLoading == false && ((announced && returnToApp) || code >= 400 || failedLogin) {
         announced = false
         fallback = false
         returnCount = 0
+        retried = false
         goHome()
+      } else if announced {
+        send(["event": "viewing"])
       }
       w.makeKeyAndOrderFront(nil)
       app.activate(ignoringOtherApps: true)
@@ -113,6 +122,8 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     window = w
     announced = false
     fallback = false
+    retried = false
+    failedLogin = false
     returnCount = 0
     w.center()
     w.makeKeyAndOrderFront(nil)
@@ -219,7 +230,26 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     web.callAsyncJavaScript("return await " + script, arguments: [:], in: nil, in: .defaultClient) {
       [weak self, weak web] result in
       guard let self, let web, active() else { return }
-      if case .success(let value) = result, value as? String == "dashboard" {
+      if case .success(let value) = result, value as? String == "retryLogin", web === self.browser {
+        guard !web.isLoading else { return }
+        if self.retried {
+          self.failedLogin = true
+          self.window?.title = "成电教务 · 微信授权失败，点击统一认证重试"
+          send(["event": "loginFailed"])
+          return
+        }
+        self.retried = true
+        self.returnCount = 0
+        self.window?.title = "成电教务 · 正在重新打开统一认证"
+        send(["event": "retrying"])
+        #if SCHOOL_TEST
+          if let identityFixture = self.identityFixture {
+            web.loadHTMLString(identityFixture, baseURL: auth)
+            return
+          }
+        #endif
+        self.goAuth()
+      } else if case .success(let value) = result, value as? String == "dashboard" {
         let visible = web === self.browser
         let count = visible ? self.returnCount : self.workerReturnCount
         guard count < 2 else {
@@ -276,6 +306,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
   }
   func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
     guard (e as NSError).code != NSURLErrorCancelled, w === browser else { return }
+    failedLogin = true
     window?.title = "成电教务 · 连接失败，请检查网络或重新认证"
     send(["event": "unavailable"])
   }
