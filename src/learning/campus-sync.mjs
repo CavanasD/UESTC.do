@@ -34,6 +34,10 @@ export class CampusSync extends Follow {
     super(db, campusMooc, 'campusFollow', changed, notify)
     this.open = open
   }
+  refresh(force) {
+    if (this.suspended?.()) return Promise.resolve()
+    return super.refresh(force)
+  }
   state() {
     const term = campusCurrent(this.db)
     const info = super.state()

@@ -1,5 +1,4 @@
 import { bindLogin, fillPreferences } from './vault/electron.mjs'
-import { bindSchoolIdentity } from './school-identity.mjs'
 import { statusCode } from './school-status.mjs'
 import { BrowserWindow, WebContentsView, session } from 'electron'
 import { join } from 'node:path'
@@ -46,7 +45,8 @@ export async function portalCommand({ sender, senderFrame }, mode) {
 }
 
 export class Portals {
-  constructor(db, changed, profile = 'local', notify) {
+  constructor(db, changed, profile, notify, identity) {
+    this.identity = identity
     this.db = db
     this.changed = changed
     this.profile = profile
@@ -62,20 +62,23 @@ export class Portals {
       ],
       [
         campusMooc,
-        new CampusSync(
-          db,
-          (signal) => openCampusView(this.partition(campusMooc), signal),
-          changed,
-          notify,
-        ),
+        new CampusSync(db, (signal) => openCampusView(identity, signal), changed, notify),
       ],
     ])
   }
-  refresh() {
-    return Promise.allSettled([...this.follows.values()].map((follow) => follow.refresh()))
+  refresh(reconnect = false) {
+    return Promise.allSettled(
+      [...this.follows.values()].map((follow) => {
+        const info = follow.info()
+        const retry =
+          reconnect && follow.site === campusMooc && info.enabled && (info.login || info.failed)
+        return follow.refresh(!!retry)
+      }),
+    )
   }
   partition(name) {
     if (!Object.hasOwn(portals, name)) throw Error('来源无效')
+    if (name === campusMooc || name === '成电教务') return this.identity.name
     return (
       'persist:campus' +
       Object.keys(portals).indexOf(name) +
@@ -91,7 +94,8 @@ export class Portals {
   }
   async clear(name) {
     this.close(name)
-    await session.fromPartition(this.partition(name)).clearData()
+    // The workspace clears IDAS and the two school services together.
+    if (name !== campusMooc) await session.fromPartition(this.partition(name)).clearData()
     if (this.closing) return
     const info = this.db.get('learning:' + name, {})
     this.db.set('learning:' + name, { ...info, connected: false, appLogin: false })
@@ -101,6 +105,7 @@ export class Portals {
     if (name === '成电教务' || !Object.hasOwn(portals, name)) throw Error('未知学习平台')
     const list = courseList(name, href)
     const campus = name === campusMooc
+    if (campus && this.identity.focus()) return
     const follow = this.follows.get(name)
     const found = Array.from(active.values()).find((a) => a.name === name && a.owner === this)
     if (found) {
@@ -140,7 +145,7 @@ export class Portals {
     const web = view.webContents
     if (this.vault) bindLogin(web, win, name, this.vault)
     const siteSession = web.session
-    if (campus) bindSchoolIdentity(siteSession, () => (web.isDestroyed() ? undefined : web.id))
+    if (campus) this.identity.begin(name, win, web)
     siteSession.setPermissionRequestHandler((_a, _b, cb) => cb(false))
     siteSession.setPermissionCheckHandler(() => false)
     const blockDownload = (event) => event.preventDefault()
@@ -180,6 +185,7 @@ export class Portals {
         const shell = web.mainFrame
         const start = web.getURL()
         if (campus && campusAuth(start)) {
+          this.identity.begin(name, win, web)
           if (new URL(start).hostname !== 'idas.uestc.edu.cn') return ''
           const state = await web
             .executeJavaScriptInIsolatedWorld(1001, [{ code: statusCode }])
@@ -229,6 +235,7 @@ export class Portals {
           authorizing = false
           follow.connected()
           follow.browsing = false
+          this.identity.finish(web, true)
           if (forced || initial || campusPageURL(start) === campusHome) {
             if (!forced && !initial && fingerprint === start) return ''
             fingerprint = start
@@ -312,6 +319,7 @@ export class Portals {
       clearTimeout(schedule)
       siteSession.off('will-download', blockDownload)
       active.delete(id)
+      if (campus) this.identity.finish(web)
       if (!web.isDestroyed()) web.close()
       if (follow && !this.closing) {
         follow.browsing = false
@@ -343,7 +351,10 @@ export class Portals {
     win.webContents.on('will-navigate', (e) => e.preventDefault())
     win
       .loadFile(join(__dirname, 'portal.html'), { query: { name } })
-      .then(() => web.loadURL(list || (name === mooc ? overview : url)))
+      .then(() => {
+        if (campus && live() && win.isFocused()) web.focus()
+        return web.loadURL(list || (name === mooc ? overview : url))
+      })
       .catch((error) => {
         if (!win.isDestroyed() && error.code !== 'ERR_ABORTED')
           win.webContents.send('status', '连接失败，请刷新')

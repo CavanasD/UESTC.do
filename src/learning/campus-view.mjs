@@ -29,31 +29,25 @@ function nextPage(pageOf) {
   return true
 }
 const nextCode = '(' + nextPage.toString() + ')(' + campusPageURL.toString() + ')'
-const deny = (e) => e.preventDefault()
 
 // A single short-lived view uses the same local partition as the login
 // window. Only a normal school redirect can refresh an existing sign-in.
-export function openCampusView(partition, signal) {
+export function openCampusView(identity, signal) {
   const win = new BrowserWindow({
     show: false,
     width: 1180,
     height: 850,
     webPreferences: {
-      partition,
+      session: identity.session,
       sandbox: true,
       nodeIntegration: false,
       contextIsolation: true,
       backgroundThrottling: false,
     },
   })
-  const web = win.webContents,
-    profile = web.session
-  profile.setPermissionCheckHandler(() => false)
-  profile.setPermissionRequestHandler((_web, _request, reply) => reply(false))
-  profile.on('will-download', deny)
+  const web = win.webContents
   const close = () => {
     signal.removeEventListener('abort', close)
-    profile.off('will-download', deny)
     if (!win.isDestroyed()) win.destroy()
   }
   signal.addEventListener('abort', close, { once: true })
@@ -133,5 +127,5 @@ export function openCampusView(partition, signal) {
     }
     return out
   }
-  return { read, close }
+  return { read: (url) => identity.navigate(() => read(url)), close }
 }
