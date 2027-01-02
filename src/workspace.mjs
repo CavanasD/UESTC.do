@@ -45,7 +45,12 @@ export class Workspace {
       if (this.active()) send(...args)
     }
     this.notify = (title, body, target) => {
-      if (!this.active() || demo || !this.preferences().notifications) return false
+      if (!this.active() || demo) return false
+      if (target?.kind === 'login' && !window.isDestroyed() && window.isFocused()) {
+        this.changed(null, 'login-required', { ...target, epoch: this.epoch })
+        return true
+      }
+      if (!this.preferences().notifications) return false
       const navigate = target
         ? () => this.changed(null, 'notification', { ...target, epoch: this.epoch })
         : undefined
@@ -443,8 +448,15 @@ export class Workspace {
         if (statSync(file).size > 2e6) throw Error('请选择小于 2 MB 的日历文件')
         return db.ingest(calendar(readFileSync(file, 'utf8')), '课表导入', false)
       }
-      case 'refresh':
-        return this.refresh()
+      case 'refresh': {
+        await this.refresh()
+        if (demo || !this.active()) return
+        const logins = [...this.study.follows.values()]
+          .filter((source) => source.info().login && !source.browsing)
+          .map((source) => source.site)
+        if (this.academic.status().expired && !this.academic.signingIn) logins.unshift('成电教务')
+        return { logins }
+      }
       case 'test':
         if (!this.notify('UESTC.do', '校园提醒已开启')) throw Error('请启用系统提醒')
         return
