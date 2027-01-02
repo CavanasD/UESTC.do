@@ -1,5 +1,6 @@
 import { courseCard } from '../src/learning/links.mjs'
 import { visibleLearning } from '../src/learning/reader.mjs'
+import { inspectLearning } from '../src/learning/inspect.mjs'
 import { siteOf } from '../src/learning/sites.mjs'
 
 import { computingLists } from '../src/notices/catalog.mjs'
@@ -7,6 +8,7 @@ import { visibleLinks } from '../src/notices/reader.mjs'
 
 const publicList = window.top === window && computingLists.includes(location.href)
 const site = siteOf(location.href)
+const opened = new WeakSet()
 let last = '',
   running = false,
   timer
@@ -23,7 +25,16 @@ async function deliver() {
       if (ack?.ok) last = signature
       return
     }
-    const page = visibleLearning(document, site, courseCard)
+    const start = location.href
+    const legacy =
+      site === '中国大学 MOOC' &&
+      window.top === window &&
+      /^#\/learn\/(examlist|testlist)$/.test(location.hash)
+    if (legacy && !(await chrome.runtime.sendMessage({ type: 'paired' }))?.ok) return
+    const page = legacy
+      ? await inspectLearning(document, site, visibleLearning, courseCard, opened)
+      : visibleLearning(document, site, courseCard)
+    if (!page || start !== location.href) return
     if (page.login) {
       if (
         last !== 'login' &&
@@ -38,7 +49,7 @@ async function deliver() {
       last = ''
       return
     }
-    const signature = JSON.stringify(page)
+    const signature = start + JSON.stringify(page)
     if (signature === last) return
     const ack = await chrome.runtime.sendMessage({ type: 'page', page })
     if (ack?.ok) last = signature

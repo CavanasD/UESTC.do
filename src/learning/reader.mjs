@@ -1,6 +1,6 @@
 // Runs unchanged in isolated Electron frames and in the browser companion.
 // Only visible task cards are projected, including a boolean for a personal mark.
-export function visibleLearning(doc, site, courseCard) {
+export function visibleLearning(doc, site, courseCard, only) {
   const empty = { course: '', rows: [], courses: [] }
   if (!doc.body || /answering|takeexam/i.test(doc.location.pathname)) return empty
   if (
@@ -42,7 +42,7 @@ export function visibleLearning(doc, site, courseCard) {
     /((?:(20\d\d)[年./-])?(\d{1,2})[月./-]\d{1,2}[日号]?)[T\s]*\d{1,2}[：:]\d\d(?::\d\d)?\s*(?:--?|~|～|—|–|至|到)\s*((?:20\d\d[年./-])?(\d{1,2})[月./-]\d{1,2}[日号]?)?[T\s]*(\d{1,2}[：:]\d\d)/
   const status =
     /已(?:过期|批阅|提交|完成|批改|计分|作答|结束|关闭|逾期|交卷|上交|截止|评分|取消|撤销|退回|补交|评阅|阅卷|做完|考完|学完|结课|交(?!人数|\d))|未(?:完成|提交|开始|交卷|作答|做|交)|待(?:重交|修改|提交|批阅|互评|完成|评分|批改|学习|重做|考试|参加)|答案已提交|提交成功|重新开放|打回|退回|重做中|需要重交|批阅中|等待批改|等待批阅|(?:可以|不允许|允许|禁止|不能|不可|可|去)补(?:交|做|考)|补交中|进行中|答题中|去完成|前往测验|前往作业|去做题|去考试|去提交/g
-  if (site === '学习通' || site === '中国大学 MOOC') {
+  if (!only && (site === '学习通' || site === '中国大学 MOOC')) {
     const card =
       site === '学习通' ? '.course-list .learnCourse,.course-list .course' : 'a.j-course-card-box'
     for (const el of Array.from(doc.querySelectorAll(card)).slice(0, 150)) {
@@ -51,19 +51,26 @@ export function visibleLearning(doc, site, courseCard) {
       const ls = lines(el)
       const ratio = ls.join(' ').match(/(?:任务点进度\s*[:：]?|已学)\s*(\d+)\s*\/\s*(\d+)/)
       const ends = ls.join(' ').match(/(20\d\d年\d+月\d+日)(?:学期结束|已结束)/)
-      if (name && (ratio || ends))
+      const list =
+        site === '中国大学 MOOC' && courseCard
+          ? [el, ...el.querySelectorAll('a[href]')]
+              .filter(visible)
+              .map((a) => courseCard(a.href))
+              .find(Boolean)
+          : ''
+      if (name && (ratio || ends || list))
         courses.push({
           name: name.slice(0, 80),
           done: ratio ? Number(ratio[1]) : null,
           total: ratio ? Number(ratio[2]) : null,
           ends: ends?.[1] || '',
           closed: ls.some((l) => l.endsWith('已结束')),
-          list: site === '中国大学 MOOC' ? courseCard?.(el.href) || '' : '',
+          list: list || '',
         })
     }
   }
   const examLimits = (s) => {
-    const limit = s.match(/(?:考试总?时长|答题时长|限时)\s*[:：]?\s*(\d{1,3})\s*分钟/)
+    const limit = s.match(/(?:考试总?时长|答题时长|限定时间|限时)\s*[:：]?\s*(\d{1,3})\s*分钟/)
     return {
       limitMinutes: limit ? Number(limit[1]) : undefined,
       singleAttempt:
@@ -90,7 +97,7 @@ export function visibleLearning(doc, site, courseCard) {
       : site === '学习通'
         ? '.bottomList li,.bottomList [role="option"],.task-list li,.work-list li,.workList li,.examList li,li.work-item,.task-item,tr'
         : '.el-table__row,.homework-item,.exam-item,.activity-item,.task-item,.work-item,.lesson-item,.content-list li,tr,[role="listitem"]'
-  for (const el of Array.from(doc.querySelectorAll(selectors)).slice(0, 600)) {
+  for (const el of only ? [only] : Array.from(doc.querySelectorAll(selectors)).slice(0, 600)) {
     if (!visible(el) || el.querySelector(selectors)) continue
     const items = lines(el)
     if (!items.length || items.length > 42) continue
@@ -121,8 +128,12 @@ export function visibleLearning(doc, site, courseCard) {
     const group = items.filter((s) => s !== title)
     const info = group.join(' ')
     const period = info.match(range)
-    let due =
-      find(el, '.learn-assessment-deadline').match(deadline)?.[1] || info.match(deadline)?.[1] || ''
+    const submission = Array.from(
+      el.querySelectorAll('.infoItem,.j-submitTime,.learn-assessment-deadline'),
+    )
+      .map(text)
+      .find((s) => /^(?:试卷)?(?:提交)?(?:截止|截至)/.test(s))
+    let due = submission?.match(deadline)?.[1] || info.match(deadline)?.[1] || ''
     if (period && (!due || period[0].startsWith(due))) {
       const [, from, year, month, until, endMonth, clock] = period
       let day = until || from
@@ -146,6 +157,8 @@ export function visibleLearning(doc, site, courseCard) {
           ),
       )
       .flatMap((s) => s.match(status) || [])
+    if (/截止时间已过|已过(?:提交)?截止时间/.test(find(el, '.j-status,.tstatus')))
+      badges.push('截止时间已过')
     // A new MOOC quiz displays a score of 0 even before the first attempt.
     // Keep the receipt, never the actual score or number of attempts.
     const attempts = info.match(/有效提交次数\s*[:：]?\s*(\d+)(?:\s*[/／]\s*\d+)?/)
@@ -153,13 +166,12 @@ export function visibleLearning(doc, site, courseCard) {
     if (attempts && Number(attempts[1]) === 0) badges.push('未提交')
     else if (personal || (earned && Number(earned[1]) > 0)) badges.push('本人得分')
     else if (attempts) badges.push('已提交')
-    if (!due && !badges.length && !isExam) continue
+    if (!due && !badges.length) continue
     if (
       el.matches('tr,[role="listitem"]') &&
       !/(?:作业|测验|测试|试卷|考试|截至|截止|补交|阅卷|交卷|批阅)/.test(raw)
     )
       continue
-    if (!badges.length && isExam && el.matches('.eaxmListItem')) badges.push('待参加')
     rows.push({
       title,
       kind: isExam || /考试|期末考|期中考|试卷/.test(title) ? '考试' : '待办',

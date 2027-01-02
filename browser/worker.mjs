@@ -38,6 +38,8 @@ async function handle(message, sender) {
     return { ok: true }
   }
   if (!sender.tab) return {}
+  if (message.type === 'paired' && !sender.frameId && siteOf(sender.url) === '中国大学 MOOC')
+    return { ok: !!(await storage.get('grant')).grant }
   if (message.type === 'notices' && !sender.frameId && computingLists.includes(sender.url)) {
     const { grant } = await storage.get('grant')
     if (!grant) return {}
