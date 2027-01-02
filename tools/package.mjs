@@ -1,3 +1,4 @@
+import { unlockBinary } from '../src/vault/device.mjs'
 import { binaryName } from '../src/engine.mjs'
 import { target } from './targets.mjs'
 import { packager } from '@electron/packager'
@@ -54,6 +55,7 @@ const paths = await packager({
   extraResource: [
     join('build', 'companion'),
     join('build', binaryName),
+    ...(unlockBinary ? [join('build', unlockBinary)] : []),
     ...(mac ? ['build/CampusSchool'] : []),
   ],
   platform,
@@ -70,6 +72,7 @@ const paths = await packager({
         p.includes('app.iconset') ||
         p.startsWith('/build/companion') ||
         p.endsWith('/CampusSchool') ||
+        (unlockBinary && p.endsWith('/' + unlockBinary)) ||
         p.endsWith('/' + binaryName))
     )
   },
