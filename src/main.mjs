@@ -55,7 +55,7 @@ async function main() {
     minWidth: 760,
     minHeight: 535,
     ...(mac
-      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 12, y: 18 } }
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 9, y: 18 } }
       : { autoHideMenuBar: true }),
     title: demo ? 'UESTC.do · 体验' : 'UESTC.do',
     icon,

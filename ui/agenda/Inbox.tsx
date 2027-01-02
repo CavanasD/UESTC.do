@@ -7,7 +7,6 @@ import {
   Check,
   ChevronsRight,
   MessageCircle,
-  Search,
   Sparkles,
   Undo2,
   BookMarked,
@@ -268,7 +267,7 @@ export function Inbox() {
   )
   return (
     <>
-      <Header title="收件箱" meta={queue.length ? queue.length + ' 项待确认' : null}>
+      <Header title="收件箱" filter={{ label: '搜索消息或课程', query, change: search }}>
         {!s.demo && (
           <button
             className="plain"
@@ -296,14 +295,6 @@ export function Inbox() {
               </button>
             ))}
           </div>
-          <label className="search-box">
-            <Search size={15} />
-            <input
-              placeholder="搜索消息或课程"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-          </label>
           <div className="main-scroll">
             {visible.map((t) => (
               <button
