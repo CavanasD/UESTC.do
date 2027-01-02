@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { AppTools, Task, AppState, Lesson } from './types'
 import { date, when, dow, cn, shift, stamp } from '../src/dates.mjs'
-import { isAssignment } from '../src/attention.mjs'
+import { isAssignment, importanceOf, importanceNames } from '../src/attention.mjs'
 
 export const Campus = createContext<AppTools>(null)
 export const useCampus = () => useContext(Campus)
@@ -139,6 +139,9 @@ export function matches(t: Task, query: string) {
       t.title,
       t.course,
       t.place,
+      t.seat && '座位 ' + t.seat,
+      displayKind(t),
+      importanceNames[importanceOf(t)],
       t.notes,
       t.kind,
       t.examType,
