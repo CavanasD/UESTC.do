@@ -26,6 +26,7 @@ import {
   displayKind,
   relative,
   monthDay,
+  weekDay,
   timeSpan,
   matches,
   labels,
@@ -48,22 +49,35 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
   const exam = byId.get(t.noticeFor)
   const [target, choose] = useState(t.decision?.related || '')
   const ref = byId.get(target)
-  const linked = ref && ['open', 'late'].includes(ref.state) && !ref.parentId
+  const compatible = (a: Task) =>
+    a.id !== t.id &&
+    ['open', 'late'].includes(a.state) &&
+    !a.parentId &&
+    (a.kind !== '考试' || t.kind !== '考试' || !!a.deadlineOnly === !!t.deadlineOnly)
+  const linked = ref && compatible(ref)
+  const checkDate = !!t.decision?.weekdayConflict
+  const other = t.decision?.alternateDay
+  const notes = t.decision?.reasons.filter((r) =>
+    ['时间不一致', '有多个相似事项', '按原时间推算', '后续补充', '重复通知'].includes(r),
+  )
   const change = t.decision?.action === 'cancel' ? '取消安排' : '更新安排'
   const submit = async () => {
+    if (checkDate) return edit(t)
     if (linked)
       await run('merge', { id: t.id, target, data: t }, '已' + change, true).catch(() => {})
     else if (t.decision?.action !== 'cancel')
       await run('action', { id: t.id, op: 'accept' }, '已加入待办', true).catch(() => {})
   }
   const sources = s.tasks
-    .filter((a) => a.id !== t.id && ['open', 'late'].includes(a.state) && !a.parentId)
+    .filter(compatible)
     .sort((a, b) => Number(b.course === t.course) - Number(a.course === t.course))
   const message = !publicationDate(t) && t.notes?.trim()
   return (
     <section className="inbox-detail">
       <div className="detail-head">
-        <span className={'tag ' + tint(t)}>{displayKind(t)}</span>
+        <span className={'tag ' + tint(t)} title={t.decision?.reasons.join(' · ')}>
+          {displayKind(t)}
+        </span>
         <span>{origin(t)}</span>
         <div className="grow" />
         {!history && !s.demo && !exam && (
@@ -80,7 +94,13 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
         {t.due && (
           <p>
             <CalendarClock />
-            {relative(t.due)} {timeSpan(t)}
+            {checkDate ? monthDay(t.due) + ' ' + weekDay(t.due) : relative(t.due)} {timeSpan(t)}
+            {t.deadlineOnly && ' 截止'}
+            {checkDate && (
+              <span className="minor flag">
+                {other ? '原文写的是' + weekDay(other) : '日期与星期不符'}
+              </span>
+            )}
           </p>
         )}
         {t.course && !exam && (
@@ -113,9 +133,9 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
             <ChevronRight />
           </button>
         )}
-        {t.decision && (
+        {!!notes?.length && (
           <div className="reason-list">
-            {t.decision.reasons.slice(0, 5).map((r) => (
+            {notes.map((r) => (
               <span key={r}>{r}</span>
             ))}
           </div>
@@ -192,16 +212,27 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
               忽略
             </button>
             <div className="grow" />
-            <button className="plain" onClick={() => edit(t)}>
-              编辑
-            </button>
+            {!checkDate && (
+              <button className="plain" onClick={() => edit(t)}>
+                编辑
+              </button>
+            )}
             <button
-              className={'primary' + (linked && t.decision?.action === 'cancel' ? ' danger' : '')}
+              className={
+                'primary' +
+                (!checkDate && linked && t.decision?.action === 'cancel' ? ' danger' : '')
+              }
               onClick={submit}
-              disabled={!linked && t.decision?.action === 'cancel'}
+              disabled={!checkDate && !linked && t.decision?.action === 'cancel'}
             >
-              <Check />
-              {linked ? change : t.decision?.action === 'cancel' ? '选择原安排' : '加入待办'}
+              {checkDate ? <CalendarClock /> : <Check />}
+              {checkDate
+                ? '核对日期'
+                : linked
+                  ? change
+                  : t.decision?.action === 'cancel'
+                    ? '选择原安排'
+                    : '加入待办'}
             </button>
           </>
         )}

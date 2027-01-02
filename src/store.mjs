@@ -2,6 +2,7 @@ import { defaultEngine } from './engine.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { stamp, defaults, when, shift, canSnooze } from './dates.mjs'
+import { normalizeExam } from './exams.mjs'
 const clean = (s, n = 120) => (typeof s === 'string' ? s.trim().slice(0, n) : '')
 export function validate(d) {
   const title = clean(d.title)
@@ -169,11 +170,16 @@ export class Store {
   }
   expireMessages(now) {
     const rows = this.before('inbox', when(now)).filter((t) => {
-      if (!t.messageId || t.reviewed || t.change) return false
-      if (t.due.length === 10) return true
-      if (t.ends) return stamp(t.ends) <= now
-      const duration = { 考试: 120, 课程: 95, 日程: 60 }[t.kind] || 0
-      return stamp(t.due) + duration * 60000 <= now
+      // The first desktop importer saved a due date but no message ID or
+      // sender timestamp. Keep the parsed date until WeQ can replay the row.
+      if ((!t.messageId && !t.source?.startsWith('QQ · ')) || t.reviewed || t.change) return false
+      const day = t.due.slice(0, 10)
+      const other = t.decision?.alternateDay
+      const extra = other > day ? stamp(other) - stamp(day) : 0
+      if (t.due.length === 10) return stamp(shift(day, 1)) + extra <= now
+      if (t.ends) return stamp(t.ends) + extra <= now
+      const duration = t.deadlineOnly ? 0 : { 考试: 120, 课程: 95, 日程: 60 }[t.kind] || 0
+      return stamp(t.due) + extra + duration * 60000 <= now
     })
     if (rows.length)
       this.transaction(() => {
@@ -221,7 +227,16 @@ export class Store {
       ...old,
       ...validate({ ...old, ...d }),
     }
+    if (old?.decision?.weekdayConflict && opts.confirmDate) {
+      t.decision = {
+        ...old.decision,
+        weekdayConflict: false,
+        alternateDay: undefined,
+        reasons: old.decision.reasons.filter((r) => r !== '日期与星期不符'),
+      }
+    }
     if (opts.accept) {
+      if (t.decision?.weekdayConflict) throw Error('请先核对日期')
       if (old?.decision?.action === 'cancel') throw Error('请在收件箱选择要取消的安排')
       if (old && old.state !== 'inbox' && !(old.state === 'archived' && old.source === '成电教务'))
         throw Error('收件箱已更新')
@@ -241,6 +256,12 @@ export class Store {
       }
     }
     if (old && t.source.startsWith('QQ · ') && !opts.analysis) t.reviewed = true
+    if (!t.learning && !t.source.startsWith('成电教务')) {
+      if (t.kind === '考试') {
+        t.deadlineOnly = !t.ends && (d.deadlineOnly ?? old?.deadlineOnly) === true
+        t.examType = normalizeExam(t.title) || old?.examType || ''
+      } else if (old?.kind === '考试') delete t.deadlineOnly
+    }
     if (t.kind === '考试' && t.ends) t.examEnd = t.ends
     if (old?.kind === '考试' && (old.due !== t.due || old.ends !== t.ends || t.kind !== old.kind)) {
       if (!t.ends || t.kind !== '考试') delete t.examEnd
@@ -335,6 +356,9 @@ export class Store {
         b = this.one(target)
       if (a.state !== 'inbox' || !['open', 'late'].includes(b.state) || b.parentId)
         throw Error('合并对象状态已变化')
+      if (a.decision?.weekdayConflict) throw Error('请先核对日期')
+      if (a.kind === '考试' && b.kind === '考试' && !!a.deadlineOnly !== !!b.deadlineOnly)
+        throw Error('请分别保留开考时间和线上截止时间')
       if (a.decision?.action === 'cancel') {
         this.remove(candidate)
         return this.put({

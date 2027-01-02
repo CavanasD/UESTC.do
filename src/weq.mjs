@@ -46,13 +46,16 @@ export class WeQ {
               ),
             )
           : undefined,
-      error: this.error,
+      error: this.error || this.reviewProblem,
     }
   }
   stop() {
     this.revision++
     this.unlocking = false
     this.needsReview = false
+    this.reviewAfter = 0
+    this.reviewProblem = ''
+    this.reviewedGroups = new Map()
     forgetContext(this.db)
     clearTimeout(this.timer)
     this.timer = null
@@ -84,7 +87,16 @@ export class WeQ {
     this.needsReview =
       mode === 'desktop' &&
       !this.db.get('qqReviewV1') &&
-      this.db.all().some((t) => t.state === 'inbox' && !t.sent && t.source.startsWith('QQ · '))
+      this.db
+        .all()
+        .some(
+          (t) =>
+            ['inbox', 'expired'].includes(t.state) &&
+            !t.sent &&
+            !t.reviewed &&
+            !t.organized &&
+            t.source.startsWith('QQ · '),
+        )
     run()
   }
   disconnect() {
@@ -258,7 +270,7 @@ export class WeQ {
       ]
     })
   }
-  async recheck() {
+  async recheck(resume = false) {
     const rev = this.revision
     if (this.review && this.reviewRev === rev) return this.review
     const { mode, groups } = this.state()
@@ -267,17 +279,21 @@ export class WeQ {
     const requireCurrent = () => {
       if (!active()) throw Error('连接已取消')
     }
-    this.needsReview = false
+    // Only auto-retries reuse successful groups from this connection. Manual
+    // refreshes and changes to the account or group selection start afresh.
+    if (!resume) this.reviewedGroups = new Map()
+    const completed = this.reviewedGroups
     this.reviewRev = rev
     this.review = (async () => {
       if (this.pollingRev === rev && this.polling) await this.polling
       requireCurrent()
       const since = Math.floor(Date.now() / 1000) - 30 * 86400
-      const report = { checked: 0, added: 0, updated: 0 }
       let failed
       await this.desktop(async (client, account) => {
         for (const g of groups) {
           requireCurrent()
+          if (completed.has(g.id)) continue
+          const report = { checked: 0, added: 0, updated: 0 }
           const group = { ...g, since: Math.max(g.since, since) }
           const events = []
           const visited = new Set()
@@ -306,6 +322,8 @@ export class WeQ {
               active,
               report,
             )
+            requireCurrent()
+            completed.set(g.id, report)
           } catch (e) {
             requireCurrent()
             failed = e
@@ -314,12 +332,21 @@ export class WeQ {
       })
       requireCurrent()
       if (failed) throw failed
+      const report = { checked: 0, added: 0, updated: 0 }
+      for (const stats of completed.values())
+        for (const key of Object.keys(report)) report[key] += stats[key]
       this.db.set('qqReviewV1', { ...report, at: Date.now() })
+      completed.clear()
+      this.needsReview = false
+      this.reviewProblem = ''
       this.error = ''
       return report
     })()
       .catch((e) => {
-        if (active()) this.error = e.message
+        if (active() && this.needsReview) {
+          this.reviewAfter = Date.now() + 5 * 60_000
+          this.reviewProblem = e.message
+        } else if (active()) this.error = e.message
         throw e
       })
       .finally(() => {
@@ -441,7 +468,8 @@ export class WeQ {
     if (rev !== this.revision) return 0
     const recover = !!this.error
     this.db.set('lastQQ', Date.now())
-    if (mode === 'desktop' && this.needsReview) void this.recheck().catch(() => {})
+    if (mode === 'desktop' && this.needsReview && Date.now() >= this.reviewAfter)
+      void this.recheck(true).catch(() => {})
     this.error = ''
     if (n || recover || !last || mode !== 'notices') this.changed()
     if (n) this.incoming(n)

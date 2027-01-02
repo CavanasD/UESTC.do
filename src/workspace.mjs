@@ -253,7 +253,9 @@ export class Workspace {
       case 'repeat':
         return db.edit(() => db.repeat(x.data, x.count, x.every))
       case 'save':
-        return db.edit(() => db.save(x.data, { accept: x.accept, source: x.source }))
+        return db.edit(() =>
+          db.save(x.data, { accept: x.accept, source: x.source, confirmDate: x.confirmDate }),
+        )
       case 'action':
         return db.edit(() => db.action(x.id, x.op))
       case 'bulk':

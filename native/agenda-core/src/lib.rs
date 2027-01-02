@@ -75,6 +75,7 @@ pub struct Decision {
     pub context: Vec<String>,
     pub title: String,
     pub kind: String,
+    pub deadline_only: bool,
     pub due: String,
     pub end: String,
     pub place: String,
@@ -87,6 +88,9 @@ pub struct Decision {
     #[serde(skip)]
     pub(crate) revision: Option<time::Revision>,
     pub ambiguous: bool,
+    pub weekday_conflict: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub alternate_day: String,
     pub stale: bool,
 }
 

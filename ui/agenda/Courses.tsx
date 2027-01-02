@@ -30,6 +30,7 @@ import {
   monthDay,
   ordered,
   isActive,
+  isCandidate,
   shortTitle,
   timeSpan,
   stateOf,
@@ -47,7 +48,7 @@ function Exams({ term }: { term: string }) {
     .filter(
       (t) =>
         t.kind === '考试' &&
-        !['inbox', 'dismissed'].includes(t.state) &&
+        !isCandidate(t) &&
         (t.learning?.term
           ? t.learning.term === term
           : t.examTerm || t.due

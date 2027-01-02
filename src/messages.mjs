@@ -2,6 +2,7 @@ import { digest } from './keys.mjs'
 import { facts } from './engine.mjs'
 import { extract as legacyCandidate, defaults } from './dates.mjs'
 import { courseNameKey } from './course-name.mjs'
+import { normalizeExam } from './exams.mjs'
 
 const tails = new WeakMap()
 const PAGE = 300
@@ -117,6 +118,7 @@ function commitPage(store, decisions, batch, fresh, previous) {
       kind: d.kind,
       due: d.due,
       ends: d.end,
+      ...(d.kind === '考试' ? { deadlineOnly: !!d.deadlineOnly } : {}),
       course: g.course || '',
       place: d.place,
       notes,
@@ -129,6 +131,7 @@ function commitPage(store, decisions, batch, fresh, previous) {
       messageId: d.id,
       fragment: d.fragment,
       signature: d.signature,
+      ...(d.kind === '考试' ? { examType: normalizeExam(d.title) } : {}),
       change: d.action !== 'add',
       decision: {
         action: d.action,
@@ -136,6 +139,8 @@ function commitPage(store, decisions, batch, fresh, previous) {
         score: d.score,
         related: target && target !== old?.id ? target : '',
         ambiguous: d.ambiguous,
+        ...(d.weekdayConflict ? { weekdayConflict: true } : {}),
+        ...(d.alternateDay ? { alternateDay: d.alternateDay } : {}),
       },
       state: d.stale && d.action === 'add' ? 'expired' : 'inbox',
     }

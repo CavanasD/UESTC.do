@@ -17,6 +17,49 @@ pub(crate) fn read(due: &str) -> Option<NaiveDateTime> {
         NaiveDateTime::parse_from_str(due, "%Y-%m-%dT%H:%M").ok()
     }
 }
+pub(crate) fn event_end(
+    kind: &str,
+    start: NaiveDateTime,
+    end: &str,
+    minutes: u32,
+) -> NaiveDateTime {
+    read(end).filter(|d| *d > start).unwrap_or_else(|| {
+        start
+            + Duration::minutes(match kind {
+                "课程" => 95,
+                "考试" => 120,
+                _ if minutes == 0 => 60,
+                _ => i64::from(minutes.clamp(15, 480)),
+            })
+    })
+}
+
+pub(crate) fn is_past(
+    kind: &str,
+    due: &str,
+    end: &str,
+    deadline_only: bool,
+    alternate_day: &str,
+    now: NaiveDateTime,
+) -> bool {
+    let Some(start) = read(due) else { return false };
+    // A disputed notice stays in the inbox until both possible dates pass.
+    let extra = if alternate_day.is_empty() {
+        Duration::zero()
+    } else {
+        read(alternate_day)
+            .map(|other| other.date().max(start.date()) - start.date())
+            .unwrap_or_default()
+    };
+    if due.len() == 10 {
+        return start.date() + extra < now.date();
+    }
+    if !deadline_only && (matches!(kind, "课程" | "考试" | "日程") || !end.is_empty()) {
+        return event_end(kind, start, end, 0) + extra <= now;
+    }
+    start + extra < now
+}
+
 pub(crate) fn fmt(t: NaiveDateTime) -> String {
     t.format("%Y-%m-%dT%H:%M").to_string()
 }
@@ -89,6 +132,8 @@ pub struct Timing {
     pub due: String,
     pub end: String,
     pub unclear: bool,
+    pub weekday_conflict: bool,
+    pub alternate_day: String,
     pub evidence: bool,
 }
 pub(crate) fn num(s: &str) -> u32 {
@@ -300,7 +345,10 @@ impl Revision {
 }
 
 pub(crate) fn supplement(s: &str, at: NaiveDateTime, known: &str) -> Timing {
-    if known.len() == 10 && !DAY.is_match(s) && (CLOCK.is_match(s) || LESSON.is_match(s)) {
+    if known.len() == 10
+        && (CLOCK.is_match(s) || LESSON.is_match(s))
+        && !DAY.find_iter(s).any(|m| boundary(s, m.start(), m.end()))
+    {
         return parse(&format!("{known} {s}"), at);
     }
     parse(s, at)
@@ -338,6 +386,7 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
     let s = part.map_or(input, |m| &input[m.end()..]);
     let mut out = Timing::default();
     let mut dates: Vec<(usize, usize, NaiveDate, i32)> = Vec::new();
+    let mut alternative = None;
     for c in DAY.captures_iter(s) {
         let v = c.get(0).unwrap();
         if !boundary(s, v.start(), v.end()) || s[..v.start()].ends_with('第') {
@@ -350,17 +399,40 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
             continue;
         }
         if let Some(d) = day_value(&c, at.date()) {
-            // A weekday in parentheses usually verifies the printed date.
-            if c.get(6).is_some()
-                && let Some(&(_, end, prev, _)) = dates.last()
-                && s[end..v.start()]
+            // “周五26号” and “26号（周五）” each describe one date.
+            // Keep the printed date as a draft, and ask for review on disagreement.
+            if let Some(last) = dates.last_mut() {
+                let (start, end, previous, _) = *last;
+                if s[end..v.start()]
                     .trim_matches([' ', '（', '(', ',', '，'])
                     .is_empty()
-            {
-                if prev.weekday() != d.weekday() {
-                    out.unclear = true
+                {
+                    let prev = DAY.captures(&s[start..end]);
+                    let was_weekday = prev.as_ref().is_some_and(|x| x.get(6).is_some());
+                    if was_weekday != c.get(6).is_some() {
+                        let (date, weekday, anchored) = if was_weekday {
+                            (d, previous, prev.is_some_and(|x| x.get(5).is_some()))
+                        } else {
+                            (previous, d, c.get(5).is_some())
+                        };
+                        if date.weekday() != weekday.weekday() {
+                            out.unclear = true;
+                            out.weekday_conflict = true;
+                            // Explicit “下周” is relative to the message. A bare
+                            // weekday refers to the nearest such day to the date.
+                            let delta = i64::from(weekday.weekday().number_from_monday())
+                                - i64::from(date.weekday().number_from_monday());
+                            let other = if anchored {
+                                weekday
+                            } else {
+                                date + Duration::days((delta + 3).rem_euclid(7) - 3)
+                            };
+                            alternative = Some((date, other));
+                        }
+                        *last = (start, v.end(), date, rank(s, start, v.end()));
+                        continue;
+                    }
                 }
-                continue;
             }
             dates.push((v.start(), v.end(), d, rank(s, v.start(), v.end())));
         } else {
@@ -440,6 +512,9 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
         if let Some(dt) = read(&prev.due)
             && !clocks.is_empty()
         {
+            out.unclear |= prev.unclear;
+            out.weekday_conflict |= prev.weekday_conflict;
+            out.alternate_day = prev.alternate_day;
             dates.push((0, 0, dt.date(), 0));
         }
     }
@@ -451,6 +526,7 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
                     due,
                     evidence: true,
                     unclear: old.unclear,
+                    weekday_conflict: old.weekday_conflict,
                     ..Default::default()
                 };
             }
@@ -464,10 +540,18 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
         out.unclear = true;
         return out;
     }
-    let deadline =
-        s.contains("截止") || s.contains("截至") || s.to_ascii_lowercase().contains("ddl");
-    let range =
-        clocks.len() == 2 && SPAN.is_match(&s[clocks[0].1..clocks[1].0]) && dates.len() <= 1;
+    let pair = clocks.len() == 2 && dates.len() <= 1;
+    // A fixed start with an explicit hand-in time occupies the whole interval,
+    // even when the second clock is followed by “截止”.
+    let exam_range = pair
+        && (s[clocks[0].1..clocks[1].0].contains("开考")
+            || s[clocks[0].1..clocks[1].0].contains("开始考试"))
+        && ["交卷", "截止", "结束", "收卷"]
+            .iter()
+            .any(|word| s[clocks[1].1..].contains(word));
+    let deadline = !exam_range
+        && (s.contains("截止") || s.contains("截至") || s.to_ascii_lowercase().contains("ddl"));
+    let range = exam_range || pair && SPAN.is_match(&s[clocks[0].1..clocks[1].0]);
     let idx = if range {
         usize::from(deadline)
     } else {
@@ -551,6 +635,12 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
         if out.due.is_empty() {
             out.due = date.to_string()
         }
+    }
+    if let Some((printed, other)) = alternative
+        && day == Some(printed)
+        && let Some(at) = read(&out.due)
+    {
+        out.alternate_day = (other + (at.date() - printed)).to_string();
     }
     out.evidence = !out.due.is_empty();
     out
