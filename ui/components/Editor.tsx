@@ -107,7 +107,7 @@ function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void })
 }
 
 export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: () => void }) {
-  const { s, run, organize, goto } = useCampus()
+  const { s, run, organize, goto, notify } = useCampus()
   const fresh = !initial.id,
     inbox =
       initial.state === 'inbox' &&
@@ -133,7 +133,6 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
       }) as Task,
   )
   const [saving, wait] = useState(false),
-    [error, tell] = useState(''),
     [remove, ask] = useState(false)
   const [more, expand] = useState(!!initial.notes || !!initial.link || !!initial.series)
   const [repeat, weekly] = useState(1),
@@ -178,7 +177,6 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
     .sort()
   const change = (data: Partial<Task>) => {
     set((prev) => ({ ...prev, ...data }))
-    tell('')
   }
   const changeDate = (newDate: string) => {
     const next = retime(v, newDate)
@@ -243,11 +241,11 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
     if (saving) return
     if (!v.title.trim()) {
       input.current?.focus()
-      tell('请填写标题')
+      notify('请填写标题', 'error')
       return
     }
     if (v.ends && v.ends <= v.due) {
-      tell('结束时间需晚于开始时间')
+      notify('结束时间需晚于开始时间', 'error')
       return
     }
     wait(true)
@@ -267,8 +265,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
         true,
       )
       onClose()
-    } catch (e) {
-      tell(e.message.split('Error: ').at(-1))
+    } catch {
     } finally {
       wait(false)
     }
@@ -635,11 +632,6 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
           {v.learning && (
             <p className="minor">
               {(unchanged && courseAdvice(plan?.courseEnds)) || v.learning.reason}
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="alert">
-              {error}
             </p>
           )}
         </div>
