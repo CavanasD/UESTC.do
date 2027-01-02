@@ -109,9 +109,6 @@
   color: var(--accent);
   margin-right: 3px;
 }
-.vault-list .setting-row {
-  min-height: 54px;
-}
 .vault-list .setting-row .icon svg {
   width: 16px;
   height: 16px;

@@ -2,9 +2,10 @@ import { app, shell, dialog, systemPreferences } from 'electron'
 import { join } from 'node:path'
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { setFirstMonday, scheduleClasses, currentTerm } from './course-cache.mjs'
+import { campusMooc } from './learning/campus-links.mjs'
 const mac = process.platform === 'darwin'
 export async function integration(workspace, name, x) {
-  const { db, window, profiles, school, active, bridge, browser, study, academic, weq } = workspace
+  const { db, window, profiles, active, bridge, browser, study, academic, weq } = workspace
   switch (name) {
     case 'models':
       return workspace.organizer.models(x)
@@ -66,16 +67,8 @@ export async function integration(workspace, name, x) {
       if (x === '成电教务') return academic.login()
       return study.open(x)
     case 'clear':
-      if (x === '成电教务') {
-        academic.reset()
-        workspace.schoolEvent = ''
-        await school.send('clear')
-      }
-      await study.clear(x)
-      if (!active()) return
-      db.set('import:' + x, null)
-      if (x === '成电教务') db.set('grades', null)
-      return
+      if (x === '成电教务' || x === campusMooc) return workspace.signOutSchool()
+      return study.clear(x)
     case 'feed':
       if (x.browser) {
         if (!browser.state().paired) throw Error('请先配对浏览器')

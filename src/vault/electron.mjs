@@ -36,8 +36,10 @@ function permittedFrame(web, frame, site) {
 
 // This handler lives on a single foreground login view. There is no global
 // IPC handler for fetching an entry, and the caller cannot specify a site.
-export function bindLogin(web, win, site, vault) {
-  web.ipc.handle('fill-login', async ({ sender, senderFrame }) => {
+export function bindLogin(web, win, site, vault, identity) {
+  let offered = false,
+    proposal
+  web.ipc.handle('fill-login', async ({ sender, senderFrame }, action) => {
     const controller = new AbortController()
     const cancel = () => controller.abort()
     const navigate = (event) => {
@@ -54,6 +56,24 @@ export function bindLogin(web, win, site, vault) {
     try {
       if (sender !== web || !focused()) return null
       const start = senderFrame.url
+      const automatic = action === 'automatic'
+      if (action === 'offer' || automatic) {
+        if (!identity?.owns(web) || !new URL(start).searchParams.has('service')) return null
+        if (action === 'offer') {
+          if (offered || !vault.canSignIn()) return false
+          offered = true
+          proposal = senderFrame
+          const discard = (event) => {
+            if (!event.isMainFrame) return
+            web.off('did-start-navigation', discard)
+            proposal = null
+          }
+          web.on('did-start-navigation', discard)
+          return true
+        }
+        if (proposal !== senderFrame) return null
+        proposal = null
+      } else if (action !== undefined) return null
       web.on('did-start-navigation', navigate)
       web.once('destroyed', cancel)
       web.once('render-process-gone', cancel)
@@ -61,6 +81,7 @@ export function bindLogin(web, win, site, vault) {
       win.once('closed', cancel)
       const data = await vault.requestFill(site, {
         owner: win,
+        automatic,
         signal: controller.signal,
         // The OS may restore focus a few frames after dismissing its sheet.
         ready: async () => {
