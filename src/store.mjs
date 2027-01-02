@@ -252,7 +252,9 @@ export class Store {
       if (t.kind === '考试') {
         t.deadlineOnly = !t.ends && (d.deadlineOnly ?? old?.deadlineOnly) === true
         t.examType = normalizeExam(t.title) || old?.examType || ''
-      } else if (old?.kind === '考试') delete t.deadlineOnly
+      } else if (t.kind === '待办' && !t.ends && (d.deadlineOnly ?? old?.deadlineOnly)) {
+        t.deadlineOnly = true
+      } else delete t.deadlineOnly
     }
     if (t.kind === '考试' && t.ends) t.examEnd = t.ends
     if (old?.kind === '考试' && (old.due !== t.due || old.ends !== t.ends || t.kind !== old.kind)) {
