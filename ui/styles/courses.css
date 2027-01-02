@@ -301,7 +301,8 @@
     color-mix(in srgb, var(--accent) 10%, var(--bg)),
     color-mix(in srgb, var(--accent) 4%, var(--bg))
   );
-  border-radius: 17px;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
   margin-bottom: 11px;
 }
 .grade-summary.evaluating {
