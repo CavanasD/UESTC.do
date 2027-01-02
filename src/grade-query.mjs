@@ -2,49 +2,58 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { readTables } from './eams.mjs'
 import { gradeTerm } from './grades.mjs'
 
-// Follow the student's own grade toolbar. The initial table is for the
-// current term and may remain visible while the history view loads.
-export async function readGradeHistory(school, active) {
-  const scan = async (view = 'tables') => (active() ? school.send('scan', { view }) : false)
-  const home = await school.send('home')
-  if (!active()) return []
-  if (home === 'expired') return 'expired'
-  if (home !== 'ready') throw Error('教务暂时无法访问')
-  let opened = false,
-    menu = false
-  for (let i = 0; i < 14 && active(); i++) {
-    await delay(320)
-    if (await scan('成绩')) {
-      opened = true
-      break
-    }
-    if (!menu) menu = (await scan('gradeMenu')) || (i >= 3 && (await scan('menu')))
-  }
-  if (!active()) return []
-  if (!opened) throw Error('未找到个人成绩入口')
-  return readHistoryTable(school, active)
+function personalRows(data) {
+  if (!Array.isArray(data?.tables) || data.gradePending) return null
+  const { grades } = readTables(data.tables)
+  if (!grades.length || grades.some((row) => row[0] && row[1] && !gradeTerm(row[3]))) return null
+  const rows = grades.filter((row) => row[0] && row[1] && gradeTerm(row[3]))
+  return rows.length ? rows : null
 }
 
-// During the normal refresh the grade page is already open. Reuse it
-// without navigating back through the other academic modules.
-export async function readHistoryTable(school, active, switched = false) {
-  let previous = ''
+// The search view lives in the school shell. It can be reached either from
+// the existing grade page during a sync or from a fresh visit to the home page.
+export async function readGradeHistory(school, active, onGradePage = false) {
+  if (!onGradePage) {
+    const home = await school.send('home')
+    if (!active()) return []
+    if (home === 'expired') return 'expired'
+    if (home !== 'ready') throw Error('教务暂时无法访问')
+  }
+  if (!active()) return []
+  const direct = await school.send('transcript').catch(() => null)
+  if (!active()) return []
+  const rows = personalRows(direct)
+  if (rows) return rows
+
+  const scan = (view = 'tables') => active() && school.send('scan', { view })
+  if (!onGradePage) {
+    let opened = false
+    for (let i = 0; i < 20 && active(); i++) {
+      await delay(330)
+      if (await scan('成绩')) {
+        opened = true
+        break
+      }
+      if (i === 0 || i === 3 || i === 11) await scan('menu')
+      if (i === 7 || i === 15) await scan('gradeMenu')
+    }
+    if (!active()) return []
+    if (!opened) throw Error('个人成绩页加载失败')
+  }
+  let switched = false,
+    previous = ''
   for (let i = 0; i < 28 && active(); i++) {
     await delay(350)
     if (!switched) {
-      switched = active() && (await school.send('scan', { view: 'allGrades' }))
+      switched = await scan('allGrades')
       continue
     }
-    const data = active() && (await school.send('scan', { view: 'tables' }))
-    if (!data || data.gradePending) continue
-    const report = readTables(data.tables)
-    if (!report.modules.includes('成绩')) continue
-    const rows = report.grades.filter((entry) => gradeTerm(entry[3]))
-    if (!rows.length && report.grades.length) continue
+    const rows = personalRows(await scan())
+    if (!rows) continue
     const snapshot = JSON.stringify(rows)
     if (snapshot === previous) return rows
     previous = snapshot
   }
   if (!active()) return []
-  throw Error(switched ? '历年成绩尚未加载完成，请重试' : '教务未显示所有学期成绩入口')
+  throw Error(switched ? '历年成绩加载超时' : '历年成绩暂时无法读取')
 }
