@@ -1,9 +1,21 @@
 import { bindLogin, fillPreferences } from './vault/electron.mjs'
+import { bindSchoolIdentity } from './school-identity.mjs'
+import { statusCode } from './school-status.mjs'
 import { BrowserWindow, WebContentsView, session } from 'electron'
 import { join } from 'node:path'
 import { allowed, portals } from './sources.mjs'
 import { digest } from './keys.mjs'
 import { CourseSync, mooc, overview } from './learning/course-sync.mjs'
+import {
+  campusMooc,
+  campusNavigation,
+  campusPageURL,
+  campusHome,
+  campusAuth,
+} from './learning/campus-links.mjs'
+import { campusScript } from './learning/campus-reader.mjs'
+import { CampusSync } from './learning/campus-sync.mjs'
+import { openCampusView } from './learning/campus-view.mjs'
 import { readCourse } from './learning/course-view.mjs'
 import { courseCard, courseList } from './learning/links.mjs'
 import { syncLearning, loginRequired } from './learning/sync.mjs'
@@ -34,15 +46,33 @@ export async function portalCommand({ sender, senderFrame }, mode) {
 }
 
 export class Portals {
-  constructor(db, changed, profile = 'local') {
+  constructor(db, changed, profile = 'local', notify) {
     this.db = db
     this.changed = changed
     this.profile = profile
-    this.courses = new CourseSync(
-      db,
-      (url, signal) => readCourse(this.partition(mooc), url, signal),
-      changed,
-    )
+    this.follows = new Map([
+      [
+        mooc,
+        new CourseSync(
+          db,
+          (url, signal) => readCourse(this.partition(mooc), url, signal),
+          changed,
+          notify,
+        ),
+      ],
+      [
+        campusMooc,
+        new CampusSync(
+          db,
+          (signal) => openCampusView(this.partition(campusMooc), signal),
+          changed,
+          notify,
+        ),
+      ],
+    ])
+  }
+  refresh() {
+    return Promise.allSettled([...this.follows.values()].map((follow) => follow.refresh()))
   }
   partition(name) {
     if (!Object.hasOwn(portals, name)) throw Error('来源无效')
@@ -54,8 +84,8 @@ export class Portals {
   }
   close(name) {
     if (!name) this.closing = true
-    if (name === mooc) this.courses.clear()
-    else if (!name) this.courses.stop()
+    if (name) this.follows.get(name)?.clear()
+    else for (const follow of this.follows.values()) follow.stop()
     for (const entry of active.values())
       if (entry.owner === this && (!name || entry.name === name)) entry.win.destroy()
   }
@@ -70,10 +100,8 @@ export class Portals {
   open(name, href) {
     if (name === '成电教务' || !Object.hasOwn(portals, name)) throw Error('未知学习平台')
     const list = courseList(name, href)
-    if (name === mooc) {
-      this.courses.stop()
-      this.courses.browsing = true
-    }
+    const campus = name === campusMooc
+    const follow = this.follows.get(name)
     const found = Array.from(active.values()).find((a) => a.name === name && a.owner === this)
     if (found) {
       if (list && found.web.getURL() !== list && courseList(name, found.web.getURL()))
@@ -81,6 +109,10 @@ export class Portals {
       found.win.show()
       found.win.focus()
       return
+    }
+    if (follow) {
+      follow.stop()
+      follow.browsing = true
     }
     const [url, ...domains] = portals[name]
     const win = new BrowserWindow({
@@ -108,15 +140,19 @@ export class Portals {
     const web = view.webContents
     if (this.vault) bindLogin(web, win, name, this.vault)
     const siteSession = web.session
+    if (campus) bindSchoolIdentity(siteSession, () => (web.isDestroyed() ? undefined : web.id))
     siteSession.setPermissionRequestHandler((_a, _b, cb) => cb(false))
     siteSession.setPermissionCheckHandler(() => false)
     const blockDownload = (event) => event.preventDefault()
     siteSession.on('will-download', blockDownload)
     const id = win.webContents.id
     const live = () => active.has(id) && !win.isDestroyed() && !web.isDestroyed()
-    const safe = (href) => allowed(href, domains)
+    const safe = (href) => (campus ? !!campusPageURL(href) : allowed(href, domains))
+    const navigate = campus ? campusNavigation : safe
     const frames = () =>
-      web.mainFrame.framesInSubtree.filter((f) => safe(f.url) && !blocked(f.url)).slice(0, 16)
+      web.mainFrame.framesInSubtree
+        .filter((f) => safe(f.url) && !blocked(f.url) && (!campus || f === web.mainFrame))
+        .slice(0, 16)
     const selection = async () => {
       for (const frame of frames()) {
         try {
@@ -133,7 +169,9 @@ export class Portals {
       return '请先选中通知文字'
     }
     let fingerprint = '',
-      running = false
+      running = false,
+      returned = false,
+      authorizing = campus && (!follow.info().connected || follow.info().login)
     const scan = async (forced = false) => {
       if (!live() || running) return ''
       running = true
@@ -141,6 +179,26 @@ export class Portals {
         const pages = []
         const shell = web.mainFrame
         const start = web.getURL()
+        if (campus && campusAuth(start)) {
+          if (new URL(start).hostname !== 'idas.uestc.edu.cn') return ''
+          const state = await web
+            .executeJavaScriptInIsolatedWorld(1001, [{ code: statusCode }])
+            .catch(() => null)
+          if (!live() || web.getURL() !== start) return ''
+          if (state === 'dashboard' && !returned) {
+            returned = true
+            void web.loadURL(list || campusHome).catch(() => {})
+            return ''
+          }
+          authorizing = true
+          if (state === 'retryLogin') {
+            win.webContents.send('status', '授权失败，点刷新重新登录')
+            return '授权失败'
+          }
+          if (state === 'login' && loginRequired(this.db, name, 'app')) this.changed()
+          win.webContents.send('status', '等待学校认证')
+          return ''
+        }
         const login = shell.framesInSubtree.some(
           (f) =>
             (f === shell || (name === '学习通' && f.name?.startsWith('frame_content-'))) &&
@@ -150,9 +208,9 @@ export class Portals {
         for (const frame of frames()) {
           try {
             const value =
-              name === mooc && frame === shell
+              (name === mooc || campus) && frame === shell
                 ? await web.executeJavaScriptInIsolatedWorld(1001, [
-                    { code: inspectionScript(name) },
+                    { code: campus ? campusScript : inspectionScript(name) },
                   ])
                 : await frame.executeJavaScript(script(name))
             if (value) pages.push(value)
@@ -166,12 +224,45 @@ export class Portals {
           win.webContents.send('status', status)
           return status
         }
+        if (campus && pages[0]?.ready) {
+          const initial = authorizing
+          authorizing = false
+          follow.connected()
+          follow.browsing = false
+          if (forced || initial || campusPageURL(start) === campusHome) {
+            if (!forced && !initial && fingerprint === start) return ''
+            fingerprint = start
+            this.changed()
+            const text = '正在同步本学期作业'
+            win.webContents.send('status', text)
+            void follow.refresh(forced || initial).then((result) => {
+              if (live() && web.getURL() === start)
+                win.webContents.send(
+                  'status',
+                  result?.login
+                    ? '请重新登录'
+                    : result?.failed
+                      ? '部分课程未同步'
+                      : result
+                        ? '已同步 ' + result.loaded + ' 门课'
+                        : '已连接',
+                )
+            })
+            if (initial && !list && campusPageURL(start) === campusHome)
+              setTimeout(() => {
+                if (live() && web.getURL() === start) win.close()
+              }, 660)
+            return text
+          }
+        }
         const course = pages[0]?.course || ''
         const input = {
           course,
           list: courseList(name, web.getURL()),
           courses: pages.flatMap((p) => p.courses),
-          rows: pages.flatMap((p) => p.rows.map((r) => ({ ...r, course: course || p.course }))),
+          rows: pages.flatMap((p) =>
+            p.rows.map((r) => ({ ...r, course: r.course || course || p.course })),
+          ),
         }
         const hash = digest(JSON.stringify(input))
         if (!forced && fingerprint === hash) return ''
@@ -182,7 +273,11 @@ export class Portals {
         const result = await syncLearning(this.db, name, input, { active: live })
         if (!live()) return ''
         fingerprint = hash
-        if (name === mooc && (result.total || result.courses)) this.courses.connected()
+        if (follow && (result.total || result.courses)) follow.connected()
+        if (campus && !result.courses && !result.total) {
+          win.webContents.send('status', '仅同步本学期作业')
+          return '仅同步本学期作业'
+        }
         this.changed()
         const message =
           '已同步 · ' +
@@ -218,9 +313,9 @@ export class Portals {
       siteSession.off('will-download', blockDownload)
       active.delete(id)
       if (!web.isDestroyed()) web.close()
-      if (name === mooc && !this.closing) {
-        this.courses.browsing = false
-        void this.courses.refresh()
+      if (follow && !this.closing) {
+        follow.browsing = false
+        void follow.refresh()
       }
     })
     win.contentView.addChildView(view)
@@ -231,17 +326,17 @@ export class Portals {
     fit()
     win.on('resize', fit)
     web.setWindowOpenHandler(({ url }) => {
-      if (safe(url)) void web.loadURL(url).catch(() => {})
+      if (navigate(url)) void web.loadURL(url).catch(() => {})
       return { action: 'deny' }
     })
     for (const event of ['will-navigate', 'will-redirect'])
       web.on(event, (e, href) => {
-        if (!safe(href)) e.preventDefault()
+        if ((!campus || e.isMainFrame !== false) && !navigate(href)) e.preventDefault()
       })
     web.on('did-navigate', () => {
       if (!live()) return
       const url = web.getURL()
-      win.webContents.send('host', safe(url) ? new URL(url).host : '')
+      win.webContents.send('host', navigate(url) ? new URL(url).host : '')
       win.webContents.send('status', signIn.test(url) ? '等待登录' : '')
     })
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -249,8 +344,9 @@ export class Portals {
     win
       .loadFile(join(__dirname, 'portal.html'), { query: { name } })
       .then(() => web.loadURL(list || (name === mooc ? overview : url)))
-      .catch(() => {
-        if (!win.isDestroyed()) win.webContents.send('status', '连接失败，请刷新')
+      .catch((error) => {
+        if (!win.isDestroyed() && error.code !== 'ERR_ABORTED')
+          win.webContents.send('status', '连接失败，请刷新')
       })
   }
 }

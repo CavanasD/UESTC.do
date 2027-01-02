@@ -71,7 +71,7 @@ export class Workspace {
     )
     upgradeAssignments(db)
     this.organizer = new Organizer(db, safeStorage, this.active, this.changed)
-    this.study = new Portals(db, this.changed, id)
+    this.study = new Portals(db, this.changed, id, this.notify)
     this.courseEndAlerts = new CourseEndAlerts(db, this.notify)
     this.browser = new BrowserBridge(db, this.changed)
     this.school = webkit
@@ -181,8 +181,7 @@ export class Workspace {
       bridge: this.bridge.status(),
       updateUrl: db.get('updateUrl', ''),
       ...this.notices.state(),
-      learning: learningState(db),
-      mooc: this.study.courses.state(tasks),
+      learning: learningState(db, this.study.follows, tasks),
       browser: this.browser.state(),
       sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
       timetable: scheduleState(db, tasks),
@@ -275,7 +274,7 @@ export class Workspace {
       this.update(),
       this.updateAvatar(),
       this.academic.sync(true),
-      this.study.courses.refresh(),
+      this.study.refresh(),
       this.notices.refresh(),
       this.tick(),
       qq ? weq.poll() : null,
@@ -289,7 +288,7 @@ export class Workspace {
     this.timers.push(
       setInterval(() => void this.tick(), 15000),
       setInterval(() => void this.academic.sync(), 60000),
-      setInterval(() => void this.study.courses.refresh(), 10 * 60000),
+      setInterval(() => void this.study.refresh(), 10 * 60000),
       setInterval(() => void this.notices.refresh(), 3600000),
       setInterval(() => void this.update(), 6 * 3600000),
     )

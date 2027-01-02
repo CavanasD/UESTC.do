@@ -53,9 +53,13 @@ export async function integration(workspace, name, x) {
       if (!x.key || x.key === currentTerm(db)) void academic.sync(true)
       return
     case 'moocFollow':
-      return study.courses.toggle(x)
-    case 'moocSync':
-      return study.courses.refresh(true)
+    case 'moocSync': {
+      const source = study.follows.get(x.site)
+      if (!source) throw Error('未知学习平台')
+      if (name === 'moocFollow') return source.toggle(x.enabled)
+      if (source.browsing) throw Error('请先返回待办')
+      return source.refresh(true)
+    }
     case 'loginAcademic':
       return academic.login(true)
     case 'portal':
