@@ -48,12 +48,13 @@ function Month({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
   const byDay = new Map(groupBy(tasks, (t) => t.due.slice(0, 10)))
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
-      capacity(Math.max(1, Math.floor((entry.contentRect.height / weeks - 36) / 22)))
-      wrap(entry.contentRect.width / 7 < 210)
+      capacity(Math.max(1, Math.floor((entry.contentRect.height - 28) / 22)))
+      wrap(entry.contentRect.width < 210)
     })
-    observer.observe(grid.current)
+    // Measure the actual space left inside a day after padding and grid gaps.
+    observer.observe(grid.current.firstElementChild)
     return () => observer.disconnect()
-  }, [weeks])
+  }, [first])
   return (
     <div className="month-view">
       <div className="week-head">
