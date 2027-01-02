@@ -1,5 +1,5 @@
 import { bindLogin, fillPreferences } from './vault/electron.mjs'
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, dialog } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { EAMS, SCHOOL_AUTH, isEamsPage } from './eams.mjs'
 import { validTerm } from './terms.mjs'
@@ -104,8 +104,9 @@ export class ElectronSchool {
       view.code = 0
       if (visible) win.setTitle('成电教务 · 正在加载学校页面')
     })
-    web.on('did-navigate', (_event, _url, code) => {
+    web.on('did-navigate', (_event, url, code) => {
       view.code = code
+      if (code === 202 && new URL(url).origin === campus) view.verifying = true
     })
     if (visible)
       web.on('did-finish-load', () => {
@@ -128,6 +129,20 @@ export class ElectronSchool {
     this.browser?.win.setTitle('成电教务 · ' + title)
     this.onEvent?.(event)
   }
+  async verificationFailed(view, current) {
+    this.signal('verification', '浏览器验证未完成')
+    const { response } = await dialog.showMessageBox(view.win, {
+      type: 'warning',
+      message: '教务浏览器验证未完成',
+      buttons: ['重新打开教务', '返回待办'],
+      cancelId: 1,
+    })
+    if (!current()) return
+    if (response === 1) return view.win.close()
+    view.verifying = false
+    view.fallback = false
+    this.load(view, home)
+  }
   returnHome(view) {
     if (view.returns >= 2) return false
     this.load(view, view.returns++ === 0 ? home : SCHOOL_AUTH)
@@ -142,8 +157,12 @@ export class ElectronSchool {
     const site = new URL(url)
     view.win.setTitle('成电教务 · ' + site.hostname)
     if (view.code !== 200) {
-      if (view.code === 202) await delay(4000)
-      if (!current()) return
+      if (view.code === 202 && site.origin === campus) {
+        view.verifying = true
+        this.signal('verifying', '学校正在验证浏览器')
+        return
+      }
+      if (view.verifying && site.origin === campus) return this.verificationFailed(view, current)
       if (!view.fallback && site.origin === campus) {
         view.fallback = true
         this.load(view, SCHOOL_AUTH)
@@ -161,6 +180,11 @@ export class ElectronSchool {
         ? await evaluate(view, identityCode, 35000)
         : await evaluate(view, statusCode)
       if (!current()) return
+      if (!idas && state === 'verification') {
+        view.verifying = true
+        this.signal('verifying', '学校正在验证浏览器')
+        return
+      }
       if (idas && state === 'retryLogin') {
         if (view.retried) {
           view.failedLogin = true
@@ -181,6 +205,7 @@ export class ElectronSchool {
       if (isEamsPage(url) && state === 'ready') {
         if (!view.announced) {
           view.announced = true
+          view.verifying = false
           this.identity.finish(view.win.webContents, true)
           this.signal('authorized', '正在同步')
           void this.onAuthorized?.()
@@ -210,6 +235,7 @@ export class ElectronSchool {
       if (!schoolPage(url)) break
       const state = await evaluate(view, statusCode)
       if (view !== this.worker) break
+      if (state === 'verification') return 'verification'
       if (isEamsPage(url) && state === 'ready') return 'ready'
       if (state === 'dashboard') {
         if (!this.returnHome(view)) return 'unavailable'
@@ -227,7 +253,7 @@ export class ElectronSchool {
         if (Date.now() - loginSince >= 4500) return 'expired'
       }
     }
-    return 'unavailable'
+    return view === this.worker && view.verifying ? 'verification' : 'unavailable'
   }
   async send(op, params = {}) {
     switch (op) {

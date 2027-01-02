@@ -202,6 +202,7 @@ export type AppState = {
     gradeTerms: string[]
     enabled?: boolean
     expired?: boolean
+    verification?: boolean
     busy: boolean
     last?: number
     attempt?: number
@@ -223,7 +224,7 @@ export type AppState = {
 export type Run = (name: string, x?: any, message?: string, undo?: boolean) => Promise<any>
 export type Notice = { epoch: string } & (
   | { kind: 'reminders'; ids: string[] }
-  | { kind: 'login'; site: string }
+  | { kind: 'login'; site: string; verification?: boolean }
   | { kind: 'inbox' | 'today' }
   | { kind: 'settings'; tab: Setting }
 )
@@ -244,7 +245,7 @@ export type AppTools = {
   search: () => void
   organize: (ids?: string[]) => void
   notify: (text: string, kind?: 'success' | 'error' | 'undo', action?: MessageAction) => void
-  promptLogin: (site: string) => void
+  promptLogin: (site: string, direct?: boolean, verification?: boolean) => void
 }
 export type MessageAction = { label: string; run: () => void }
 declare global {

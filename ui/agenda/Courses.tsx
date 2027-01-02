@@ -259,7 +259,7 @@ export function Courses() {
   }
   const rows = lessons.filter((l) => l.week === index)
   const week = shift(first, (index - 1) * 7)
-  const college = s.academic.enabled && !s.academic.expired
+  const college = s.academic.enabled && !s.academic.expired && !s.academic.verification
   const confirmFirst = async () => {
     try {
       await run('semester', { key: term, first: custom }, '首周已更新')
@@ -290,7 +290,15 @@ export function Courses() {
         create={tab !== '成绩'}
         syncAction={
           <Button
-            label={college ? '刷新教务' : s.academic.enabled ? '重新登录教务' : '连接成电教务'}
+            label={
+              college
+                ? '刷新教务'
+                : s.academic.verification
+                  ? '继续浏览器验证'
+                  : s.academic.enabled
+                    ? '重新登录教务'
+                    : '连接成电教务'
+            }
             disabled={busy || s.academic.busy || (tab === '成绩' && readingGrades)}
             onClick={update}
           >
