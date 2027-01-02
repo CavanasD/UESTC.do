@@ -355,7 +355,7 @@ function Academic() {
               {ac.busy ? <Spinner /> : <RefreshCw />}同步
             </button>
           ) : (
-            <button className="primary" onClick={() => run('portal', '成电教务')}>
+            <button className="primary" onClick={() => run('loginAcademic')}>
               {ac.expired ? '重新认证' : '统一身份认证'}
               <ArrowUpRight />
             </button>
