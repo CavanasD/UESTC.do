@@ -27,6 +27,11 @@ type Props = {
 const overscan = 7
 type Position = { day: string; offset: number }
 
+function agendaTime(t: Task) {
+  if (!t.deadlineOnly) return timeSpan(t) || '全天'
+  return t.due.length === 10 ? '当日截止' : timeSpan(t) + ' 截止'
+}
+
 export function Agenda({ tasks, start, follow, navigate, zoom }: Props) {
   const { day, now, edit, s } = useCampus()
   const peek = usePeek()
@@ -67,7 +72,31 @@ export function Agenda({ tasks, start, follow, navigate, zoom }: Props) {
     if (current !== day) follow(current)
   }
 
-  const section = ({ date: d, rows, size }: (typeof layout.days)[number]) => (
+  const entry = (t: Task) => {
+    const conflict = isActive(s, t) && s.plan?.[t.id]?.conflict
+    return (
+      <button
+        key={t.id}
+        style={{ height: agendaLineHeight(t) }}
+        className={'agenda-line ' + calendarTint(t) + calendarMark(s, t)}
+        onClick={(e) => peek(e.currentTarget, t)}
+      >
+        <time>{agendaTime(t)}</time>
+        <i />
+        <div>
+          <strong>{eventTitle(t)}</strong>
+          {t.place && <small>{t.place}</small>}
+        </div>
+        {conflict ? (
+          <TriangleAlert className="alert" size={14} aria-label="时间冲突" />
+        ) : (
+          <ArrowUpRight className="external" size={15} />
+        )}
+      </button>
+    )
+  }
+
+  const section = ({ date: d, slots, size }: (typeof layout.days)[number]) => (
     <section key={d} data-date={d} style={{ height: size }}>
       <button
         className={'agenda-day' + (now.startsWith(d) ? ' accent' : '')}
@@ -78,35 +107,16 @@ export function Agenda({ tasks, start, follow, navigate, zoom }: Props) {
         <ChevronRight size={14} />
       </button>
       <div>
-        {rows.map((t) => {
-          const conflict = isActive(s, t) && s.plan?.[t.id]?.conflict
-          return (
-            <button
-              key={t.id}
-              style={{ height: agendaLineHeight(t) }}
-              className={'agenda-line ' + calendarTint(t) + calendarMark(s, t)}
-              onClick={(e) => peek(e.currentTarget, t)}
-            >
-              <time>
-                {t.deadlineOnly
-                  ? t.due.length === 10
-                    ? '当日截止'
-                    : timeSpan(t) + ' 截止'
-                  : timeSpan(t) || '全天'}
-              </time>
-              <i />
-              <div>
-                <strong>{eventTitle(t)}</strong>
-                {t.place && <small>{t.place}</small>}
-              </div>
-              {conflict ? (
-                <TriangleAlert className="alert" size={14} aria-label="时间冲突" />
-              ) : (
-                <ArrowUpRight className="external" size={15} />
-              )}
-            </button>
-          )
-        })}
+        {slots.map((slot) =>
+          slot.length === 1 ? (
+            entry(slot[0])
+          ) : (
+            <div className="agenda-shared" key={slot[0].id}>
+              <time aria-hidden="true">{agendaTime(slot[0])}</time>
+              <div>{slot.map(entry)}</div>
+            </div>
+          ),
+        )}
       </div>
     </section>
   )
