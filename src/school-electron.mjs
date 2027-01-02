@@ -1,3 +1,4 @@
+import { bindLogin, fillPreferences } from './vault/electron.mjs'
 import { BrowserWindow, session } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { EAMS, SCHOOL_AUTH, isEamsPage } from './eams.mjs'
@@ -88,10 +89,12 @@ export class ElectronSchool {
         nodeIntegration: false,
         backgroundThrottling: visible,
         webSecurity: true,
+        ...(visible && this.vault && fillPreferences('成电教务')),
       },
     })
     const view = { win, code: 0, seq: 0, returns: 0, announced: false }
     const web = win.webContents
+    if (visible && this.vault) bindLogin(web, win, '成电教务', this.vault)
     win.on('page-title-updated', (e) => e.preventDefault())
     win.on('closed', () => {
       view.seq++

@@ -69,6 +69,10 @@ export class Workspace {
     this.school = webkit
       ? new School(helper, temporary || demo, id)
       : new ElectronSchool(temporary || demo, id)
+    if (!demo) {
+      this.school.vault = this.vault
+      this.study.vault = this.vault
+    }
     this.notices = new Subscriptions(
       db,
       webkit ? (list) => this.school.send('notices', { list }) : readCollege,
