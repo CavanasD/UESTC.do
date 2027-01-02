@@ -1,7 +1,7 @@
 import key from './desktop-key.json' with { type: 'json' }
 import { asset, newer, openManifest, stable, unpack } from './artifacts.mjs'
 
-export const desktopRepo = 'CavanasD/UESTC.do'
+export const desktopRepo = 'DevUESTCdo/UESTC.do'
 export const desktopRelease = (host) =>
   'https://github.com/' + desktopRepo + '/releases/download/v' + host + '/'
 export const uiName = (version) => 'uestc-ui-' + version + '.gz'

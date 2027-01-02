@@ -1,0 +1,160 @@
+.palette-sample[data-palette='campus'] {
+  --accent: light-dark(#2564d6, #81adff);
+  --action: light-dark(#2467e1, #3573e1);
+  --canvas: light-dark(#e9edf4, #13151a);
+  --bg: light-dark(#fff, #1c1e23);
+  --active: light-dark(#dde8fc, #223450);
+}
+[data-palette='ginkgo'] {
+  --accent: light-dark(#945409, #f4c273);
+  --action: light-dark(#a65d0c, #a86412);
+  --tone: light-dark(#c7974c, #d29d58);
+  --fg: light-dark(#302a22, #f3eee6);
+}
+[data-palette='pine'] {
+  --accent: light-dark(#006d61, #65cfba);
+  --action: light-dark(#087a6c, #087d70);
+  --tone: light-dark(#388e80, #41ae95);
+  --fg: light-dark(#182d2b, #e8f1ef);
+}
+[data-palette='iris'] {
+  --accent: light-dark(#6e49bb, #baa1ff);
+  --action: light-dark(#7750c7, #7852c1);
+  --tone: light-dark(#9471d3, #9f7ce0);
+  --fg: light-dark(#2a2536, #f0edf8);
+}
+[data-palette='rose'] {
+  --accent: light-dark(#aa375e, #f698b5);
+  --action: light-dark(#b84168, #b8426d);
+  --tone: light-dark(#c6778f, #c97492);
+  --fg: light-dark(#31262b, #f5ecee);
+}
+[data-palette='graphite'] {
+  --accent: light-dark(#343c48, #e3e6eb);
+  --action: light-dark(#444c59, #59616e);
+  --tone: light-dark(#606368, #616368);
+  --fg: light-dark(#202226, #f0f1f3);
+}
+/* One set of surface contrasts, shared by each window and its preview. */
+:is(:root, .palette-sample)[data-palette]:not([data-palette='campus']) {
+  --canvas: color-mix(in srgb, var(--tone) 11%, light-dark(#f5f6f8, #0a0c0f));
+  --bg: color-mix(in srgb, var(--tone) 5%, light-dark(#fff, #16181c));
+  --rail: color-mix(in srgb, var(--tone) 5%, var(--bg));
+  --paper: color-mix(in srgb, var(--tone) 6%, light-dark(#fff, #202227));
+  --subtle: color-mix(in srgb, var(--canvas) 45%, var(--bg));
+  --body: color-mix(in srgb, var(--fg) 85%, var(--bg));
+  --muted: color-mix(in srgb, var(--fg) 65%, var(--bg));
+  --quiet: color-mix(in srgb, var(--fg) 52%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 10%, var(--bg));
+  --faint: color-mix(in srgb, var(--fg) 6%, var(--bg));
+  --outline: color-mix(in srgb, var(--fg) 18%, var(--bg));
+  --hover: color-mix(in srgb, var(--fg) 9%, var(--bg));
+  --hover-light: color-mix(in srgb, var(--fg) 4%, var(--bg));
+  --active: color-mix(in srgb, var(--accent) 13%, var(--bg));
+  --active-rail: color-mix(in srgb, var(--accent) 17%, var(--rail));
+  --tab: light-dark(#fff, var(--outline));
+}
+.palette-choices {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(8px, 1.15vw, 14px);
+  padding: 7px 0 11px;
+}
+.palette-choices label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 6px;
+  position: relative;
+  font-size: 11.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.palette-choices label:has(input:checked) {
+  color: var(--accent);
+  font-weight: 600;
+}
+.palette-choices input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.palette-sample {
+  min-width: 0;
+  width: 100%;
+  aspect-ratio: 1.56;
+  border-radius: 8px;
+  padding: 3px;
+  display: grid;
+  grid-template-columns: 22% 1fr;
+  gap: 3px;
+  background: var(--canvas);
+  box-shadow: 0 0 0 1px var(--guide);
+  position: relative;
+  transition:
+    transform 0.19s var(--ease),
+    box-shadow 0.19s var(--ease);
+}
+.palette-sample > :is(i, span) {
+  background: var(--bg);
+  border-radius: 5px;
+}
+.palette-sample > i::before,
+.palette-sample > span::before {
+  content: '';
+  display: block;
+  background: var(--accent);
+  margin: 4px auto;
+  width: 58%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.palette-sample > span::before {
+  background: var(--active);
+  width: 78%;
+  height: 26%;
+  border-radius: 3px;
+}
+.palette-sample > span::after {
+  content: '';
+  display: block;
+  width: 42%;
+  height: 3px;
+  border-radius: 2px;
+  margin: 5px 11%;
+  background: color-mix(in srgb, var(--accent) 35%, var(--bg));
+}
+.palette-sample svg {
+  position: absolute;
+  bottom: 5px;
+  right: 5px;
+  color: white;
+  background: var(--action);
+  border-radius: 50%;
+  width: 15px;
+  height: 15px;
+  padding: 2px;
+  opacity: 0;
+  transform: scale(0.75);
+  transition:
+    opacity 0.15s,
+    transform 0.2s var(--spring);
+}
+.palette-choices input:checked + span {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.palette-choices input:checked + span svg {
+  opacity: 1;
+  transform: scale(1);
+}
+.palette-choices input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.palette-choices label:hover .palette-sample {
+  transform: translateY(-1px);
+}
+.palette-choices label:active .palette-sample {
+  transform: scale(0.96);
+}

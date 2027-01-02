@@ -621,7 +621,7 @@
   margin-bottom: 15px;
   align-items: stretch;
 }
-.setting-pane input:not([type='checkbox'], .search-box input) {
+.setting-pane input:not([type='checkbox'], [type='radio'], .search-box input) {
   height: 34px;
   border: 1px solid var(--outline);
   border-radius: 7px;
@@ -633,7 +633,7 @@
     border-color 0.16s,
     box-shadow 0.16s;
 }
-.setting-pane input:not([type='checkbox'], .search-box input):focus {
+.setting-pane input:not([type='checkbox'], [type='radio'], .search-box input):focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
 }

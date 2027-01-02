@@ -99,7 +99,7 @@
   padding: 10px 16px 6px;
   border-radius: var(--group-radius);
   corner-shape: var(--curve, round);
-  background: light-dark(#f7f9fc, #22242b);
+  background: var(--hover-light);
   box-shadow: 0 2px 12px #18243605;
   animation: page-in 0.19s var(--ease);
 }
@@ -626,7 +626,7 @@
   margin-top: 3px;
 }
 :is(.tasks-layout, .page-content) .task:is(:hover, :focus-within, .popup-open) {
-  background: light-dark(#fff, #2c3038);
+  background: light-dark(var(--bg), var(--hover));
 }
 .tasks-layout .subhead {
   margin: 0;

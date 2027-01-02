@@ -4,6 +4,10 @@ import { termOf, periods, bells, estimatedStart } from './terms.mjs'
 export function demoGrades(db, book) {
   const term = db.get('demoTerm')
   const previous = db.get('availableTerms').find((key) => key < term)
+  const year = Number(term.slice(0, 4))
+  const first = year - 2 + term.slice(4)
+  const second = Number(previous.slice(0, 4)) - 1 + previous.slice(4)
+  const third = year - 1 + term.slice(4)
   void book.record(
     [
       [
@@ -69,6 +73,16 @@ export function demoGrades(db, book) {
         { usual: '93', final: '85', usualWeight: 50, finalWeight: 50 },
       ],
       ['大学物理', '84', 'g', previous, '3.5', '3.4', '', { usual: '84', final: '84' }],
+      ['微积分 I', '76', 'h', first, '5', '3.1'],
+      ['工程制图', '83', 'i', first, '2', '3.3'],
+      ['英语口语', '87', 'j', first, '2', '3.7'],
+      ['微积分 II', '86', 'k', second, '5', '3.6'],
+      ['线性代数', '92', 'l', second, '3', '4.0'],
+      ['大学写作', '75', 'm', second, '2', '3.0'],
+      ['数字逻辑', '88', 'n', third, '3', '3.8'],
+      ['电路分析', '73', 'o', third, '4', '2.8'],
+      ['离散数学', '86', 'p', third, '3', '3.6'],
+      ['电路实验', '94', 'q', third, '1', '4.0'],
     ],
     term,
   )

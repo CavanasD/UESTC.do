@@ -8,7 +8,7 @@
 }
 .grade-view {
   padding: 0 0 32px;
-  scroll-padding-top: 140px;
+  scroll-padding-top: 90px;
   scrollbar-gutter: auto;
   font-variant-numeric: tabular-nums;
 }
@@ -18,22 +18,14 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  gap: clamp(22px, 5vw, 72px);
-  padding: 22px var(--pad) 19px;
-  background:
-    radial-gradient(
-      ellipse 76% 112% at 0 0,
-      color-mix(in srgb, var(--accent) 9%, transparent),
-      transparent
-    ),
-    var(--bg);
+  gap: clamp(16px, 3.1vw, 46px);
+  padding: 17px var(--pad) 13px;
+  background: var(--bg);
 }
-.grade-summary.evaluating {
-  gap: clamp(16px, 4vw, 56px);
-}
-.grade-summary > div:not(.grow) {
+.grade-summary > div:not(.grade-actions) {
   display: grid;
-  gap: 3px;
+  gap: 2px;
+  white-space: nowrap;
 }
 .grade-summary small,
 .grade-detail-metrics small {
@@ -44,14 +36,14 @@
 }
 .grade-summary b,
 .grade-summary strong {
-  line-height: 34px;
-  font-size: 22px;
+  line-height: 28px;
+  font-size: 20px;
   letter-spacing: -0.4px;
   font-weight: 570;
 }
 .grade-summary b {
   color: var(--accent);
-  font-size: 29px;
+  font-size: 25px;
   letter-spacing: -0.85px;
   font-weight: 620;
 }
@@ -61,17 +53,25 @@
   font-weight: 480;
   font-style: normal;
 }
-.grade-summary .grade-actions {
+.grade-actions {
   position: relative;
-  justify-items: end;
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
   align-items: center;
 }
 .grade-actions button {
-  height: 32px;
-  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  height: 30px;
+  padding-inline: 10px;
+  font-size: 12px;
+  background: var(--active);
   color: var(--accent);
   border-radius: 10px;
   corner-shape: var(--curve, round);
+}
+.grade-actions .show-trend {
+  background: var(--wash);
+  color: var(--body);
 }
 .grade-actions button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 18%, var(--bg));
@@ -80,8 +80,10 @@
   width: 15px;
   height: 15px;
 }
-.grade-actions small {
-  font-size: 11px;
+.grade-blank {
+  text-align: center;
+  padding: 20vh 0;
+  color: var(--muted);
 }
 .grade-actions > .spin {
   position: absolute;
@@ -109,17 +111,20 @@
   font-size: 12px;
 }
 .grade-view table {
-  margin: 10px calc(var(--pad) - var(--cell)) 0;
+  margin: 0 calc(var(--pad) - var(--cell));
   width: calc(100% - 2 * (var(--pad) - var(--cell)));
   table-layout: fixed;
   border-spacing: 0 2px;
   border-collapse: separate;
 }
+.grade-tools {
+  margin-block: 0 6px;
+}
 .grade-view th,
 .grade-view td {
   text-align: center;
   color: var(--body);
-  padding: 12px 6px;
+  padding: 8px 6px;
   line-height: 20px;
   font-weight: 460;
   transition:
@@ -140,7 +145,7 @@
   corner-shape: var(--curve, round);
 }
 .grade-view thead th {
-  padding-block: 8px;
+  padding-block: 6px;
   font-size: 12px;
   font-weight: 500;
   color: var(--muted);
@@ -166,7 +171,7 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 520;
-  padding: 16px var(--cell) 6px;
+  padding: 12px var(--cell) 3px;
 }
 .grade-term span {
   margin-left: 10px;
@@ -194,7 +199,7 @@
   color: var(--accent);
 }
 .grade-view .grade-course td {
-  height: 53px;
+  height: 40px;
 }
 .grade-course td:last-child svg {
   display: block;
@@ -339,7 +344,7 @@
   opacity: 0.5;
 }
 .grade-view .assessment-table tbody :is(td, th[scope='row']) {
-  padding-block: 10px;
+  padding-block: 6px;
 }
 .grade-dialog {
   width: 438px;
@@ -428,16 +433,15 @@
   font-size: 12px;
 }
 @media (max-width: 880px) {
-  .grade-summary,
-  .grade-summary.evaluating {
-    gap: 18px;
-    padding-block: 18px 14px;
+  .grade-summary {
+    gap: 16px;
+    padding-block: 14px 10px;
   }
   .grade-summary b {
-    font-size: 26px;
+    font-size: 23px;
   }
   .grade-summary strong {
-    font-size: 19px;
+    font-size: 18px;
   }
   .grade-view th,
   .grade-view td {

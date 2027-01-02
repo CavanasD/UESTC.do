@@ -53,13 +53,6 @@
 .mooc-card {
   display: flex;
   flex-direction: column;
-  background:
-    radial-gradient(
-      ellipse 90% 110px at top left,
-      color-mix(in srgb, var(--tint) 9%, transparent),
-      transparent
-    ),
-    var(--hover-light);
   padding: 16px 18px 10px;
   transition: box-shadow 0.2s var(--ease);
 }

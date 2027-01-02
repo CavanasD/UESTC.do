@@ -2,6 +2,7 @@ import { mark } from './grade-fields.mjs'
 import { validTerm } from './terms.mjs'
 import { digest } from './keys.mjs'
 import { factorValue } from './grade-evaluation.mjs'
+import { gradeTrend } from './grade-trend.mjs'
 
 export function gradeTerm(label) {
   const text = String(label || '')
@@ -118,8 +119,8 @@ function identify(rows, term) {
   })
 }
 
-// Read only the semesters requested by the grades view. The evaluation
-// preferences have no access to the original score or the change index.
+// Individual course details and evaluation choices stay within the selected
+// range. Other semesters contribute only aggregates to the dashboard.
 export class GradeBook {
   constructor(db, storage) {
     this.db = db
@@ -254,6 +255,27 @@ export class GradeBook {
       }
     }
     return rows.length ? { rows, at } : null
+  }
+  async dashboard(term, scope, complete) {
+    const generation = this.generation
+    const report = await this.report(term, scope)
+    if (generation !== this.generation) return null
+    const rows = report?.rows ?? []
+    const sheets = Map.groupBy(rows, (row) => row.term)
+    for (const key of this.terms()) {
+      if (sheets.has(key)) continue
+      // A locked older sheet must not prevent viewing the current semester.
+      const sheet = await this.read(key).catch(() => null)
+      if (generation !== this.generation) return null
+      if (!sheet) {
+        // In-memory sheets come first. Stop asking the OS for access after a denial.
+        complete = false
+        break
+      }
+      sheets.set(key, sheet.rows)
+    }
+    if (!sheets.size) return null
+    return { rows, at: report?.at ?? 0, overview: gradeTrend(sheets, complete) }
   }
   configure(changes) {
     if (!Array.isArray(changes) || changes.length > 2000) throw Error('请检查评估设置')

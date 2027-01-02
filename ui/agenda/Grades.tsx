@@ -6,6 +6,7 @@ import {
   List,
   CloudOff,
   ChevronRight,
+  ChartSpline,
 } from 'lucide-react'
 import { useCampus, syncTime, errorText, groupBy } from '../model'
 import { Empty, Spinner, Select, Button } from '../components/controls'
@@ -16,6 +17,7 @@ import {
   weightedPoints,
 } from '../../src/grade-evaluation.mjs'
 import { termLabel } from '../../src/terms.mjs'
+import { GradeTrend, type Overview } from './GradeTrend'
 
 import {
   GradePart,
@@ -24,7 +26,7 @@ import {
   type Rule,
   type Breakdown,
 } from './GradeDetail'
-type Sheet = { at: number; rows: Row[]; warning?: string; partial?: boolean }
+type Sheet = { at: number; rows: Row[]; warning?: string; partial?: boolean; overview: Overview }
 type Props = {
   evaluate: boolean
   toggle: () => void
@@ -143,6 +145,7 @@ function GradeTable({
 }) {
   const { run } = useCampus()
   const [open, select] = useState<string | null>(null)
+  const [trend, setTrend] = useState(false)
   const [details, remember] = useState<Record<string, Breakdown>>({})
   const rows = sheet.rows.map((row) => (details[row.id] ? { ...row, ...details[row.id] } : row))
   const current = rows.find((row) => row.id === open)
@@ -154,6 +157,8 @@ function GradeTable({
   )
   const original = weightedAverage(rows)
   const result = weightedAverage(rows, choices)
+  const { overview } = sheet
+  const rangeLabel = scope === 'all' ? '累计均分' : scope === 'year' ? '学年均分' : '学期均分'
   const update = (items: (Rule & { id: string })[]) => {
     const next = { ...choices }
     for (const { id, ...rule } of items) next[id] = rule
@@ -179,11 +184,32 @@ function GradeTable({
       {!sheet.partial && (
         <div className={'grade-summary' + (evaluate ? ' evaluating' : '')}>
           <div>
-            <small>{evaluate ? '评估均分' : '学分加权均分'}</small>
-            <b aria-live="polite" title="成绩 × 系数 × 学分之和，除以计入学分">
+            <small>{evaluate ? '评估均分' : rangeLabel}</small>
+            <b
+              aria-live="polite"
+              title={
+                evaluate
+                  ? '成绩 × 系数 × 学分之和，除以计入学分'
+                  : '按学分加权，计入已公布的百分制总评'
+              }
+            >
               {scoreText(evaluate ? result.mean : original.mean)}
             </b>
           </div>
+          {!evaluate && scope !== 'all' && (
+            <div
+              title={
+                '全部已同步学期 · ' +
+                overview.count +
+                ' 门 · ' +
+                Number(overview.credits.toFixed(3)) +
+                ' 学分'
+              }
+            >
+              <small>{overview.complete ? '累计均分' : '已同步均分'}</small>
+              <strong>{scoreText(overview.mean)}</strong>
+            </div>
+          )}
           {!evaluate && gpa.count > 0 && (
             <div title={'按学分加权 · ' + gpa.count + ' 门已公布绩点的课程'}>
               <small>加权绩点</small>
@@ -206,13 +232,28 @@ function GradeTable({
               {(evaluate ? result : original).count} <em>/ {rows.length}</em>
             </strong>
           </div>
-          <div className="grow" />
-          <div className="grade-actions">
+          <div
+            className="grade-actions"
+            title={sheet.at ? syncTime(sheet.at) + ' 更新' : undefined}
+          >
             {loading && <Spinner />}
+            {!evaluate && overview.terms.length > 0 && (
+              <button
+                className="plain show-trend"
+                aria-haspopup="dialog"
+                aria-label="成绩趋势"
+                onClick={() => setTrend(true)}
+              >
+                <ChartSpline />
+                趋势
+              </button>
+            )}
             <GradeMode evaluate={evaluate} toggle={toggle} />
-            {!evaluate && !sheet.warning && <small>{syncTime(sheet.at)} 更新</small>}
           </div>
         </div>
+      )}
+      {trend && (
+        <GradeTrend overview={overview} focusTerm={rows[0]?.term} close={() => setTrend(false)} />
       )}
       {evaluate && (
         <div className="grade-tools">
@@ -234,120 +275,124 @@ function GradeTable({
           </Button>
         </div>
       )}
-      <table
-        className={
-          evaluate ? 'assessment-table' : 'transcript-table' + (weighted ? ' weighted' : '')
-        }
-      >
-        <thead>
-          <tr>
-            <th scope="col">课程</th>
-            <th scope="col">学分</th>
-            {!evaluate && (
-              <>
-                <th scope="col">平时</th>
-                <th scope="col">期末</th>
-                <th scope="col">绩点</th>
-              </>
-            )}
-            <th scope="col">总评</th>
-            {!evaluate && <th scope="col" aria-label="详情" />}
-            {evaluate && (
-              <>
-                <th scope="col">成绩系数</th>
-                <th scope="col">调整后</th>
-              </>
-            )}
-          </tr>
-        </thead>
-        {groupBy(rows, (r) => r.term).map(([term, records]) => (
-          <tbody key={term}>
-            {scope !== 'term' && (
-              <tr className="grade-term">
-                <th scope="rowgroup" colSpan={evaluate ? 5 : 7}>
-                  {termLabel(term).replace(' 学年 · ', ' ')}
-                  <span>{records.length} 门</span>
-                </th>
-              </tr>
-            )}
-            {records.map((r) => {
-              const value = numericGrade(r)
-              const rule = choices[r.id] || base
-              const save = (v: Rule) => update([{ id: r.id, ...v }])
-              const excluded = !value || rule.excluded
-              return (
-                <tr
-                  key={r.id}
-                  className={evaluate ? (excluded ? 'omitted' : '') : 'grade-course'}
-                  onClick={evaluate ? undefined : () => select(r.id)}
-                >
-                  <th scope="row">
-                    {evaluate ? (
-                      <label>
-                        <input
-                          type="checkbox"
-                          aria-label={'计入 ' + r.course}
-                          checked={!excluded}
-                          disabled={!value}
-                          onChange={(e) => save({ ...rule, excluded: !e.target.checked })}
-                        />
-                        <span>
-                          {r.course}
-                          {r.category && special(r) && !r.course.includes(r.category) && (
-                            <small className="accent">{r.category}</small>
-                          )}
-                        </span>
-                      </label>
-                    ) : (
-                      <button
-                        className="grade-name"
-                        aria-haspopup="dialog"
-                        aria-label={r.course + ' 成绩详情'}
-                      >
-                        {r.course}
-                      </button>
-                    )}
+      {!rows.length ? (
+        <div className="grade-blank">{scope === 'year' ? '该学年暂无成绩' : '该学期暂无成绩'}</div>
+      ) : (
+        <table
+          className={
+            evaluate ? 'assessment-table' : 'transcript-table' + (weighted ? ' weighted' : '')
+          }
+        >
+          <thead>
+            <tr>
+              <th scope="col">课程</th>
+              <th scope="col">学分</th>
+              {!evaluate && (
+                <>
+                  <th scope="col">平时</th>
+                  <th scope="col">期末</th>
+                  <th scope="col">绩点</th>
+                </>
+              )}
+              <th scope="col">总评</th>
+              {!evaluate && <th scope="col" aria-label="详情" />}
+              {evaluate && (
+                <>
+                  <th scope="col">成绩系数</th>
+                  <th scope="col">调整后</th>
+                </>
+              )}
+            </tr>
+          </thead>
+          {groupBy(rows, (r) => r.term).map(([term, records]) => (
+            <tbody key={term}>
+              {scope !== 'term' && (
+                <tr className="grade-term">
+                  <th scope="rowgroup" colSpan={evaluate ? 5 : 7}>
+                    {termLabel(term).replace(' 学年 · ', ' ')}
+                    <span>{records.length} 门</span>
                   </th>
-                  <td>{r.credits || '—'}</td>
-                  {!evaluate && (
-                    <>
-                      <td>
-                        <GradePart field="usual" row={r} />
-                      </td>
-                      <td>
-                        <GradePart field="final" row={r} />
-                      </td>
-                      <td className={!r.points ? 'no-mark' : ''}>{r.points || '—'}</td>
-                    </>
-                  )}
-                  <td className="grade-result">{r.score || <small>待公布</small>}</td>
-                  {!evaluate && (
-                    <td>
-                      <ChevronRight size={14} />
-                    </td>
-                  )}
-                  {evaluate && (
-                    <>
-                      <td>
-                        {value ? (
-                          <Factor row={r} rule={rule} save={save} />
-                        ) : (
-                          <small>
-                            {!r.score ? '待公布' : Number(r.credits) > 0 ? '等级制' : '无学分'}
-                          </small>
-                        )}
-                      </td>
-                      <td className={!excluded && rule.factor !== 1 ? 'accent' : ''}>
-                        {excluded ? '—' : scoreText(value.score * rule.factor)}
-                      </td>
-                    </>
-                  )}
                 </tr>
-              )
-            })}
-          </tbody>
-        ))}
-      </table>
+              )}
+              {records.map((r) => {
+                const value = numericGrade(r)
+                const rule = choices[r.id] || base
+                const save = (v: Rule) => update([{ id: r.id, ...v }])
+                const excluded = !value || rule.excluded
+                return (
+                  <tr
+                    key={r.id}
+                    className={evaluate ? (excluded ? 'omitted' : '') : 'grade-course'}
+                    onClick={evaluate ? undefined : () => select(r.id)}
+                  >
+                    <th scope="row">
+                      {evaluate ? (
+                        <label>
+                          <input
+                            type="checkbox"
+                            aria-label={'计入 ' + r.course}
+                            checked={!excluded}
+                            disabled={!value}
+                            onChange={(e) => save({ ...rule, excluded: !e.target.checked })}
+                          />
+                          <span>
+                            {r.course}
+                            {r.category && special(r) && !r.course.includes(r.category) && (
+                              <small className="accent">{r.category}</small>
+                            )}
+                          </span>
+                        </label>
+                      ) : (
+                        <button
+                          className="grade-name"
+                          aria-haspopup="dialog"
+                          aria-label={r.course + ' 成绩详情'}
+                        >
+                          {r.course}
+                        </button>
+                      )}
+                    </th>
+                    <td>{r.credits || '—'}</td>
+                    {!evaluate && (
+                      <>
+                        <td>
+                          <GradePart field="usual" row={r} />
+                        </td>
+                        <td>
+                          <GradePart field="final" row={r} />
+                        </td>
+                        <td className={!r.points ? 'no-mark' : ''}>{r.points || '—'}</td>
+                      </>
+                    )}
+                    <td className="grade-result">{r.score || <small>待公布</small>}</td>
+                    {!evaluate && (
+                      <td>
+                        <ChevronRight size={14} />
+                      </td>
+                    )}
+                    {evaluate && (
+                      <>
+                        <td>
+                          {value ? (
+                            <Factor row={r} rule={rule} save={save} />
+                          ) : (
+                            <small>
+                              {!r.score ? '待公布' : Number(r.credits) > 0 ? '等级制' : '无学分'}
+                            </small>
+                          )}
+                        </td>
+                        <td className={!excluded && rule.factor !== 1 ? 'accent' : ''}>
+                          {excluded ? '—' : scoreText(value.score * rule.factor)}
+                        </td>
+                      </>
+                    )}
+                  </tr>
+                )
+              })}
+            </tbody>
+          ))}
+        </table>
+      )}
       {current && !evaluate && (
         <GradeDetail
           row={current}

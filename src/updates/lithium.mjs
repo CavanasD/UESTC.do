@@ -7,7 +7,10 @@ export const binaryName = process.platform === 'win32' ? 'lithium.exe' : 'lithiu
 export const repo = 'https://github.com/DevUESTCdo/lithium_release/releases'
 export const bundledVersion = pin.version
 export const release = (version) => repo + '/download/v' + version + '/'
-export function lithiumManifest(bytes, { pinned = false, platform = target } = {}) {
+export function lithiumManifest(
+  bytes,
+  { pinned = false, platform = target, helpers = pinned } = {},
+) {
   if (pinned && digest(bytes) !== pin.sha256) throw Error('Lithium 清单与锁定版本不一致')
   const data = openManifest(bytes, pin.publicKey, 'lithium')
   const entry = data.targets?.[platform]
@@ -16,6 +19,6 @@ export function lithiumManifest(bytes, { pinned = false, platform = target } = {
   const prefix = 'lithium-' + data.version + '-' + platform + '-'
   const engine = asset(entry.engine, prefix + 'engine.gz')
   const unlock =
-    pinned && !platform.startsWith('linux-') ? asset(entry.unlock, prefix + 'unlock.gz') : null
+    helpers && !platform.startsWith('linux-') ? asset(entry.unlock, prefix + 'unlock.gz') : null
   return { version: data.version, engine, unlock }
 }

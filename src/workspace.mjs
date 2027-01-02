@@ -27,6 +27,7 @@ import { seedDemo, demoGrades, demoCatalog } from './demo.mjs'
 import { Organizer } from './ai/organizer.mjs'
 import { reserve, routineFrom, standardRoutine } from './planning.mjs'
 import { date } from './dates.mjs'
+import { validPalette } from './palettes.mjs'
 import { deadlineLabel } from './attention.mjs'
 
 const mac = process.platform === 'darwin'
@@ -188,6 +189,7 @@ export class Workspace {
     }
   }
   preferences() {
+    const saved = this.db.get('preferences', {})
     return {
       theme: 'system',
       notifications: true,
@@ -197,7 +199,8 @@ export class Workspace {
       zoom: 0,
       history: true,
       routine: standardRoutine,
-      ...this.db.get('preferences', {}),
+      ...saved,
+      palette: validPalette(saved.palette) ? saved.palette : 'campus',
     }
   }
   async state() {
@@ -427,6 +430,7 @@ export class Workspace {
       case 'preferences': {
         const prefs = this.preferences()
         if (['light', 'dark', 'system'].includes(x.theme)) prefs.theme = x.theme
+        if (validPalette(x.palette)) prefs.palette = x.palette
         if (['日', '周', '月', '时间线'].includes(x.calendar)) prefs.calendar = x.calendar
         if ([0, 44, 56, 80].includes(x.zoom)) prefs.zoom = x.zoom
         for (const key of ['notifications', 'weekends', 'focus', 'history'])
@@ -444,20 +448,26 @@ export class Workspace {
       case 'grades': {
         const { term, scope = 'term', force } = typeof x === 'string' ? { term: x } : x
         const { academic } = this
-        const cache = await academic.grades.report(term, scope)
+        const report = () =>
+          academic.grades.dashboard(
+            term,
+            scope,
+            !!(demo || academic.historyAt || db.get('gradeHistoryAt')),
+          )
+        const cache = await report()
         if (!this.active()) return null
-        if (demo || (cache && !force && scope === 'term' && academic.recentSemester(term)))
+        if (
+          demo ||
+          (cache?.overview.complete && !force && scope === 'term' && academic.recentSemester(term))
+        )
           return cache
         const cached = (message) => {
           if (!cache) return null
-          const history = academic.historyAt || db.get('gradeHistoryAt')
-          const partial = scope !== 'term' && !history
+          const partial = scope !== 'term' && !cache.overview.complete
           return {
             ...cache,
             partial,
-            warning: partial
-              ? '仅同步了 ' + new Set(cache.rows.map((row) => row.term)).size + ' 个学期'
-              : message,
+            warning: partial ? '历年成绩尚未同步完整' : message,
           }
         }
         if (academic.needsLogin())
@@ -467,7 +477,7 @@ export class Workspace {
           if (!this.active()) return null
           if (!academic.historyAt && !(scope === 'term' && academic.recentSemester(term)))
             return cached('等待同步')
-          return await academic.grades.report(term, scope)
+          return await report()
         } catch (e) {
           if (!this.active()) return null
           if (cache) return cached('刷新失败，显示上次同步的成绩')
