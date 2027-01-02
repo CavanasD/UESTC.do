@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { Component, componentFile } from './component.mjs'
 import { Profiles } from './profiles.mjs'
+import { VaultError } from './vault/index.mjs'
 import { Workspace } from './workspace.mjs'
 import { portalCommand } from './portal.mjs'
 import { mooc } from './learning/course-sync.mjs'
@@ -42,7 +43,7 @@ else
 
 async function main() {
   const root = app.getPath('userData')
-  const profiles = new Profiles(root, demo)
+  const profiles = new Profiles(root, demo, nativeImage)
   const bridge = new Component(join(root, 'components'), [
     join(__dirname, componentFile),
     ...(app.isPackaged ? [] : [join(app.getAppPath(), '.private', componentFile)]),
@@ -55,7 +56,7 @@ async function main() {
     minWidth: 760,
     minHeight: 535,
     ...(mac
-      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 12, y: 18 } }
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 9, y: 18 } }
       : { autoHideMenuBar: true }),
     title: demo ? 'UESTC.do · 体验' : 'UESTC.do',
     icon,
@@ -108,6 +109,23 @@ async function main() {
     send(null, 'profile')
   }
   ipcMain.handle('portal', portalCommand)
+  ipcMain.handle('vault', async (event, operation, input, epoch) => {
+    const live = current
+    if (
+      demo ||
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame ||
+      epoch !== live.epoch ||
+      !window.isVisible()
+    )
+      return { error: '请在当前用户下操作' }
+    try {
+      const status = await live.vault.command(operation, input)
+      return live === current ? { status } : { error: '用户已切换' }
+    } catch (err) {
+      return { error: err instanceof VaultError ? err.message : '密码库暂时不可用' }
+    }
+  })
   ipcMain.handle('campus', async (e, name, x, epoch) => {
     if (e.sender !== window.webContents || e.senderFrame !== window.webContents.mainFrame)
       throw Error('请求无效')
@@ -115,7 +133,14 @@ async function main() {
     if (!demo) {
       if (name === 'newProfile') return activate(profiles.create(x))
       if (name === 'switchProfile') return activate(x)
-      if (name === 'editProfile') return profiles.update(x)
+      if (name === 'editProfile') {
+        profiles.update(x)
+        void current.updateAvatar()
+        return
+      }
+      if (name === 'avatar') return profiles.avatars.read(x)
+      if (name === 'frame') return profiles.avatars.style(profiles.id, x)
+      if (name === 'refreshAvatar') return current.updateAvatar(undefined, true)
     }
     const live = current
     const result = await live.invoke(name, x)
@@ -176,6 +201,11 @@ async function main() {
   })
   window.webContents.on('will-navigate', (e) => e.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  const lock = () => current.vault.lock()
+  powerMonitor.on('lock-screen', lock)
+  powerMonitor.on('suspend', lock)
+  window.on('hide', lock)
+  window.webContents.on('render-process-gone', lock)
   window.once('ready-to-show', show)
   await window.loadFile(join(__dirname, 'index.html'))
   powerMonitor.on('resume', () => void current.refresh())
