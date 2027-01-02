@@ -48,16 +48,23 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
   const exam = byId.get(t.noticeFor)
   const [target, choose] = useState(t.decision?.related || '')
   const ref = byId.get(target)
-  const linked = ref && ['open', 'late'].includes(ref.state) && !ref.parentId
+  const compatible = (a: Task) =>
+    a.id !== t.id &&
+    ['open', 'late'].includes(a.state) &&
+    !a.parentId &&
+    (a.kind !== '考试' || t.kind !== '考试' || !!a.deadlineOnly === !!t.deadlineOnly)
+  const linked = ref && compatible(ref)
+  const checkDate = !!t.decision?.weekdayConflict
   const change = t.decision?.action === 'cancel' ? '取消安排' : '更新安排'
   const submit = async () => {
+    if (checkDate) return edit(t)
     if (linked)
       await run('merge', { id: t.id, target, data: t }, '已' + change, true).catch(() => {})
     else if (t.decision?.action !== 'cancel')
       await run('action', { id: t.id, op: 'accept' }, '已加入待办', true).catch(() => {})
   }
   const sources = s.tasks
-    .filter((a) => a.id !== t.id && ['open', 'late'].includes(a.state) && !a.parentId)
+    .filter(compatible)
     .sort((a, b) => Number(b.course === t.course) - Number(a.course === t.course))
   const message = !publicationDate(t) && t.notes?.trim()
   return (
@@ -81,6 +88,7 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
           <p>
             <CalendarClock />
             {relative(t.due)} {timeSpan(t)}
+            {t.deadlineOnly && ' 截止'}
           </p>
         )}
         {t.course && !exam && (
@@ -192,16 +200,27 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
               忽略
             </button>
             <div className="grow" />
-            <button className="plain" onClick={() => edit(t)}>
-              编辑
-            </button>
+            {!checkDate && (
+              <button className="plain" onClick={() => edit(t)}>
+                编辑
+              </button>
+            )}
             <button
-              className={'primary' + (linked && t.decision?.action === 'cancel' ? ' danger' : '')}
+              className={
+                'primary' +
+                (!checkDate && linked && t.decision?.action === 'cancel' ? ' danger' : '')
+              }
               onClick={submit}
-              disabled={!linked && t.decision?.action === 'cancel'}
+              disabled={!checkDate && !linked && t.decision?.action === 'cancel'}
             >
-              <Check />
-              {linked ? change : t.decision?.action === 'cancel' ? '选择原安排' : '加入待办'}
+              {checkDate ? <CalendarClock /> : <Check />}
+              {checkDate
+                ? '核对日期'
+                : linked
+                  ? change
+                  : t.decision?.action === 'cancel'
+                    ? '选择原安排'
+                    : '加入待办'}
             </button>
           </>
         )}
