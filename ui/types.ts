@@ -7,6 +7,7 @@ export type Plan = {
   priority: number
   reason: string
   conflict: boolean
+  courseEnds?: string
   conflictWith?: string
   estimated: number
   reserved: number

@@ -122,17 +122,20 @@ export function Today() {
   const week = s.semester ? weekOf(s.semester, day) : 0
   const all = useMemo(() => [...s.tasks, ...s.lessons], [s.tasks, s.lessons])
   const current = all.filter((t) => isActive(s, t) && t.due.startsWith(day))
-  const waiting = all.filter(
-    (t) =>
-      isActive(s, t) &&
-      !isFixed(t) &&
-      day === today &&
-      ((t.due && t.due.slice(0, 10) < day) || (!t.due && t.kind !== '通知')),
-  )
+  const tomorrow = shift(today, 1)
+  const waiting = all.filter((t) => {
+    if (day !== today || !isActive(s, t) || isFixed(t)) return false
+    if (!t.due) return t.kind !== '通知'
+    const due = t.due.slice(0, 10)
+    const end = s.plan?.[t.id]?.courseEnds
+    return due < day || (due > day && end && end <= tomorrow)
+  })
+  const shown = new Set(waiting.map((t) => t.id))
   const finished = s.tasks.filter((t) => isDone(s, t) && t.due.startsWith(day))
   const last = shift(day, 7)
   const later = events.filter(
-    (t) => isActive(s, t) && t.due.slice(0, 10) > day && t.due.slice(0, 10) <= last,
+    (t) =>
+      !shown.has(t.id) && isActive(s, t) && t.due.slice(0, 10) > day && t.due.slice(0, 10) <= last,
   )
   const upcoming = expanded ? later : later.slice(0, 5)
   const priority = (a: Task, b: Task) => rank(s, a, b)

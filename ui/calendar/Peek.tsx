@@ -1,9 +1,20 @@
 import { createContext, useContext, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ExamNotice } from '../components/TaskRow'
 import { createPortal } from 'react-dom'
-import { MapPin, Clock3, ArrowUpRight, Pencil, Plus, Check, Undo2, ChevronLeft } from 'lucide-react'
+import {
+  MapPin,
+  Clock3,
+  ArrowUpRight,
+  Pencil,
+  Plus,
+  Check,
+  Undo2,
+  ChevronLeft,
+  GraduationCap,
+} from 'lucide-react'
 import {
   calendarTint,
+  courseAdvice,
   eventTitle,
   labels,
   stateOf,
@@ -176,6 +187,7 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
   const date = event.due
   const conflict = byId.get(s.plan?.[item.id]?.conflictWith)
   const parent = byId.get(item.parentId)
+  const advice = courseAdvice(s.plan?.[parent?.id || item.id]?.courseEnds)
   return createPortal(
     <div
       ref={ref}
@@ -204,6 +216,12 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
         <p>
           <Clock3 />
           {examRules(item)}
+        </p>
+      )}
+      {advice && (
+        <p>
+          <GraduationCap />
+          {advice}
         </p>
       )}
       {(item.place || item.seat) && (
