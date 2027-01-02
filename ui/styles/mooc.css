@@ -1,0 +1,314 @@
+.mooc-tools,
+.mooc-status,
+.mooc-card header,
+.mooc-quiet article,
+.mooc-sheet header,
+.mooc-all,
+.mooc-task,
+.mooc-quiet summary,
+.mooc-progress > div:first-child {
+  display: flex;
+  align-items: center;
+}
+.mooc-tools {
+  gap: 6px;
+  padding: 16px var(--pad) 14px calc(var(--pad) - 10px);
+  flex: none;
+}
+.mooc-tools .select {
+  color: var(--muted);
+}
+.mooc-tools > span {
+  margin-left: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.mooc-status {
+  gap: 10px;
+  font-size: 12px;
+  margin: 0 var(--pad) 10px;
+  color: var(--orange);
+}
+.mooc-view {
+  padding: 2px var(--pad) 32px;
+  animation: page-in 0.23s var(--ease);
+  scrollbar-gutter: auto;
+}
+.mooc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 14px;
+}
+.mooc-view,
+.mooc-sheet {
+  font-variant-numeric: tabular-nums;
+}
+.mooc-card,
+.mooc-quiet article {
+  min-width: 0;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
+  background: var(--hover-light);
+}
+.mooc-card {
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(
+      ellipse 90% 110px at top left,
+      color-mix(in srgb, var(--tint) 9%, transparent),
+      transparent
+    ),
+    var(--hover-light);
+  padding: 16px 18px 10px;
+  transition: box-shadow 0.2s var(--ease);
+}
+.mooc-card:hover,
+.mooc-card:focus-within {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tint) 20%, transparent);
+}
+.mooc-card header,
+.mooc-quiet article {
+  gap: 8px;
+}
+.mooc-card header button:first-child,
+.mooc-quiet article button:first-child {
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+}
+.mooc-card header h3,
+.mooc-quiet h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mooc-card header button:first-child:hover,
+.mooc-quiet article button:first-child:hover {
+  color: var(--tint);
+}
+.mooc-card header small,
+.mooc-sheet header small,
+.mooc-quiet small {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px;
+  margin-top: 2px;
+}
+.mooc-card header .icon,
+.mooc-quiet article .icon {
+  align-self: flex-start;
+  margin: -3px -7px 0 0;
+}
+.mooc-progress {
+  margin-top: 16px;
+}
+.mooc-progress > div:first-child {
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.mooc-progress b {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--tint);
+}
+.mooc-track {
+  margin-top: 6px;
+  height: 5px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--tint) 12%, var(--guide));
+}
+.mooc-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tint);
+  transition: width 0.36s var(--ease);
+  transform-origin: left;
+  animation: mooc-learn 0.42s var(--ease);
+}
+@keyframes mooc-learn {
+  from {
+    transform: scaleX(0.08);
+    opacity: 0.45;
+  }
+}
+.mooc-list {
+  flex: 1;
+  margin: 12px -7px 6px;
+}
+.mooc-list:empty {
+  margin-block: 4px;
+}
+.mooc-task {
+  width: 100%;
+  padding: 7px;
+  gap: 8px;
+  text-align: left;
+  border-radius: 9px;
+  font-size: 12.5px;
+  color: var(--body);
+  --status: var(--muted);
+}
+.mooc-task:hover,
+.mooc-all:hover {
+  background: var(--wash);
+}
+.mooc-task svg,
+.mooc-task em {
+  color: var(--status);
+  flex: none;
+}
+.mooc-task.pending svg {
+  color: var(--tint);
+}
+.mooc-task.complete {
+  --status: var(--green);
+}
+.mooc-task.urgent {
+  --status: var(--alert);
+}
+.mooc-task span {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mooc-task em {
+  font-style: normal;
+  font-size: 11.5px;
+}
+.mooc-all {
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--muted);
+  gap: 2px;
+  margin: auto -7px 0;
+  padding: 7px 6px 7px 7px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.mooc-all span {
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mooc-all:hover {
+  color: var(--fg);
+}
+.mooc-quiet {
+  margin-top: 14px;
+}
+.mooc-quiet summary {
+  list-style: none;
+  gap: 7px;
+  width: fit-content;
+  padding: 8px 0 12px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12.5px;
+}
+.mooc-quiet summary:hover {
+  color: var(--fg);
+}
+.mooc-quiet summary svg {
+  transition: transform 0.2s var(--ease);
+}
+.mooc-quiet:not([open]) summary svg {
+  transform: rotate(-90deg);
+}
+.mooc-quiet article {
+  padding: 13px 18px;
+}
+.mooc-quiet h3 {
+  font-size: 13.5px;
+  font-weight: 550;
+}
+.mooc-quiet[open] .mooc-grid {
+  animation: page-in 0.2s var(--ease);
+}
+.mooc-sheet {
+  width: 472px;
+}
+.mooc-sheet header {
+  padding: 20px 15px 0 22px;
+  gap: 6px;
+  align-items: flex-start;
+}
+.mooc-sheet header div {
+  min-width: 0;
+  flex: 1;
+}
+.mooc-sheet h2 {
+  font-size: 17px;
+  word-break: break-word;
+}
+.mooc-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 24px;
+  padding: 0 22px 16px;
+}
+.mooc-sheet .main-scroll {
+  padding: 0 12px 14px;
+  flex: 0 1 auto;
+  scrollbar-gutter: auto;
+}
+.mooc-sheet .main-scroll p {
+  margin: 14px 10px;
+  color: var(--muted);
+}
+.mooc-sheet .mooc-task {
+  padding: 10px;
+  gap: 11px;
+  font-size: 13px;
+}
+.mooc-sheet .mooc-task span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.mooc-sheet .mooc-task small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+  font-size: 11.5px;
+}
+@media (max-width: 920px) {
+  .mooc-tools {
+    gap: 3px;
+    padding-inline: 12px;
+  }
+  .mooc-tools .line-tabs {
+    gap: 1px;
+  }
+  .mooc-tools .line-tabs button {
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .mooc-view {
+    padding-inline: 14px;
+  }
+  .mooc-grid {
+    gap: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 277px), 1fr));
+  }
+  .mooc-card {
+    padding-inline: 14px;
+  }
+}
+@media (max-width: 730px) {
+  .mooc-tools {
+    flex-wrap: wrap;
+  }
+  .mooc-tools .line-tabs {
+    order: 1;
+    flex-basis: 100%;
+    overflow-x: auto;
+  }
+}

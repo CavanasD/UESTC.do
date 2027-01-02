@@ -79,7 +79,7 @@ export function seedDemo(db) {
     monday = shift(day, 1 - dow(day))
   const term = termOf(day)
   const at = (offset, time) => shift(day, offset) + (time ? 'T' + time : '')
-  const sources = ['成电教务', '学习通', '中国大学 MOOC', 'QQ · 班级通知', '学院']
+  const sources = ['成电教务', '学习通', '中国大学 MOOC', 'QQ · 班级通知', '学院', '成电慕课']
   const item = (title, kind, n, start, end, place, course, source, props = {}) => {
     const t = db.save(
       {
@@ -149,7 +149,37 @@ export function seedDemo(db) {
     minutes: 75,
     notes: '附上实验截图与复杂度分析。',
   })
-  item('完成第四章单元测验', '待办', 1, '20:00', '', '', '离散数学', 2, { minutes: 45 })
+  const study = (source, course, title, n, state = 'open', time = '20:00') =>
+    item(title, '待办', n, time, '', '', course, source, {
+      minutes: 45,
+      state,
+      deadlineOnly: true,
+      learning: { site: sources[source], term, due: at(n, time), state, changed: Date.now() },
+    })
+  study(2, '离散数学', '第四章单元测验', 1)
+  study(2, '离散数学', '图论习题', 3)
+  study(2, '离散数学', '关系与函数', -3, 'submitted')
+  study(2, '离散数学', '命题逻辑', -7, 'done')
+  study(2, '离散数学', '集合运算', -12, 'expired')
+  study(5, '计算机网络', '抓包实验与分析', 2)
+  study(5, '计算机网络', '网络层随堂测验', -3, 'done')
+  study(5, '计算机网络', '链路层协议', -10, 'done')
+  study(2, '大学物理', '光学单元测验', -4, 'submitted')
+  study(2, '大学物理', '相对论练习', -12, 'done')
+  study(5, '大学英语', '小组演讲互评', -3, 'done')
+  db.set('learning:' + sources[2], {
+    courses: {
+      math: { name: '离散数学', term, done: 18, total: 28, ends: at(8) },
+      physics: { name: '大学物理', term, done: 24, total: 24, ends: at(10) },
+      last: { name: '操作系统', term: other, done: 28, total: 30, closed: true },
+    },
+  })
+  db.set('learning:' + sources[5], {
+    courses: {
+      lab: { name: '程序设计实验', term },
+      badminton: { name: '羽毛球', term },
+    },
+  })
   item('核对下学期选课清单', '选课', 1, '09:00', '', '', '', 0)
   item('图书馆归还《编码》', '待办', 2, '18:00', '', '', '', -1)
   item('社团例会', '日程', -1, '19:00', '20:30', '活动中心 208', '', -1)

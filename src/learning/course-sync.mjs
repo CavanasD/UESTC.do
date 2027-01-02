@@ -1,12 +1,12 @@
 import { date, shift } from '../dates.mjs'
 import { termOf } from '../terms.mjs'
 import { courseNameKey } from '../course-name.mjs'
-import { courseList } from './links.mjs'
+import { courseList, overview } from './links.mjs'
 import { Follow } from './follow.mjs'
 import { syncLearning } from './sync.mjs'
 
 export const mooc = '中国大学 MOOC'
-export const overview = 'https://www.icourse163.org/home.htm#/home/spocCourse'
+export { overview }
 
 // Current-term lists only. A SPOC exposes two sibling lists. Prefer that
 // school copy over its public mirror, but keep distinct sections separate.

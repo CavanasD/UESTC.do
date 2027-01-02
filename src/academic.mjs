@@ -461,10 +461,11 @@ export class Academic {
   async recordHistory(entries, active, term, force = false) {
     if (!Array.isArray(entries) || !active()) return
     const current = currentTerm(this.db)
-    const keys = new Set([
-      term || current,
-      ...entries.map((row) => gradeTerm(row[3])).filter(Boolean),
-    ])
+    // Switching the coursework form also changes the school's selected semester.
+    // Finish with the term the student is viewing (the current one on background sync).
+    const keys = new Set(entries.map((row) => gradeTerm(row[3])).filter(Boolean))
+    keys.delete(term || current)
+    keys.add(term || current)
     const all = [...entries]
     for (const key of keys) {
       if (!active()) return
@@ -474,7 +475,7 @@ export class Academic {
         (term && term !== key && this.semesterChecks.has(key))
       )
         continue
-      const rows = await readSemesterGrades(this.school, key)
+      const rows = await readSemesterGrades(this.school, key, active)
       if (!active()) return
       if (rows.length) {
         all.push(...rows)

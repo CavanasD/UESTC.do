@@ -152,6 +152,12 @@ export class ElectronSchool {
     this.load(view, view.returns++ === 0 ? home : SCHOOL_AUTH)
     return true
   }
+  resumeHome(view) {
+    if (view.resumed) return false
+    view.resumed = true
+    this.load(view, home)
+    return true
+  }
   async observe(view) {
     const seq = view.seq
     const current = () => this.browser === view && seq === view.seq
@@ -167,7 +173,7 @@ export class ElectronSchool {
         return
       }
       if (view.verifying && site.origin === campus) return this.verificationFailed(view, current)
-      if (!view.fallback && site.origin === campus) {
+      if (!view.fallback && !view.resumed && site.origin === campus) {
         view.fallback = true
         this.load(view, SCHOOL_AUTH)
       } else this.signal('unavailable', '页面未打开，请稍后再试')
@@ -187,6 +193,14 @@ export class ElectronSchool {
       if (!idas && state === 'verification') {
         view.verifying = true
         this.signal('verifying', '学校正在验证浏览器')
+        return
+      }
+      if (state === 'duplicate') {
+        if (this.resumeHome(view)) this.signal('returning', '正在返回教务首页')
+        else {
+          view.failedLogin = true
+          this.signal('unavailable', '教务仍提示重复登录，请稍后重试')
+        }
         return
       }
       if (idas && state === 'retryLogin') {
@@ -219,7 +233,9 @@ export class ElectronSchool {
       }
       await delay(500)
     }
-    if (current() && !idas && !view.fallback && !view.announced) {
+    if (current() && !idas && !view.announced && view.resumed) {
+      this.signal('unavailable', '暂时无法打开教务首页')
+    } else if (current() && !idas && !view.fallback && !view.announced) {
       view.fallback = true
       this.load(view, SCHOOL_AUTH)
     }
@@ -240,6 +256,11 @@ export class ElectronSchool {
       const state = await evaluate(view, statusCode)
       if (view !== this.worker) break
       if (state === 'verification') return 'verification'
+      if (state === 'duplicate') {
+        if (!this.resumeHome(view)) return 'unavailable'
+        loginSince = 0
+        continue
+      }
       if (isEamsPage(url) && state === 'ready') return 'ready'
       if (state === 'dashboard') {
         if (!this.returnHome(view)) return 'unavailable'
@@ -272,6 +293,7 @@ export class ElectronSchool {
         if (view.code !== 200 || view.failedLogin || (view.announced && view.returnToApp)) {
           view.announced = false
           view.returns = 0
+          view.resumed = false
           view.fallback = false
           view.retried = false
           view.failedLogin = false

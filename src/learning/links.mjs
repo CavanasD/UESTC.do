@@ -1,5 +1,7 @@
 import { campusList, campusMooc } from './campus-links.mjs'
 
+export const overview = 'https://www.icourse163.org/home.htm#/home/spocCourse'
+
 // Called on the visible anchors of the student's own course overview.
 export function courseCard(href) {
   if (!href || !URL.canParse(href)) return ''

@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { debuglog } from 'node:util'
 import { readTables } from './eams.mjs'
 import { gradeTerm } from './grades.mjs'
+const debug = debuglog('uestc-grades')
 
 function personalRows(data) {
   if (!Array.isArray(data?.tables) || data.gradePending) return null
@@ -60,8 +62,34 @@ export async function readGradeHistory(school, active, onGradePage = false) {
 
 // Only request semesters the personal report actually lists, or the term the
 // student opened. Never re-label a server fallback as the requested semester.
-export async function readSemesterGrades(school, key) {
-  const page = await school.send('semesterGrades', { key }).catch(() => null)
-  if (!Array.isArray(page?.tables)) return []
-  return readTables(page.tables).grades.filter((row) => gradeTerm(row[3]) === key)
+export async function readSemesterGrades(school, key, active = () => true) {
+  let page,
+    opened = false
+  for (let i = 0; i < 28 && active(); i++) {
+    const result = await school.send('semesterGrades', { key }).catch(() => null)
+    if (!result && !page?.pending) break
+    if (result) page = result
+    if (!page.pending || !active()) break
+    if (page.pending === 'menu' && !opened) {
+      // 平时成绩查询 is in 课程管理 alongside the timetable.
+      opened = await school.send('scan', { view: 'menu' }).catch(() => false)
+      if (!opened && i >= 3) break
+    }
+    await delay(250)
+  }
+  if (!active()) return []
+  if (!Array.isArray(page?.tables)) {
+    debug('semester view unavailable (%s)', page?.pending || 'unavailable')
+    return []
+  }
+  const rows = readTables(page.tables).grades.filter((row) => gradeTerm(row[3]) === key)
+  if (debug.enabled)
+    debug(
+      'tables=%d rows=%d points=%d usual=%d final=%d links=%d',
+      page.tables.length,
+      rows.length,
+      rows.filter((row) => row[5]).length,
+      ...['usual', 'final', 'lesson'].map((name) => rows.filter((row) => row[7]?.[name]).length),
+    )
+  return rows
 }
