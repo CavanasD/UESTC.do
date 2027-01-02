@@ -48,6 +48,7 @@ import { date, when } from '../src/dates.mjs'
 import { Modal, Popup, MenuItem, Button, Spinner, Empty } from './components/controls'
 import { Editor } from './components/Editor'
 import { Reminders } from './components/Reminders'
+import { DeadlineIsland } from './components/DeadlineIsland'
 import { Today } from './agenda/Today'
 import { Tasks } from './agenda/Tasks'
 import { Inbox } from './agenda/Inbox'
@@ -61,6 +62,7 @@ import './styles/calendar.css'
 import './styles/courses.css'
 
 import './styles/forms.css'
+import './styles/attention.css'
 
 const pages: [View, typeof ListChecks, () => React.JSX.Element][] = [
   ['今天', SunMedium, Today],
@@ -487,6 +489,7 @@ function App() {
           <Page />
         </main>
       </div>
+      {!overlay && <DeadlineIsland open={(ids) => show({ kind: 'reminders', ids })} />}
       {overlay?.kind === 'reminders' && <Reminders ids={overlay.ids} onClose={close} />}
       {overlay?.kind === 'search' && <SearchDialog onClose={close} />}
       {overlay?.kind === 'edit' && (
