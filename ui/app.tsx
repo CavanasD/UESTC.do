@@ -342,6 +342,18 @@ function App() {
   const undo = useCallback(() => {
     if (canUndo) void run('undo', null, '已撤销')
   }, [canUndo, run])
+  const promptLogin = useCallback(
+    (site: string, direct = false) => {
+      const profile = epoch.current
+      const open = () => {
+        if (profile === epoch.current)
+          void run(site === '成电教务' ? 'loginAcademic' : 'portal', site)
+      }
+      if (direct) open()
+      else notify(site + '需要重新登录', 'error', { label: '登录', run: open })
+    },
+    [run, notify],
+  )
   const edit = useCallback((task: Partial<Task> = {}) => show({ kind: 'edit', task }), [])
   const settings = useCallback(
     (tab: Setting = '通用') => show({ kind: 'settings', tab: s?.demo ? '通用' : tab }),
@@ -365,7 +377,9 @@ function App() {
   useEffect(() => {
     void refresh()
     const off = window.campus.on((text, source, target) => {
-      if (source === 'notification' && target) void refresh().then(() => receive(target))
+      if (target?.kind === 'login') {
+        if (target.epoch === epoch.current) promptLogin(target.site, source === 'notification')
+      } else if (source === 'notification' && target) void refresh().then(() => receive(target))
       else if (text) edit({ title: text.split(/\n|。/)[0].slice(0, 72), notes: text, source })
       else if (source === 'new') edit()
       else void refresh()
@@ -379,7 +393,7 @@ function App() {
       off()
       window.removeEventListener('focus', refresh)
     }
-  }, [refresh, edit])
+  }, [refresh, edit, promptLogin])
   // Never dismiss an unsaved editor when the user opens a system notification.
   useEffect(() => {
     if (!s || overlay || !notice) return
@@ -466,6 +480,7 @@ function App() {
         calendarTarget,
         settings,
         notify,
+        promptLogin,
         organize,
         search,
       }}

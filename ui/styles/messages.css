@@ -14,6 +14,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  transition: top 180ms var(--ease);
 }
 .toast-slot {
   display: grid;
@@ -115,13 +116,18 @@
   width: 14px;
   height: 14px;
 }
-.toast .toast-undo {
+.toast .toast-undo,
+.toast .toast-action {
   padding: 0 7px;
   color: var(--accent);
   border-radius: 8px;
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
-.toast .toast-undo:hover {
+.toast .toast-action {
+  color: inherit;
+}
+.toast .toast-undo:hover,
+.toast .toast-action:hover {
   background: color-mix(in srgb, currentColor 17%, transparent);
 }
 .toast .icon {
