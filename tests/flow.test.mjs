@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Store } from '../src/store.mjs'
 import { syncLearning, advanceLearning } from '../src/learning/sync.mjs'
+import { campusList, campusMooc, campusTerm } from '../src/learning/campus-links.mjs'
+import { reconcileCampus } from '../src/learning/campus-sync.mjs'
 import { parseTime, extract, stamp } from '../src/dates.mjs'
 import { calendar, notices, pageRows, gradeChanges, college } from '../src/sources.mjs'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -261,6 +263,31 @@ test('期中与期末分别去重，升级保留提醒和自定义标题，已�
   assert.ok(!moved.examEnd)
   assert.ok(moved.alarms.length)
   db.db.close()
+})
+
+test('成电慕课按开课学期与教学班同步，跨年截止与重复通知不改归属', async (t) => {
+  const db = new Store()
+  t.after(() => db.db.close())
+  db.set('viewTerm', '2025-2')
+  const term = campusTerm('2026-2027第1学期')
+  const courses = [1, 2, 3].map((id) => ({
+    name: '课程甲',
+    list: campusList('https://mooc2.uestc.edu.cn/course/' + id + '/content#/', true),
+    term: id === 3 ? '2025-2' : term,
+  }))
+  const task = { title: '实验报告', due: '2027.02.05 15:00' }
+  const rows = courses.flatMap(({ list }) =>
+    reconcileCampus([{ list, title: task.title, label: '未提交' }], [task, task]),
+  )
+  const result = await syncLearning(db, campusMooc, { courses, rows }, { now })
+  assert.equal(result.courses, 2)
+  assert.equal(result.total, 2)
+  assert.ok(db.all().every((x) => x.learning.term === '2026-1' && x.due === '2027-02-05T15:00'))
+  await syncLearning(db, campusMooc, { rows: [{ ...rows[0], label: '已结束 已提交' }] }, { now })
+  const first = db.all().find((x) => x.learning.list === courses[0].list)
+  assert.equal(first.state, 'submitted')
+  assert.deepEqual(first.alarms, [])
+  assert.equal(db.all().filter((x) => x.state === 'open').length, 1)
 })
 
 test('学习进度以任务为单位更新，退回、延期、截止和重复读取保留个人编辑', async () => {
