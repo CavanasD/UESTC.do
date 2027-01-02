@@ -4,13 +4,11 @@ import {
   CalendarClock,
   Check,
   Clock3,
-  Flag,
   Ellipsis,
   GraduationCap,
   NotebookPen,
   AlarmClock,
   BookOpen,
-  MapPin,
   RotateCcw,
   Trash2,
   TriangleAlert,
@@ -38,6 +36,8 @@ import {
   clock,
 } from '../model'
 import { Button, Popup, MenuItem } from './controls'
+import { Priority, Venue, Seat } from './TaskBadges'
+import { isAssignment, deadlineLabel } from '../../src/attention.mjs'
 
 export function Tick({ task: t }: { task: Task }) {
   const { run, s, edit } = useCampus()
@@ -124,10 +124,10 @@ export function TaskRow({
     past = isPast(s, t)
   const [menu, show] = useState<HTMLElement>(null)
   const title = shortTitle(t)
+  const assignment = isAssignment(t)
+  const deadline = s.deadlines?.find((entry) => entry.id === t.id)
   const subtitle = [
     (!compact || !t.place) && t.course && !title.includes(t.course) && t.course,
-    t.place,
-    t.seat && t.seat + ' 号',
     examRules(t),
     t.source !== '手动添加' && t.source !== '成电教务' && origin(t),
   ]
@@ -142,7 +142,7 @@ export function TaskRow({
     if (closing) return relative(closing, today) + '结课'
     return extra
   })()
-  const alert = state === 'overdue' || state === 'late' || !!plan?.conflict
+  const alert = state === 'overdue' || state === 'late' || !!plan?.conflict || !!deadline
   const due = t.due
     ? [withDay && relative(t.due, today), timeSpan(t) || (!withDay && '全天')]
         .filter(Boolean)
@@ -172,8 +172,9 @@ export function TaskRow({
         <div className="task-copy">
           <div className="line-title">
             <strong>{title}</strong>
-            {t.important && <Flag size={13} className="flag" fill="currentColor" />}
-            {reason && (
+            {!past && !done && <Priority task={t} />}
+            {deadline && <span className="chip closing">{deadlineLabel(deadline)}</span>}
+            {reason && (!deadline || plan?.conflict) && (
               <small
                 className={plan?.conflict ? 'alert' : 'advice'}
                 data-closing={closing || undefined}
@@ -184,15 +185,21 @@ export function TaskRow({
               </small>
             )}
           </div>
-          {subtitle && (
-            <span className="meta" title={subtitle}>
-              {t.place && <MapPin size={12} />}
-              {subtitle}
+          {(subtitle || t.place || t.seat || assignment) && (
+            <span className="task-context">
+              {assignment && <span className="chip homework">作业</span>}
+              {t.place && <Venue place={t.place} />}
+              {t.seat && <Seat seat={t.seat} />}
+              {subtitle && (
+                <span className="meta" title={subtitle}>
+                  {subtitle}
+                </span>
+              )}
             </span>
           )}
         </div>
         <div className="task-tail">
-          {!compact && (t.kind !== '待办' || state !== 'open') && (
+          {!compact && (t.kind !== '待办' || !['open', 'overdue', 'inbox'].includes(state)) && (
             <span className={'tag ' + (past || done ? 'muted-tag' : '')}>
               {['open', 'overdue', 'inbox'].includes(state) ? displayKind(t) : labels[state]}
             </span>
@@ -240,7 +247,9 @@ export function TaskRow({
                 course: t.course,
                 place: t.place,
                 kind: t.kind,
-                deadlineOnly: t.kind === '考试' && t.deadlineOnly,
+                deadlineOnly: t.deadlineOnly,
+                importance: t.importance,
+                assignment: t.assignment,
                 due: t.due,
                 notes: t.notes,
                 reminders: t.reminders,
