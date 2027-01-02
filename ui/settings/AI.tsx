@@ -211,7 +211,7 @@ export function AI() {
         <div className="setting-row">
           <div>
             <strong>自动整理新通知</strong>
-            <small>向所选模型发送标题、课程和日期</small>
+            <small>向所选模型发送标题、课程、日期和类型</small>
           </div>
           <Switch label="自动整理新通知" value={auto} disabled={saving} onChange={enable} />
         </div>
