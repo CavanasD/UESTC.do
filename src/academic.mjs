@@ -588,7 +588,10 @@ export class Academic {
           expired: true,
           problem: '学校要求重新认证，已有日程仍保留',
         })
-        this.alert('教务登录已过期', '请重新登录成电教务', { kind: 'settings', tab: '成电教务' })
+        this.alert('教务登录已过期', '登录后继续同步课表和成绩', {
+          kind: 'login',
+          site: '成电教务',
+        })
         return false
       }
       if (status !== 'ready') throw Error('page')

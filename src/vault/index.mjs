@@ -10,6 +10,7 @@ const reject = (message) => {
 }
 const valid = (value, n) =>
   typeof value === 'string' && value.length > 0 && value.length <= n && !/[\0\r\n]/.test(value)
+const promptSites = (entries) => vaultSites.filter((site) => entries[site]?.auto === true)
 
 // This object belongs to one workspace. Its public command interface only
 // returns lock state and site names. Filling is an internal, single-site call.
@@ -24,6 +25,7 @@ export class Vault {
   #closed = false
   #request
   #session
+  #sessionSites = []
   #available = false
 
   constructor(db, profile, onLock = () => {}, device = null) {
@@ -95,15 +97,28 @@ export class Vault {
   #clearSession() {
     this.#session?.fill(0)
     this.#session = null
+    this.#sessionSites = []
   }
-  async #perform(op, record, bytes) {
+  async #perform(op, record, bytes, context) {
     const controller = (this.#request = new AbortController())
+    const signal = context
+      ? AbortSignal.any([controller.signal, context.signal])
+      : controller.signal
     try {
-      const result = await this.device.perform(op, this.profile, record, bytes, controller.signal)
+      const result = await this.device.perform(
+        op,
+        this.profile,
+        record,
+        bytes,
+        signal,
+        context?.owner,
+      )
       if (
-        controller.signal.aborted ||
+        signal.aborted ||
         !Buffer.isBuffer(result) ||
-        (op === 'unlock' ? result.length !== 32 : result.length <= 32 || result.length > 16_384)
+        (op === 'unlock' || op === 'fill'
+          ? result.length !== 32
+          : result.length <= 32 || result.length > 16_384)
       ) {
         if (Buffer.isBuffer(result)) result.fill(0)
         reject('验证已结束')
@@ -111,7 +126,7 @@ export class Vault {
       this.#available = true
       return result
     } catch (error) {
-      if (controller.signal.aborted) reject('密码库已锁定')
+      if (signal.aborted) reject('密码库已锁定')
       if (error.message === 'cancelled') reject('已取消验证')
       if (error.message === 'inactive') reject('请回到密码库后重试')
       reject(this.device.label + ' 验证失败，请使用主密码')
@@ -134,16 +149,23 @@ export class Vault {
       if (enable && device.sessionOnly) entries.sessionUnlock = device.kind
       const next = seal(this.profile, this.#material, entries)
       if (enable && !device.sessionOnly)
-        next.device = { kind: device.kind, blob: blob.toString('base64') }
+        next.device = {
+          kind: device.kind,
+          blob: blob.toString('base64'),
+          prompts: promptSites(entries),
+        }
       this.db.set(recordName, next)
       this.#clearSession()
-      if (enable && device.sessionOnly) this.#session = Buffer.from(blob)
+      if (enable && device.sessionOnly) {
+        this.#session = Buffer.from(blob)
+        this.#sessionSites = promptSites(entries)
+      }
       this.#renew()
     } finally {
       blob?.fill(0)
     }
   }
-  async #recover(record) {
+  async #recover(record, context) {
     const { device } = this
     if (!device || this.#live()) reject('请使用主密码')
     const saved = record.device
@@ -153,10 +175,10 @@ export class Vault {
         ? Buffer.from(saved.blob, 'base64')
         : null
     if (!payload || payload.length <= 32 || payload.length > 16_384) reject('请先用主密码解锁')
-    const key = await this.#perform('unlock', record, payload)
+    const key = await this.#perform(context ? 'fill' : 'unlock', record, payload, context)
     const material = { key, salt: record.salt }
     try {
-      unseal(this.profile, material, record)
+      if (!context) unseal(this.profile, material, record)
       return material
     } catch {
       key.fill(0)
@@ -222,6 +244,11 @@ export class Vault {
         this.#clearSession()
       }
       check()
+      if (this.#session || (record?.device && op !== 'change' && !record.device.prompts)) {
+        const prompts = promptSites(unseal(this.profile, next, record))
+        if (this.#session) this.#sessionSites = prompts
+        else this.db.set(recordName, { ...record, device: { ...record.device, prompts } })
+      }
       this.#material?.key.fill(0)
       this.#material = next
       next = null
@@ -245,8 +272,9 @@ export class Vault {
       entries[site].auto = auto
     } else reject('操作无效')
     const next = seal(this.profile, this.#material, entries)
-    if (record.device) next.device = record.device
+    if (record.device) next.device = { ...record.device, prompts: promptSites(entries) }
     this.db.set(recordName, next)
+    if (this.#session) this.#sessionSites = promptSites(entries)
     this.#renew()
   }
   async command(op, data = {}) {
@@ -279,5 +307,40 @@ export class Vault {
     const entry = this.#read(this.db.get(recordName))[site]
     if (!entry?.auto) return false
     return deliver({ username: entry.username, password: entry.password })
+  }
+  // Internal only, invoked by an isolated login view after a trusted click.
+  // The prompt preference is a hint. Only the authenticated entry may
+  // authorize filling, and a one-off approval never unlocks Settings.
+  async requestFill(site, context) {
+    if (
+      this.#closed ||
+      this.#busy ||
+      !vaultSites.includes(site) ||
+      !context?.owner ||
+      !context.signal ||
+      context.signal.aborted
+    )
+      return null
+    if (this.#live()) return this.fill(site, (entry) => entry) || null
+    const record = this.db.get(recordName)
+    if (!record || !this.device) return null
+    const prompts = this.device.sessionOnly ? this.#sessionSites : record.device?.prompts
+    if (!Array.isArray(prompts) || !prompts.includes(site)) return null
+    const version = this.#version
+    this.#busy = true
+    let material
+    try {
+      material = await this.#recover(record, context)
+      if (context.ready && !(await context.ready())) return null
+      if (version !== this.#version || this.#closed || context.signal.aborted) return null
+      const entry = unseal(this.profile, material, record)[site]
+      if (entry?.auto !== true) return null
+      return { username: entry.username, password: entry.password }
+    } catch {
+      return null
+    } finally {
+      material?.key.fill(0)
+      this.#busy = false
+    }
   }
 }

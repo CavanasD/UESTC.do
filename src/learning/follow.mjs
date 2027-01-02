@@ -64,8 +64,8 @@ export class Follow {
         this.changed()
         if (progress.login && !info.login)
           this.notify?.(this.site + '需要登录', '登录后继续同步作业', {
-            kind: 'settings',
-            tab: '学习平台',
+            kind: 'login',
+            site: this.site,
           })
       }
     }
