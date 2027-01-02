@@ -169,10 +169,12 @@ export class Store {
   }
   expireMessages(now) {
     const rows = this.before('inbox', when(now)).filter((t) => {
-      if (!t.messageId || t.reviewed || t.change) return false
+      // The first desktop importer saved a due date but no message ID or
+      // sender timestamp. Keep the parsed date until WeQ can replay the row.
+      if ((!t.messageId && !t.source?.startsWith('QQ · ')) || t.reviewed || t.change) return false
       if (t.due.length === 10) return true
       if (t.ends) return stamp(t.ends) <= now
-      const duration = { 考试: 120, 课程: 95, 日程: 60 }[t.kind] || 0
+      const duration = t.deadlineOnly ? 0 : { 考试: 120, 课程: 95, 日程: 60 }[t.kind] || 0
       return stamp(t.due) + duration * 60000 <= now
     })
     if (rows.length)
