@@ -802,6 +802,8 @@
   flex: 1;
 }
 .schedule-list {
+  position: relative;
+  overflow-anchor: none;
   padding: 12px var(--pad) 32px;
 }
 .schedule-list section {
