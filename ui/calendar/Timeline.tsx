@@ -192,11 +192,13 @@ export function Timeline({
     delta: number
   }>(null)
   const [preview, draw] = useState<Drag>(null)
+  const [cursor, select] = useState<{ day: string; start: number }>(null)
   const [outside, hint] = useState({ top: 0, bottom: 0, first: 0, last: 0 })
   const [frame, fit] = useState({ scale: zoom || 56, top: 0 })
   const { scale } = frame
   const today = now.slice(0, 10)
   const key = dates.join(',')
+  useLayoutEffect(() => select(null), [key, jump])
   const range = useMemo(() => slices(dates, tasks), [key, tasks])
   const col = useMemo(() => columns(range, scale), [range, scale])
   const allDay = Math.min(2, Math.max(...col.map((d) => d.allDay.length)))
@@ -261,6 +263,10 @@ export function Timeline({
   useEffect(() => {
     if (jump && isCurrent) scroll(current, true, 0.38)
   }, [jump])
+  const create = (date: string, start: number, end = start + 60) => {
+    select(null)
+    edit({ due: slot(date, start), ends: slot(date, end), kind: '日程' })
+  }
   const begin = (e: PointerEvent, t?: Task, resize = false) => {
     if (e.button !== 0 || !e.isPrimary || document.querySelector('.event-info')) return
     const el = grid.current,
@@ -280,22 +286,20 @@ export function Timeline({
   }
   const previewAt = (e: PointerEvent) => {
     const g = gesture.current
-    const a = rect(dates, e.clientX, e.clientY, grid.current.getBoundingClientRect(), scale)
+    const box = grid.current.getBoundingClientRect()
+    const a = rect(dates, e.clientX, e.clientY, box, scale)
     const { start, end, task } = g.drag
-    if (g.drag.resize) {
-      const box = grid.current.getBoundingClientRect()
-      const last = e.clientY >= box.bottom - scale / 8 ? 1440 : a.minute
-      return { ...g.drag, end: Math.max(start + 15, last) }
-    }
+    const last = e.clientY >= box.bottom - scale / 8 ? 1440 : a.minute
+    if (g.drag.resize) return { ...g.drag, end: Math.max(start + 15, last) }
+    if (!task)
+      return {
+        index: g.drag.index,
+        start: Math.min(start, last),
+        end: last < start ? start : Math.max(start + 15, last),
+      }
     const len = end - start
     const m = Math.max(0, Math.min(a.minute - g.delta, 1440 - len))
-    return task
-      ? { index: a.index, start: m, end: m + len, task }
-      : {
-          index: g.drag.index,
-          start: Math.min(start, a.minute),
-          end: Math.max(start + 15, a.minute),
-        }
+    return { index: a.index, start: m, end: m + len, task }
   }
   const change = (e: PointerEvent) => {
     const g = gesture.current
@@ -303,6 +307,7 @@ export function Timeline({
     if (!g.threshold) {
       if (Math.hypot(g.x - e.clientX, g.y - e.clientY) < 6) return
       g.threshold = true
+      select(null)
       grid.current.setPointerCapture(e.pointerId)
     }
     const el = scroller.current,
@@ -331,7 +336,11 @@ export function Timeline({
         )
       else if (due !== task.due)
         void run('save', { data: retime(task, due) }, '时间已更新', true).catch(() => {})
-    } else edit({ due, ends: slot(date, Math.min(end, 1440)), kind: '日程' })
+    } else if (g.threshold || e.pointerType === 'touch') create(date, start, end)
+    else {
+      grid.current.focus({ preventScroll: true })
+      select({ day: date, start })
+    }
   }
   useEffect(() => {
     const leave = () => cancel()
@@ -421,6 +430,27 @@ export function Timeline({
                 'time-grid' + (preview ? ' dragging' : '') + (preview?.resize ? ' resizing' : '')
               }
               ref={grid}
+              tabIndex={-1}
+              onBlur={() => select(null)}
+              onDoubleClick={(e) => {
+                if (cursor && (e.target as Element).classList.contains('time-col'))
+                  create(cursor.day, cursor.start)
+              }}
+              onKeyDown={(e) => {
+                if (!cursor || e.target !== e.currentTarget) return
+                if (e.key === 'Escape') select(null)
+                else if (e.key === 'Enter' || ((e.metaKey || e.ctrlKey) && e.key === 'n'))
+                  create(cursor.day, cursor.start)
+                else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                  const next = cursor.start + (e.key === 'ArrowUp' ? -15 : 15)
+                  const start = Math.max(0, Math.min(next, 1425))
+                  select({ day: cursor.day, start })
+                  const el = scroller.current
+                  const y = (start * scale) / 60 - el.scrollTop
+                  if (y < 12 || y > el.clientHeight - 12) scroll(start, false, y < 12 ? 0.12 : 0.88)
+                } else return
+                e.preventDefault()
+              }}
               onPointerDown={(e) => begin(e)}
               onPointerMove={change}
               onPointerUp={finish}
@@ -428,6 +458,11 @@ export function Timeline({
             >
               {col.map(({ day: d, spans }, i) => (
                 <div key={d} className={'time-col' + (d === today ? ' today' : '')} data-day={d}>
+                  {cursor?.day === d && (
+                    <div className="time-cursor" style={{ top: (cursor.start * scale) / 60 }}>
+                      <time>{clock(slot(d, cursor.start))}</time>
+                    </div>
+                  )}
                   {spans.map((l) => (
                     <Block
                       key={l.task.id}
