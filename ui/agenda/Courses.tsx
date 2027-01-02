@@ -39,6 +39,7 @@ import {
 import { Header, Empty, Tabs, Button, Select, Arrows, Popup, Spinner } from '../components/controls'
 import { Grades } from './Grades'
 import { CourseAlerts } from '../components/CourseAlerts'
+import { Priority, Venue, Seat } from '../components/TaskBadges'
 import type { Lesson, Task } from '../types'
 
 function Exams({ term }: { term: string }) {
@@ -84,7 +85,10 @@ function Exams({ term }: { term: string }) {
           {list.map((t) => (
             <button key={t.id} onClick={() => edit(t)} className={isActive(s, t) ? '' : 'past'}>
               <div>
-                <strong>{shortTitle(t)}</strong>
+                <div className="exam-name">
+                  <strong>{shortTitle(t)}</strong>
+                  {isActive(s, t) && <Priority task={t} />}
+                </div>
                 <small title={examRules(t) || undefined}>
                   {t.deadlineOnly ? t.source : t.examType || '考试'}
                 </small>
@@ -96,8 +100,8 @@ function Exams({ term }: { term: string }) {
                   {t.deadlineOnly && t.due ? ' 截止' : ''}
                 </small>
               </div>
-              <span>{t.place || (t.deadlineOnly ? '线上' : '—')}</span>
-              <span>{t.seat || '—'}</span>
+              {t.place ? <Venue place={t.place} /> : <span>{t.deadlineOnly ? '线上' : '—'}</span>}
+              {t.seat ? <Seat seat={t.seat} /> : <span>—</span>}
               <span className={isActive(s, t) ? 'accent' : ''}>
                 {isActive(s, t) ? (t.due ? '待考' : '待确认') : labels[stateOf(s, t)]}
               </span>

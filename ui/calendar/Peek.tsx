@@ -1,8 +1,9 @@
+import { Priority, Venue, Seat } from '../components/TaskBadges'
+import { importanceOf, isAssignment } from '../../src/attention.mjs'
 import { createContext, useContext, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ExamNotice } from '../components/TaskRow'
 import { createPortal } from 'react-dom'
 import {
-  MapPin,
   Clock3,
   ArrowUpRight,
   Pencil,
@@ -224,12 +225,14 @@ function EventDetails({ anchor, items, close }: Selection & { close: () => void 
           {advice}
         </p>
       )}
-      {(item.place || item.seat) && (
-        <p>
-          <MapPin />
-          {[item.place, item.seat && item.seat + ' 号'].filter(Boolean).join(' · ')}
+      {item.place || item.seat || importanceOf(item) || isAssignment(item) ? (
+        <p className="task-context">
+          <Priority task={item} />
+          {isAssignment(item) && <span className="chip homework">作业</span>}
+          {item.place && <Venue place={item.place} />}
+          {item.seat && <Seat seat={item.seat} />}
         </p>
-      )}
+      ) : null}
       <div className="info-source">
         {event.focusFor
           ? '建议专注'

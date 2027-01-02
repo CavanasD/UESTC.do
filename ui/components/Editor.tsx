@@ -5,7 +5,7 @@ import {
   MapPin,
   BookOpen,
   Bell,
-  Flag,
+  Armchair,
   ChevronDown,
   Trash2,
   ArrowUpRight,
@@ -18,6 +18,14 @@ import {
   X,
 } from 'lucide-react'
 import { defaults, date, stamp, when, shift } from '../../src/dates.mjs'
+import {
+  importanceOf,
+  importanceNames,
+  isAssignment,
+  isScheduledExam,
+  warningMinutes,
+} from '../../src/attention.mjs'
+import { Priority } from './TaskBadges'
 import {
   useCampus,
   courseAdvice,
@@ -48,7 +56,7 @@ const remindLabel = (v: number) =>
       : v % 60 === 0
         ? v / 60 + ' 小时前'
         : v + ' 分钟前'
-const kinds = Object.keys(defaults)
+const kinds = Object.keys(defaults).flatMap((k) => (k === '待办' ? [k, '作业'] : [k]))
 const examKinds = kinds.flatMap((k) => (k === '考试' ? [k, '线上考试'] : [k]))
 
 function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void }) {
@@ -136,6 +144,8 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
   const hasClock = v.due?.length === 16
   const day = v.due?.slice(0, 10) || ''
   const schedule = !!v.ends || isFixed(v)
+  const fixedWarnings = warningMinutes(v)
+  const level = importanceOf(v)
   const allowOnline = !v.learning && !v.source?.startsWith('成电教务')
   const checkDate = !!initial.decision?.weekdayConflict
   const alternate = initial.decision?.alternateDay
@@ -152,7 +162,9 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
     !!initial.deadlineOnly === !!v.deadlineOnly &&
     initial.notes === v.notes &&
     initial.place === v.place &&
-    !!initial.important === !!v.important &&
+    initial.seat === v.seat &&
+    initial.assignment === v.assignment &&
+    importanceOf(initial) === level &&
     (initial.minutes || 0) === (v.minutes || 0) &&
     initial.link === v.link &&
     initial.reminders?.join() === v.reminders?.join()
@@ -175,12 +187,18 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
   }
   const changeKind = (value: string) => {
     if (v.parentId) return
-    const name = value === '线上考试' ? '考试' : value
-    const deadlineOnly = allowOnline ? value === '线上考试' : v.deadlineOnly
+    const name = value === '线上考试' ? '考试' : value === '作业' ? '待办' : value
+    const deadlineOnly = value === '作业' || (allowOnline && value === '线上考试')
     const data = { ...v, kind: name, ends: '', deadlineOnly }
     const ends = isFixed(data) && hasClock ? v.ends || endOf(data) : ''
     if (name !== '课程') weekly(1)
-    change({ kind: name, ends, deadlineOnly, reminders: [...defaults[name]] })
+    change({
+      kind: name,
+      assignment: name === '待办' ? value === '作业' : undefined,
+      ends,
+      deadlineOnly,
+      reminders: [...defaults[name]],
+    })
   }
   useEffect(() => {
     if (!auto || !fresh || v.title.trim().length < 3) {
@@ -204,7 +222,9 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
     if (!tip) return
     const kind = tip.kind === '待办' && v.kind !== '待办' ? v.kind : tip.kind
     const deadlineOnly =
-      kind === '考试' && !tip.end && (tip.deadlineOnly || (tip.kind === '待办' && v.deadlineOnly))
+      (kind === '考试' || kind === '待办') &&
+      !tip.end &&
+      (tip.deadlineOnly || (tip.kind === '待办' && v.deadlineOnly))
     const scheduled = { due: tip.due, kind, deadlineOnly }
     const previous = retime(v, tip.due)
     change({
@@ -274,25 +294,36 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
         <header className="dialog-head">
           {v.parentId ? (
             <span className="tag aqua">专注时段</span>
+          ) : v.learning ? (
+            <span className="chip homework">作业</span>
           ) : (
             <Select
               className={'kind-picker ' + tint(v)}
               options={allowOnline ? examKinds : kinds}
               label="事项类型"
-              value={allowOnline && v.kind === '考试' && v.deadlineOnly ? '线上考试' : v.kind}
+              value={
+                isAssignment(v)
+                  ? '作业'
+                  : allowOnline && v.kind === '考试' && v.deadlineOnly
+                    ? '线上考试'
+                    : v.kind
+              }
               onChange={changeKind}
             />
           )}
           {!fresh && <span className="minor">{labels[stateOf(s, initial as Task)]}</span>}
           <div className="grow" />
-          <Button
-            label="重要"
-            aria-pressed={!!v.important}
-            className={v.important ? 'flag' : ''}
-            onClick={() => change({ important: !v.important })}
-          >
-            <Flag fill={v.important ? 'currentColor' : 'none'} />
-          </Button>
+          {isScheduledExam(v) ? (
+            <Priority task={v} />
+          ) : (
+            <Select
+              label="优先级"
+              className={'importance-picker level-' + level}
+              options={importanceNames.map((n, i) => [String(i), n])}
+              value={String(level)}
+              onChange={(n) => change({ importance: Number(n), important: Number(n) > 0 })}
+            />
+          )}
           <Close action={onClose} />
         </header>
         <div className="edit-fields main-scroll">
@@ -432,6 +463,18 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
               onChange={(e) => change({ place: e.target.value })}
             />
           </label>
+          {isScheduledExam(v) && (
+            <label className="field seat-field">
+              <Armchair />
+              <input
+                aria-label="座位号"
+                maxLength={24}
+                placeholder="座位号"
+                value={v.seat || ''}
+                onChange={(e) => change({ seat: e.target.value })}
+              />
+            </label>
+          )}
           {examRules(v) && (
             <div className="field">
               <Timer />
@@ -487,17 +530,24 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
             <div className="field">
               <Bell />
               <div className="reminders">
-                {v.reminders.map((n) => (
-                  <button
-                    type="button"
-                    className="tiny"
-                    key={n}
-                    onClick={() => change({ reminders: v.reminders.filter((m) => m !== n) })}
-                  >
-                    {remindLabel(n)}
-                    <X />
-                  </button>
-                ))}
+                {fixedWarnings.length > 0 && (
+                  <span className="chip closing" title="作业自动提醒">
+                    {fixedWarnings.join(' / ')} 分钟前
+                  </span>
+                )}
+                {v.reminders
+                  .filter((n) => !fixedWarnings.includes(n))
+                  .map((n) => (
+                    <button
+                      type="button"
+                      className="tiny"
+                      key={n}
+                      onClick={() => change({ reminders: v.reminders.filter((m) => m !== n) })}
+                    >
+                      {remindLabel(n)}
+                      <X />
+                    </button>
+                  ))}
                 {v.reminders.length < 10 && (
                   <Select
                     value=""
@@ -507,10 +557,15 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                     }
                   >
                     <option value="" disabled>
-                      {v.reminders.length ? '+ 提醒' : '添加提醒'}
+                      {v.reminders.length || fixedWarnings.length ? '+ 提醒' : '添加提醒'}
                     </option>
                     {offsets
-                      .filter((n) => !v.reminders.includes(n))
+                      .filter(
+                        (n) =>
+                          !v.reminders.includes(n) &&
+                          !fixedWarnings.includes(n) &&
+                          !(fixedWarnings.length && !n),
+                      )
                       .map((n) => (
                         <option value={n} key={n}>
                           {remindLabel(n)}
