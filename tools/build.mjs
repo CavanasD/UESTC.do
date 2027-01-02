@@ -1,4 +1,5 @@
 import { target } from './targets.mjs'
+import { unlockBinary } from '../src/vault/device.mjs'
 import { buildSchool } from './school.mjs'
 import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
@@ -10,6 +11,9 @@ mkdirSync('build')
 await import('./core.mjs')
 const { mac } = target()
 if (mac) {
+  const unlock = 'build/' + unlockBinary
+  execFileSync('swiftc', ['-O', 'src/vault/TouchID.swift', '-o', unlock])
+  execFileSync('codesign', ['--force', '--sign', '-', unlock])
   buildSchool('build/CampusSchool')
   execFileSync('codesign', ['--force', '--sign', '-', 'build/CampusSchool'])
 }
