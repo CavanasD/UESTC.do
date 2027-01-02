@@ -321,7 +321,8 @@ function Account({ initial }: { initial: boolean }) {
           <div className="grow" />
           {!adding && user.qq && (
             <button className="link" onClick={refresh} disabled={updating}>
-              {updating && <Spinner />}刷新头像
+              {updating && <Spinner />}
+              {user.paired ? '刷新装扮' : '刷新头像'}
             </button>
           )}
         </div>
@@ -329,19 +330,20 @@ function Account({ initial }: { initial: boolean }) {
           <div className="frame-choices" aria-label="头像装扮" role="group">
             {(
               [
-                ['auto', 'QQ 挂件'],
+                ['auto', '跟随 QQ'],
                 ['none', '原图'],
                 ['ginkgo', '银杏'],
                 ['orbit', '星轨'],
                 ['aurora', '极光'],
               ] as const
             )
-              .filter(([key]) => key !== 'auto' || user.framed)
+              .filter(([key]) => key !== 'auto' || user.paired || user.framed)
               .map(([key, name]) => (
                 <button
                   key={key}
                   aria-pressed={
-                    key === (user.frame === 'auto' && !user.framed ? 'none' : user.frame)
+                    key ===
+                    (user.frame === 'auto' && !user.framed && !user.paired ? 'none' : user.frame)
                   }
                   onClick={() => run('frame', key)}
                 >

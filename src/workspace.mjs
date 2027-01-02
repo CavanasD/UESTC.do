@@ -105,7 +105,8 @@ export class Workspace {
     this.weq.onIdentity = (account, identity) => {
       if (!this.active()) return
       profiles.bind(id, account, identity)
-      void this.updateAvatar(identity)
+      // Pair validates the identity before it commits the new WeQ connection.
+      queueMicrotask(() => void this.updateAvatar(identity))
     }
   }
   async updateAvatar(identity, force = false) {
@@ -113,22 +114,23 @@ export class Workspace {
     try {
       // Keep online dress requests off the group polling path. Fetch once
       // per account and periodically thereafter, or on explicit refresh.
-      if (
-        this.weq.state().mode === 'desktop' &&
-        (force ||
-          (identity?.qq && (identity.qq !== this.frameOwner || Date.now() >= this.nextFrame)))
-      ) {
-        this.frameOwner = identity?.qq || this.frameOwner
+      const { mode, groups } = this.weq.state()
+      const owner =
+        identity?.qq || (!groups.length && this.profiles.all().find((p) => p.id === this.id)?.qq)
+      const due = owner && (owner !== this.frameOwner || Date.now() >= this.nextFrame)
+      if (mode === 'desktop' && (force || due)) {
+        this.frameOwner = owner || this.frameOwner
         this.nextFrame = Date.now() + 600_000
         const art = await this.weq.portrait().catch(() => null)
         if (!this.active()) return false
         if (art?.qq && (!identity || art.qq === identity.qq)) {
           identity = art
           this.frameOwner = art.qq
-          if (art.widget !== undefined) this.nextFrame = Date.now() + 6 * 3600_000
+          if (art.widget === null) this.nextFrame = Date.now() + 6 * 3600_000
         }
       }
       const changed = await this.profiles.avatars.refresh(this.id, identity, force)
+      if (identity?.widget && changed) this.nextFrame = Date.now() + 6 * 3600_000
       if (changed) this.changed()
       return changed
     } catch {
