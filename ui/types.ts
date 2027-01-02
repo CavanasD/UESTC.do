@@ -239,7 +239,7 @@ export type AppTools = {
   settings: (t?: Setting) => void
   search: () => void
   organize: (ids?: string[]) => void
-  notify: (text: string, undo?: boolean) => void
+  notify: (text: string, kind?: 'success' | 'error' | 'undo') => void
 }
 declare global {
   interface Window {

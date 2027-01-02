@@ -157,7 +157,7 @@ function Preferences() {
     wait(true)
     try {
       const data = await run('update', url)
-      notify(data.error || '已检查更新')
+      notify(data.error || '已检查更新', data.error ? 'error' : 'success')
     } catch {
     } finally {
       wait(false)
@@ -262,7 +262,7 @@ function Account({ initial }: { initial: boolean }) {
   const refresh = async () => {
     setUpdating(true)
     try {
-      if (!(await run('refreshAvatar'))) notify('暂时无法刷新头像')
+      if (!(await run('refreshAvatar'))) notify('暂时无法刷新头像', 'error')
     } finally {
       setUpdating(false)
     }

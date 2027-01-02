@@ -1,4 +1,3 @@
-import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import {
   useState,
@@ -23,10 +22,8 @@ import {
   Check,
   UserRoundPlus,
   ChevronRight,
-  X,
   ArrowRight,
   ClipboardPen,
-  Undo2,
 } from 'lucide-react'
 import type { AppState, View, Task, Setting, Run, CalendarTarget, Notice } from './types'
 import {
@@ -45,7 +42,8 @@ import {
 } from './model'
 import { canOrganize } from '../src/ai/batches.mjs'
 import { date, when } from '../src/dates.mjs'
-import { Modal, Popup, MenuItem, Button, Spinner, Empty } from './components/controls'
+import { Modal, Popup, MenuItem, Spinner, Empty } from './components/controls'
+import { MessageStack, useMessages } from './components/Messages'
 import { Avatar } from './components/Avatar'
 import { Editor } from './components/Editor'
 import { Reminders } from './components/Reminders'
@@ -267,15 +265,10 @@ function App() {
   const [notice, receive] = useState<Notice>(null)
   const [overlay, show] = useState<Overlay>(null),
     [problem, fail] = useState('')
-  const [toast, banner] = useState<{ text: string; undo?: boolean }>(null)
+  const messages = useMessages()
+  const { notify, clear, dismiss, canUndo } = messages
   const number = useRef(0),
-    timer = useRef<ReturnType<typeof setTimeout>>(null),
     epoch = useRef('')
-  const notify = useCallback((text: string, undo = false) => {
-    clearTimeout(timer.current)
-    banner({ text, undo })
-    timer.current = setTimeout(() => banner(null), undo ? 6000 : 3500)
-  }, [])
   const refresh = useCallback(async () => {
     const seq = ++number.current
     try {
@@ -287,7 +280,7 @@ function App() {
         receive(null)
         pick(date())
         show(null)
-        banner(null)
+        clear()
       }
       epoch.current = data.epoch
       set(colorCourses(data))
@@ -296,14 +289,14 @@ function App() {
     } catch (e) {
       if (seq === number.current && !epoch.current) fail(errorText(e))
     }
-  }, [])
+  }, [clear])
   const actionId = useRef(0)
   const perform: Run = useCallback(
     async (name, x, message, undo = false) => {
       try {
-        const mutation = undo || name === 'undo' || name === 'bulk'
+        const mutation = undo || ['undo', 'bulk', 'save', 'action', 'merge'].includes(name)
         const id = mutation ? ++actionId.current : actionId.current
-        if (mutation) banner(null)
+        if (mutation) dismiss('undo')
         const request = window.campus.invoke(name, x)
         const checking =
           name === 'action' &&
@@ -328,15 +321,14 @@ function App() {
           ].includes(name)
         )
           await refresh()
-        if (message && id === actionId.current) notify(message, undo)
+        if (message && id === actionId.current) notify(message, undo ? 'undo' : 'success')
         return result
       } catch (e) {
-        if (name !== 'organize' && !['用户已切换', '连接已取消'].includes(errorText(e)))
-          notify(errorText(e))
+        if (!['用户已切换', '连接已取消'].includes(errorText(e))) notify(errorText(e), 'error')
         throw e
       }
     },
-    [refresh, notify],
+    [refresh, notify, dismiss],
   )
   // UI buttons can fire and forget. The same promise still rejects for awaiting forms.
   const run: Run = useCallback(
@@ -347,11 +339,9 @@ function App() {
     },
     [perform],
   )
-  const [toastRoot, mountToast] = useState<HTMLElement>(document.body)
-  useLayoutEffect(() => {
-    if (overlay) banner(null)
-    mountToast(document.querySelector('dialog[open]') || document.body)
-  }, [overlay])
+  const undo = useCallback(() => {
+    if (canUndo) void run('undo', null, '已撤销')
+  }, [canUndo, run])
   const edit = useCallback((task: Partial<Task> = {}) => show({ kind: 'edit', task }), [])
   const settings = useCallback(
     (tab: Setting = '通用') => show({ kind: 'settings', tab: s?.demo ? '通用' : tab }),
@@ -410,16 +400,20 @@ function App() {
         document.querySelector<HTMLInputElement>('#page-filter')?.select()
       else if (key === 'k' || key === 'f') search()
       else if (key === ',') settings()
-      else if (key === 'z' && toast?.undo) {
-        banner(null)
-        void run('undo', null, '已撤销').catch(() => {})
-      } else if (/^[1-5]$/.test(key)) goto(pages[Number(key) - 1][0])
+      else if (
+        key === 'z' &&
+        !e.shiftKey &&
+        canUndo &&
+        !(e.target as HTMLElement)?.closest?.('input, textarea, [contenteditable]')
+      )
+        undo()
+      else if (/^[1-5]$/.test(key)) goto(pages[Number(key) - 1][0])
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', keyboard)
     return () => window.removeEventListener('keydown', keyboard)
-  }, [overlay, s, edit, toast, run, view, day])
+  }, [overlay, s, edit, canUndo, undo, view, day])
   useLayoutEffect(() => {
     if (!s) return
     document.documentElement.dataset.theme = s.preferences.theme
@@ -492,27 +486,7 @@ function App() {
         <Settings key={overlay.tab} initial={overlay.tab} create={overlay.create} onClose={close} />
       )}
       {overlay?.kind === 'AI' && <Organize ids={overlay.ids} onClose={close} />}
-      {toast &&
-        createPortal(
-          <div className="toast" role="status" key={toast.text}>
-            {toast.text}
-            {toast.undo && (
-              <button
-                onClick={() => {
-                  banner(null)
-                  run('undo', null, '已撤销').catch(() => {})
-                }}
-              >
-                <Undo2 />
-                撤销
-              </button>
-            )}
-            <Button label="关闭提示" onClick={() => banner(null)}>
-              <X />
-            </Button>
-          </div>,
-          toastRoot,
-        )}
+      <MessageStack messages={messages} undo={undo} overlay={overlay} />
     </Campus.Provider>
   )
 }
