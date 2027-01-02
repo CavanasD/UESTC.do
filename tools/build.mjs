@@ -56,7 +56,9 @@ await build({
   jsx: 'automatic',
   minify: true,
   target: 'chrome140',
-  outfile: 'build/app.js',
+  format: 'esm',
+  splitting: true,
+  outdir: 'build',
 })
 
 mkdirSync('build/companion')

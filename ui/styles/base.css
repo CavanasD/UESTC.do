@@ -7,7 +7,9 @@
   --wash: color-mix(in srgb, var(--fg) 4%, transparent);
   --guide: color-mix(in srgb, var(--fg) 6%, transparent);
   --gap-pane: 7px;
-  --radius: 17px;
+  --pane-radius: 17px;
+  --sheet-radius: 20px;
+  --group-radius: 16px;
   --paper: light-dark(#fff, #24262b);
   --fg: light-dark(#21242b, #eceef2);
   --body: light-dark(#3c414a, #cbced6);
@@ -50,6 +52,14 @@
 }
 :root[data-platform='darwin'] {
   --rail-w: 64px;
+  --pane-radius: 9px;
+}
+/* Align the inset surfaces with the macOS 26+ continuous window corners. */
+:root[data-platform='darwin'][data-continuous] {
+  --sheet-radius: 22.5px;
+  --pane-radius: calc(var(--sheet-radius) - var(--gap-pane));
+  --group-radius: var(--pane-radius);
+  --curve: superellipse(1.55);
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -545,7 +555,8 @@ hr {
 }
 .shell > .rail,
 .shell > .page {
-  border-radius: var(--radius);
+  border-radius: var(--pane-radius);
+  corner-shape: var(--curve, round);
   box-shadow: 0 2px 8px #19203406;
 }
 .rail {

@@ -2,9 +2,16 @@ export type View = '今天' | '待办' | '收件箱' | '日历' | '课表'
 export type Setting =
   '通用' | '账户' | 'QQ 群聊' | '成电教务' | '学习平台' | '校园公告' | '浏览器' | '智能整理' | '密码库'
 export type VaultState = {
-  created:boolean
-  unlocked:boolean
-  sites:{site:string;auto:boolean}[]
+  created: boolean
+  unlocked: boolean
+  sites: { site: string; auto: boolean }[]
+  device?: {
+    label: 'Touch ID' | 'Windows Hello'
+    enabled: boolean
+    available: boolean
+    ready: boolean
+    sessionOnly: boolean
+  }
 }
 export type Slot = { start: string; end: string }
 export type Plan = {
@@ -122,6 +129,7 @@ export type AIConfig = {
 export type AppState = {
   epoch: string
   platform: 'darwin' | 'linux' | 'win32'
+  continuousCorners: boolean
   demo: boolean
   version: string
   profile: string

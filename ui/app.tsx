@@ -424,7 +424,8 @@ function App() {
     if (!s) return
     document.documentElement.dataset.theme = s.preferences.theme
     document.documentElement.dataset.platform = s.platform
-  }, [s?.preferences.theme, s?.platform])
+    document.documentElement.toggleAttribute('data-continuous', s.continuousCorners)
+  }, [s?.preferences.theme, s?.platform, s?.continuousCorners])
   const events = useMemo(
     () =>
       s
