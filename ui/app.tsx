@@ -417,6 +417,8 @@ function App() {
         key = e.key.toLowerCase()
       if (!cmd || overlay) return
       if (key === 'n') edit(view === '日历' ? { due: day } : {})
+      else if (key === 'f' && document.getElementById('page-filter'))
+        document.querySelector<HTMLInputElement>('#page-filter')?.select()
       else if (key === 'k' || key === 'f') search()
       else if (key === ',') settings()
       else if (key === 'z' && toast?.undo) {

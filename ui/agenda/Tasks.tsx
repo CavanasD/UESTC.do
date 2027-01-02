@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import {
   ListFilter,
-  Search,
+  ListChecks,
   CheckCheck,
   ArrowDownWideNarrow,
   ClipboardCheck,
   X,
   ArrowRight,
 } from 'lucide-react'
-import { Header, Button, Empty, Select } from '../components/controls'
+import { Header, Button, Empty, Select, Popup } from '../components/controls'
 import { TaskRow } from '../components/TaskRow'
 import {
   useCampus,
@@ -35,6 +35,8 @@ export function Tasks() {
     [sort, order] = useState('按时间'),
     [source, choose] = useState('所有来源')
   const [selection, pick] = useState<Set<string>>(null)
+  const [menu, open] = useState<HTMLElement>(null)
+  const filtered = kind !== '全部类型' || source !== '所有来源'
   const [limit, more] = useState(100)
   const today = now.slice(0, 10)
   const items = s.tasks.filter((t) => !isCandidate(t))
@@ -89,10 +91,13 @@ export function Tasks() {
               ? '未来七天'
               : monthTitle(d)
   }
-  const clear = () => {
-    search('')
+  const resetFilters = () => {
     filter('全部类型')
     choose('所有来源')
+  }
+  const clear = () => {
+    search('')
+    resetFilters()
   }
   const finish = async () => {
     if (!selection.size) return
@@ -105,10 +110,14 @@ export function Tasks() {
   }
   return (
     <>
-      <Header title="全部待办" meta={items.filter(groups.未完成).length + ' 项未完成'}>
-        <button className="plain" onClick={() => pick(selection ? null : new Set())}>
-          {selection ? '取消' : '多选'}
-        </button>
+      <Header title="待办" filter={{ label: '搜索待办', query, change: search }}>
+        <Button
+          label={selection ? '取消多选' : '多选'}
+          aria-pressed={!!selection}
+          onClick={() => pick(selection ? null : new Set())}
+        >
+          {selection ? <X /> : <ListChecks />}
+        </Button>
       </Header>
       <div className="tasks-layout">
         <div className="filters">
@@ -128,45 +137,70 @@ export function Tasks() {
               </button>
             ))}
           </div>
-          <label className="search-box">
-            <Search size={15} />
-            <input
-              id="search"
-              placeholder="搜索待办"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-            {query && (
-              <Button label="清空" onClick={() => search('')}>
-                <X />
-              </Button>
+          <div className="filterbar">
+            <Button
+              className={'filter-button' + (filtered ? ' filtered' : '')}
+              label="筛选"
+              aria-expanded={!!menu}
+              onClick={(e) => open(menu ? null : e.currentTarget)}
+            >
+              <ListFilter />
+            </Button>
+            <div className="sort-order">
+              <ArrowDownWideNarrow size={15} />
+              <Select
+                label="排序"
+                options={['按时间', '智能排序', '按课程', '最近添加']}
+                value={sort}
+                onChange={order}
+              />
+            </div>
+          </div>
+        </div>
+        {menu && (
+          <Popup anchor={menu} width={240} align="right" onClose={() => open(null)}>
+            <div className="filter-menu">
+              <div>
+                类型
+                <Select
+                  label="筛选类型"
+                  value={kind}
+                  options={['全部类型', '待办', '作业', '日程', '课程', '考试', '选课', '通知']}
+                  onChange={filter}
+                />
+              </div>
+              <div>
+                来源
+                <Select
+                  label="按来源筛选"
+                  value={source}
+                  options={['所有来源', ...sources]}
+                  onChange={choose}
+                />
+              </div>
+              {filtered && (
+                <button className="link" onClick={resetFilters}>
+                  重置筛选
+                </button>
+              )}
+            </div>
+          </Popup>
+        )}
+        {filtered && (
+          <div className="applied-filters">
+            {kind !== '全部类型' && (
+              <button className="tiny selected" onClick={() => filter('全部类型')}>
+                {kind} <X />
+              </button>
             )}
-          </label>
-        </div>
-        <div className="filterbar">
-          <ListFilter size={16} />
-          <Select
-            label="筛选类型"
-            value={kind}
-            options={['全部类型', '待办', '作业', '日程', '课程', '考试', '选课', '通知']}
-            onChange={filter}
-          />
-          <Select
-            label="按来源筛选"
-            value={source}
-            options={['所有来源', ...sources]}
-            onChange={choose}
-          />
-          <div className="grow" />
-          <ArrowDownWideNarrow size={16} />
-          <Select
-            label="排序"
-            options={['按时间', '智能排序', '按课程', '最近添加']}
-            value={sort}
-            onChange={order}
-          />
-        </div>
-        <div className="main-scroll">
+            {source !== '所有来源' && (
+              <button className="tiny selected" onClick={() => choose('所有来源')}>
+                {source} <X />
+              </button>
+            )}
+          </div>
+        )}
+        <div className="main-scroll" key={tab + sort}>
           {!visible.length && (
             <Empty
               icon={<ClipboardCheck />}
