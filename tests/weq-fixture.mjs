@@ -57,8 +57,8 @@ export async function weqFixture() {
     const messages = args.before
       ? [
           row(0, '明天提交作业', 1, { sendTime: '0' }),
-          row(1, '明天交历史作业', 9 * 86400),
-          row(2, '实验报告改到周五下午五点提交', 4 * 86400),
+          row(1, '历史作业改到明天交', 9 * 86400),
+          row(2, '实验报告改到下周五下午五点提交', 4 * 86400),
         ]
       : [
           row(3, '下周有考试', 360, { recall: true }),
