@@ -122,6 +122,7 @@ export type AIConfig = {
 export type AppState = {
   epoch: string
   platform: 'darwin' | 'linux' | 'win32'
+  continuousCorners: boolean
   demo: boolean
   version: string
   profile: string
