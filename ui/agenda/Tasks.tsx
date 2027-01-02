@@ -28,7 +28,7 @@ import { shift } from '../../src/dates.mjs'
 import { isAssignment } from '../../src/attention.mjs'
 
 export function Tasks() {
-  const { s, now, notify, run } = useCampus()
+  const { s, now, run } = useCampus()
   const [tab, set] = useState('未完成'),
     [query, search] = useState(''),
     [kind, filter] = useState('全部类型'),
@@ -103,9 +103,8 @@ export function Tasks() {
     if (!selection.size) return
     const ids = [...selection]
     try {
-      await run('bulk', { ids, op: 'done' })
+      await run('bulk', { ids, op: 'done' }, '已完成 ' + ids.length + ' 项', true)
       pick(null)
-      notify('已完成 ' + ids.length + ' 项', true)
     } catch {}
   }
   return (
