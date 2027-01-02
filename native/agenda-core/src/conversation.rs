@@ -46,7 +46,14 @@ fn supplement(d: &mut Decision, m: &Message, at: NaiveDateTime, now: NaiveDateTi
         d.due = t.due;
         d.end = t.end;
         d.deadline_only &= d.end.is_empty();
-        d.stale = time::is_past(&d.kind, &d.due, &d.end, d.deadline_only, now);
+        d.stale = time::is_past(
+            &d.kind,
+            &d.due,
+            &d.end,
+            d.deadline_only,
+            &d.alternate_day,
+            now,
+        );
         d.ambiguous = d.weekday_conflict;
         d.reasons.retain(|reason| *reason != "待核对");
     }

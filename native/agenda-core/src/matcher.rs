@@ -243,7 +243,14 @@ impl Index {
                     {
                         d.end = time::fmt(c + (b - a));
                     }
-                    d.stale = time::is_past(&t.kind, &d.due, &d.end, t.deadline_only, now);
+                    d.stale = time::is_past(
+                        &t.kind,
+                        &d.due,
+                        &d.end,
+                        t.deadline_only,
+                        &d.alternate_day,
+                        now,
+                    );
                     d.reasons.retain(|r| *r != "待核对");
                     d.reasons.push("按原时间推算");
                     d.ambiguous = false;

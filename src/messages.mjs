@@ -140,6 +140,7 @@ function commitPage(store, decisions, batch, fresh, previous) {
         related: target && target !== old?.id ? target : '',
         ambiguous: d.ambiguous,
         ...(d.weekdayConflict ? { weekdayConflict: true } : {}),
+        ...(d.alternateDay ? { alternateDay: d.alternateDay } : {}),
       },
       state: d.stale && d.action === 'add' ? 'expired' : 'inbox',
     }
