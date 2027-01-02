@@ -18,6 +18,7 @@ final class CampusWebKit: NSObject, NSWindowDelegate {
   private var worker: WKWebView?
   private var expected: URL?
   private var workerCode = 0
+  private var workerCommitted = false
   private var pageCode = 0
   private var generation = 0
   private var returnToApp = false
@@ -68,7 +69,11 @@ final class CampusWebKit: NSObject, NSWindowDelegate {
   }
   func started(_ w: WKWebView) {
     response(w, 0)
+    if w === worker { workerCommitted = false }
     if w === browser { generation += 1 }
+  }
+  func committed(_ w: WKWebView) {
+    if w === worker { workerCommitted = true }
   }
   func failed(_ w: WKWebView) {
     response(w, -1)
@@ -210,6 +215,7 @@ final class CampusWebKit: NSObject, NSWindowDelegate {
     worker = nil
     expected = nil
     workerCode = 0
+    workerCommitted = false
   }
   func clear() {
     window?.close()
@@ -218,7 +224,9 @@ final class CampusWebKit: NSObject, NSWindowDelegate {
   private func capture(_ advance: Bool, _ reply: @escaping (Any) -> Void) {
     guard let w = worker, workerCode >= 0 else { reply(false); return }
     let pending: Any = advance ? false : "pending"
-    guard !w.isLoading, workerCode > 0, let url = w.url else { reply(pending); return }
+    // External resources can keep isLoading true long after a list is
+    // rendered. Only inspect a committed document for this exact route.
+    guard workerCommitted, workerCode > 0, let url = w.url else { reply(pending); return }
     if !advance && workerCode == 401 { reply(["login": true]); return }
     guard workerCode == 200 else { reply(false); return }
     if !advance && isAuth(url) {
@@ -230,7 +238,10 @@ final class CampusWebKit: NSObject, NSWindowDelegate {
       guard let self = self, w === self.worker, case .success(let value) = result else {
         reply(false); return
       }
-      if !advance && (w.isLoading || w.url != url) { reply(pending); return }
+      if !advance && (!self.workerCommitted || self.workerCode != 200 || w.url != url) {
+        reply(pending)
+        return
+      }
       reply(value)
     }
   }
@@ -246,6 +257,7 @@ final class CampusWebKit: NSObject, NSWindowDelegate {
       guard let url = target(input) else { reply(false); return }
       if worker == nil { worker = make(false) }
       workerCode = 0
+      workerCommitted = false
       expected = url
       worker?.load(URLRequest(url: url))
     case "campusPage", "campusNext":

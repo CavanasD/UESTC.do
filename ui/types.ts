@@ -170,6 +170,10 @@ export type AppState = {
     {
       follow?: {
         count: number
+        scanned?: number
+        loaded?: number
+        missed?: string[]
+        issues?: Record<string, number>
         busy: boolean
         connected?: boolean
         enabled?: boolean
