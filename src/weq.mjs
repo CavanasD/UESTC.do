@@ -84,7 +84,16 @@ export class WeQ {
     this.needsReview =
       mode === 'desktop' &&
       !this.db.get('qqReviewV1') &&
-      this.db.all().some((t) => t.state === 'inbox' && !t.sent && t.source.startsWith('QQ · '))
+      this.db
+        .all()
+        .some(
+          (t) =>
+            ['inbox', 'expired'].includes(t.state) &&
+            !t.sent &&
+            !t.reviewed &&
+            !t.organized &&
+            t.source.startsWith('QQ · '),
+        )
     run()
   }
   disconnect() {
