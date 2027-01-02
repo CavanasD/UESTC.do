@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { courseTint } from './calendar/colors'
 import type { AppTools, Task, AppState, Lesson } from './types'
 import { date, when, dow, cn, shift, stamp } from '../src/dates.mjs'
 import { isAssignment, importanceOf, importanceNames } from '../src/attention.mjs'
@@ -102,7 +103,7 @@ export function calendarMark(s: AppState, t: Task) {
   return isPast(s, t) ? ' past' : ''
 }
 export function calendarTint(t: Task) {
-  if (t.kind === '课程') return 'blue'
+  if (t.kind === '课程') return courseTint(t)
   if (t.kind === '考试') return 'rose'
   if (t.kind === '日程') return 'aqua'
   return 'amber'
@@ -154,17 +155,12 @@ export function matches(t: Task, query: string) {
     .split(/\s+/)
     .every((w) => label.includes(w))
 }
-export const palette = ['blue', 'aqua', 'lilac', 'amber', 'iris', 'green']
 export function tint(t: Partial<Task>) {
   if (t.kind === '考试') return 'rose'
   if (t.kind === '日程') return 'aqua'
   if (t.kind === '选课') return 'amber'
   if (t.kind === '通知') return 'lilac'
-  if (t.kind === '课程')
-    return palette[
-      Array.from(t.course || t.title || '').reduce((v, c) => v + c.charCodeAt(0), 0) %
-        palette.length
-    ]
+  if (t.kind === '课程') return courseTint(t)
   return t.important ? 'amber' : 'blue'
 }
 export const asClass = (lesson: Lesson, key: string): Task => ({

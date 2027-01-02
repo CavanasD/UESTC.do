@@ -3,6 +3,7 @@
   grid-template-columns: minmax(0, 1fr) var(--panel);
   flex: 1;
   min-height: 0;
+  background: var(--subtle);
 }
 .today-layout.full {
   grid-template-columns: 1fr;
@@ -10,7 +11,7 @@
 .page-content {
   max-width: 920px;
   margin: auto;
-  padding: 25px var(--pad) 48px;
+  padding: 16px clamp(12px, 1.5vw, 22px) 40px;
 }
 .capture {
   display: flex;
@@ -18,12 +19,12 @@
   text-align: left;
   width: 100%;
   height: 41px;
-  border-radius: 10px;
+  border-radius: 13px;
   gap: 10px;
   padding: 0 13px;
   border: 1px solid var(--line);
   color: var(--muted);
-  background: var(--subtle);
+  background: var(--bg);
 }
 .capture > span {
   flex: 1;
@@ -93,7 +94,17 @@
   color: var(--orange);
 }
 .task-section {
-  margin-top: 26px;
+  margin-top: 12px;
+}
+.page-content > .task-section,
+.tasks-layout .task-section {
+  padding: 10px 16px 6px;
+  border-radius: 16px;
+  background: var(--bg);
+  box-shadow:
+    0 1px 3px #18243604,
+    0 0 0 1px var(--rim);
+  animation: page-in 0.19s var(--ease);
 }
 .subhead {
   justify-content: space-between;
@@ -121,7 +132,7 @@
   gap: 10px;
   position: relative;
   margin: 0 -10px;
-  border-radius: 9px;
+  border-radius: 12px;
   min-height: 53px;
   padding: 0 10px;
   transition:
@@ -154,11 +165,11 @@
   flex: 1;
   min-width: 0;
   min-height: 53px;
-  padding: 12px 0;
+  padding: 10px 0;
   text-align: left;
 }
 .task-body:active:not(:disabled) {
-  transform: none;
+  transform: scale(0.992);
 }
 .task-actions {
   display: flex;
@@ -350,9 +361,11 @@
   transform: rotate(-90deg);
 }
 .today-side {
-  border-left: 1px solid var(--line);
-  background: var(--subtle);
-  padding: 22px clamp(16px, 1.8vw, 25px) 26px;
+  margin: 16px 16px 16px 0;
+  background: var(--bg);
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px var(--rim);
+  padding: 16px clamp(14px, 1.4vw, 23px) 22px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -529,8 +542,9 @@
   text-align: left;
   gap: 6px;
   width: 100%;
-  border-left: 2.5px solid var(--tint);
-  padding: 1px 0 2px 11px;
+  background: color-mix(in srgb, var(--tint) 9%, var(--bg));
+  border-radius: 12px;
+  padding: 10px 12px;
   margin-top: 16px;
 }
 .next-event > div {
@@ -584,10 +598,12 @@
   font-size: 12px;
 }
 .tasks-layout .main-scroll {
-  padding: 0 var(--pad) 48px;
+  background: var(--subtle);
+  padding: 6px clamp(12px, 1.5vw, 22px) 42px;
+  border-top: 1px solid var(--faint);
 }
 .tasks-layout .task-section {
-  margin-top: 19px;
+  margin-top: 12px;
 }
 .tasks-layout .task-section:first-child {
   margin-top: 8px;
@@ -876,7 +892,7 @@
   text-align: left;
   border-radius: 10px;
   background: var(--hover-light);
-  transition: background .18s;
+  transition: background 0.18s;
 }
 .notice-exam:hover {
   background: var(--active);
