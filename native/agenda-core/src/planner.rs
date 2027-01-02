@@ -41,22 +41,12 @@ pub struct Plan {
 fn busy(t: &Task) -> bool {
     !t.deadline_only && (matches!(t.kind.as_str(), "课程" | "考试" | "日程") || !t.end.is_empty())
 }
-fn duration(t: &Task) -> i64 {
-    match t.kind.as_str() {
-        "课程" => 95,
-        "考试" => 120,
-        _ if t.minutes == 0 => 60,
-        _ => i64::from(t.minutes.clamp(15, 480)),
-    }
-}
 fn interval(t: &Task, zero: NaiveDateTime) -> Option<(i64, i64)> {
     if !busy(t) || t.due.len() != 16 {
         return None;
     }
     let start = time::read(&t.due)?;
-    let end = time::read(&t.end)
-        .filter(|d| *d > start)
-        .unwrap_or_else(|| start + Duration::minutes(duration(t)));
+    let end = time::event_end(&t.kind, start, &t.end, t.minutes);
     Some(((start - zero).num_minutes(), (end - zero).num_minutes()))
 }
 fn lifecycle(t: &Task, now: NaiveDateTime, passed: bool) -> &'static str {

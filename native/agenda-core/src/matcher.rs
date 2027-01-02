@@ -25,6 +25,7 @@ struct Doc {
     end: String,
     place: String,
     kind: String,
+    deadline_only: bool,
     action: String,
     sent: i64,
     grams: BTreeSet<u64>,
@@ -54,6 +55,7 @@ impl Index {
                 scope: t.scope.clone(),
                 course: t.course.clone(),
                 kind: t.kind.clone(),
+                deadline_only: t.deadline_only,
                 seq: number(&topic),
                 grams: grams(&topic),
                 topic,
@@ -93,6 +95,7 @@ impl Index {
             end: d.end.clone(),
             place: d.place.clone(),
             kind: d.kind.clone(),
+            deadline_only: d.deadline_only,
             action: d.action.into(),
             sent: m.sent,
             grams: grams(&d.signature),
@@ -155,6 +158,9 @@ impl Index {
                 continue;
             }
             if t.kind != d.kind && !(d.action != "add" && d.kind == "待办") {
+                continue;
+            }
+            if d.kind == "考试" && t.deadline_only != d.deadline_only {
                 continue;
             }
             let same_date = !d.due.is_empty() && d.due == t.due;
@@ -237,8 +243,7 @@ impl Index {
                     {
                         d.end = time::fmt(c + (b - a));
                     }
-                    d.stale = time::read(if d.end.is_empty() { &d.due } else { &d.end })
-                        .is_some_and(|x| x < now);
+                    d.stale = time::is_past(&t.kind, &d.due, &d.end, t.deadline_only, now);
                     d.reasons.retain(|r| *r != "待核对");
                     d.reasons.push("按原时间推算");
                     d.ambiguous = false;
