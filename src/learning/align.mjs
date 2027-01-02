@@ -5,7 +5,7 @@ function examIntro(row, existing) {
   const key = (s) => s.normalize('NFKC').replace(/\s/g, '').toLowerCase()
   const title = key(row.title)
   const matches = existing.filter((t) => {
-    if (t.kind !== '考试' || t.learning.term !== row.term) return false
+    if ((t.learning.sourceKind || t.kind) !== '考试' || t.learning.term !== row.term) return false
     if (t.learning.identity === row.identity) return true
     if (key(t.title) !== title) return false
     const name = courseNameKey(t.course)
@@ -31,7 +31,9 @@ export function alignRows(db, site, rows, now) {
   const known = Map.groupBy(existing, (t) => t.learning.identity)
   const mirrors = new Map()
   for (const t of existing) {
-    const mirror = t.learning.mirror ?? mirrorKey(site, { ...t, due: t.learning.due })
+    const mirror =
+      t.learning.mirror ??
+      mirrorKey(site, { ...t, kind: t.learning.sourceKind || t.kind, due: t.learning.due })
     if (mirror) mirrors.set(mirror, mirrors.has(mirror) ? null : t)
   }
   const claimed = new Set(),

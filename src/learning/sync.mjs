@@ -1,10 +1,28 @@
 import { alarms } from '../store.mjs'
 import { defaults, when } from '../dates.mjs'
-import { normalizeExam } from '../exams.mjs'
 import { alignRows } from './align.mjs'
 import { learningPage } from './records.mjs'
 import { preferredList } from './links.mjs'
 import { learningSites, sites } from './sites.mjs'
+
+// Upgrade in place so links, occurrence IDs, receipts and edits survive.
+export function upgradeAssignments(db) {
+  if (db.get('submissionListsV1')) return
+  db.transaction(() => {
+    for (const t of db.all()) {
+      if (t.kind !== '考试' || !t.deadlineOnly || t.ends) continue
+      if (!t.learning && (!t.source.startsWith('QQ · ') || t.reviewed)) continue
+      if (t.learning) t.learning.sourceKind = '考试'
+      t.kind = '待办'
+      delete t.examType
+      delete t.examTerm
+      delete t.examEnd
+      delete t.seat
+      db.put(t)
+    }
+    db.set('submissionListsV1', true)
+  })
+}
 
 // An expired list inside a still-open course shell is not an empty course.
 // Only change the status of a channel that has previously synced this site.
@@ -64,7 +82,7 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
           !!t &&
           (limitMinutes !== t.learning.limitMinutes || singleAttempt !== t.learning.singleAttempt)
         if (r.summaryOnly) {
-          if (!t || t.kind !== '考试') continue
+          if (!t) continue
           total++
           if (changedLimits) {
             db.put({ ...t, learning: { ...t.learning, limitMinutes, singleAttempt } })
@@ -124,6 +142,7 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
         task.localDone = localDone && state === 'done' && p.state !== 'done'
         task.learning = {
           site,
+          sourceKind: r.sourceKind,
           list,
           limitMinutes,
           singleAttempt,
@@ -137,7 +156,6 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
           due: remoteDue,
           changed: now,
         }
-        if (r.kind === '考试') task.examType = normalizeExam(r.title)
         task.alarms = alarms(task, now)
         if (!t && task.alarms.some((a) => a > now)) task.alarms = task.alarms.filter((a) => a > now)
         db.mark(r.key)

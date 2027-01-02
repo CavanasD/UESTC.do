@@ -56,15 +56,17 @@ function Exams({ term }: { term: string }) {
             : term === s.timetable.current),
     )
     .sort((a, b) => Number(isActive(s, b)) - Number(isActive(s, a)) || ordered(a, b))
-  const types = ['全部', '期末考试', '期中考试', '补缓考', '线上考试']
+  const types = ['全部', '期末考试', '期中考试', '补缓考']
+  if (exams.some((t) => t.deadlineOnly)) types.push('线上考试')
   const test = (t: Task, type: string) =>
     type === '全部' || (type === '线上考试' ? t.deadlineOnly : t.examType === type)
-  const list = exams.filter((t) => test(t, filter))
+  const selected = types.includes(filter) ? filter : '全部'
+  const list = exams.filter((t) => test(t, selected))
   return (
     <div className="exam-view main-scroll">
       <div className="line-tabs">
         {types.map((n) => (
-          <button key={n} aria-pressed={n === filter} onClick={() => set(n)}>
+          <button key={n} aria-pressed={n === selected} onClick={() => set(n)}>
             {n}
             <span>{exams.filter((t) => test(t, n)).length}</span>
           </button>

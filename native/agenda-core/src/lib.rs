@@ -44,6 +44,7 @@ pub struct Task {
     pub signature: String,
     pub sent: i64,
     pub minutes: u32,
+    pub uninterrupted: bool,
     pub important: bool,
     pub deadline_only: bool,
     pub estimated_by_model: bool,
