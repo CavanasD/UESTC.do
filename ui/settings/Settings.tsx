@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   UserRound,
+  KeyRound,
   MessageCircle,
   GraduationCap,
   BookOpen,
@@ -24,11 +25,13 @@ import { Modal, Close, Switch, Tabs, Spinner, Select } from '../components/contr
 import { Avatar } from '../components/Avatar'
 import { Platforms, Browser } from './Learning'
 import { AI } from './AI'
+import { Vault } from './Vault'
 import { QQ } from './QQ'
 import { Feeds } from './Feeds'
 const tabs: [Setting, typeof Monitor][] = [
   ['通用', Settings2],
   ['账户', UserRound],
+  ['密码库', KeyRound],
   ['成电教务', GraduationCap],
   ['QQ 群聊', MessageCircle],
   ['学习平台', BookOpen],
@@ -54,7 +57,10 @@ export function Settings({
         {tabs.map(([item, Icon], i) => (
           <button
             key={item}
-            className={(tab === item ? 'active ' : '') + (i === 2 || i === 7 ? 'separate' : '')}
+            className={
+              (tab === item ? 'active ' : '') +
+              (item === '成电教务' || item === '智能整理' ? 'separate' : '')
+            }
             disabled={s.demo && i > 0}
             onClick={() => choose(item)}
           >
@@ -70,6 +76,8 @@ export function Settings({
           <Preferences />
         ) : tab === '账户' ? (
           <Account initial={create} />
+        ) : tab === '密码库' ? (
+          <Vault />
         ) : tab === 'QQ 群聊' ? (
           <QQ />
         ) : tab === '成电教务' ? (
