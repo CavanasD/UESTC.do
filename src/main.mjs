@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { Component, componentFile } from './component.mjs'
 import { Profiles } from './profiles.mjs'
+import { VaultError } from './vault/index.mjs'
 import { Workspace } from './workspace.mjs'
 import { portalCommand } from './portal.mjs'
 import { mooc } from './learning/course-sync.mjs'
@@ -108,6 +109,23 @@ async function main() {
     send(null, 'profile')
   }
   ipcMain.handle('portal', portalCommand)
+  ipcMain.handle('vault', async (event, operation, input, epoch) => {
+    const live = current
+    if (
+      demo ||
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame ||
+      epoch !== live.epoch ||
+      !window.isVisible()
+    )
+      return { error: '请在当前用户下操作' }
+    try {
+      const status = await live.vault.command(operation, input)
+      return live === current ? { status } : { error: '用户已切换' }
+    } catch (err) {
+      return { error: err instanceof VaultError ? err.message : '密码库暂时不可用' }
+    }
+  })
   ipcMain.handle('campus', async (e, name, x, epoch) => {
     if (e.sender !== window.webContents || e.senderFrame !== window.webContents.mainFrame)
       throw Error('请求无效')
@@ -183,6 +201,11 @@ async function main() {
   })
   window.webContents.on('will-navigate', (e) => e.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  const lock = () => current.vault.lock()
+  powerMonitor.on('lock-screen', lock)
+  powerMonitor.on('suspend', lock)
+  window.on('hide', lock)
+  window.webContents.on('render-process-gone', lock)
   window.once('ready-to-show', show)
   await window.loadFile(join(__dirname, 'index.html'))
   powerMonitor.on('resume', () => void current.refresh())
