@@ -18,6 +18,8 @@ type Row = {
 }
 type Sheet = { at: number; rows: Row[]; warning?: string; partial?: boolean }
 type Props = {
+  evaluate: boolean
+  toggle: () => void
   term: string
   scope: 'term' | 'year' | 'all'
   refresh: number
@@ -109,6 +111,15 @@ function Factor({ row, rule, save }: { row: Row; rule: Rule; save: (rule: Rule) 
   )
 }
 
+function GradeMode({ evaluate, toggle }: Pick<Props, 'evaluate' | 'toggle'>) {
+  return (
+    <button className={evaluate ? 'tiny selected' : 'plain'} onClick={toggle}>
+      {evaluate ? <List /> : <SlidersHorizontal />}
+      {evaluate ? '成绩单' : '均分评估'}
+    </button>
+  )
+}
+
 function GradeTable({
   sheet,
   evaluate,
@@ -178,10 +189,7 @@ function GradeTable({
           <div className="grow" />
           <div className="grade-actions">
             {loading && <Spinner />}
-            <button className={evaluate ? 'tiny selected' : 'plain'} onClick={toggle}>
-              {evaluate ? <List /> : <SlidersHorizontal />}
-              {evaluate ? '成绩单' : '均分评估'}
-            </button>
+            <GradeMode evaluate={evaluate} toggle={toggle} />
             {!evaluate && !sheet.warning && <small>{syncTime(sheet.at)} 更新</small>}
           </div>
         </div>
@@ -284,9 +292,8 @@ function GradeTable({
   )
 }
 
-export function Grades({ term, scope, refresh, onBusy, retry }: Props) {
+export function Grades({ term, scope, refresh, onBusy, retry, evaluate, toggle }: Props) {
   const { s, run } = useCampus()
-  const [evaluate, setEvaluate] = useState(false)
   const [answer, show] = useState<{ key: string; data: Sheet | null; error?: string }>()
   const [loading, wait] = useState(false)
   const lastRequest = useRef(refresh)
@@ -329,13 +336,14 @@ export function Grades({ term, scope, refresh, onBusy, retry }: Props) {
               <button className="link" onClick={retry} disabled={loading || busy}>
                 {verification ? '继续验证' : login ? '登录教务' : '重新同步'}
               </button>
+              {current.data.partial && <GradeMode evaluate={evaluate} toggle={toggle} />}
             </div>
           )}
           <GradeTable
             sheet={current.data}
             scope={scope}
             evaluate={evaluate && !current.data.partial}
-            toggle={() => setEvaluate(!evaluate)}
+            toggle={toggle}
             loading={loading}
             key={current.data.at}
           />
@@ -346,11 +354,16 @@ export function Grades({ term, scope, refresh, onBusy, retry }: Props) {
         <Empty
           icon={<GraduationCap />}
           action={
-            !s.demo && (
-              <button className="primary" onClick={retry}>
-                {verification ? '继续验证' : login ? '登录教务' : '重新同步'}
-              </button>
-            )
+            <div className="row">
+              {(evaluate || scope !== 'all') && (evaluate || s.demo || enabled) && (
+                <GradeMode evaluate={evaluate} toggle={toggle} />
+              )}
+              {!s.demo && (
+                <button className="primary" onClick={retry}>
+                  {verification ? '继续验证' : login ? '登录教务' : '重新同步'}
+                </button>
+              )}
+            </div>
           }
         >
           {current.error ||
