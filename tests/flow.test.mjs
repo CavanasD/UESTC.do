@@ -282,6 +282,7 @@ test('成电慕课按开课学期与教学班同步，跨年截止与重复通�
     term: id === 3 ? '2025-2' : term,
   }))
   assert.equal(campusPageURL(campusCourses + '?pageIndex=2'), campusCourses)
+  assert.equal(campusPageURL(campusCourses.replace('#/', '#?pageIndex=2')), campusCourses)
   assert.equal(campusList(courses[0].list + '?pageIndex=1'), courses[0].list)
   assert.equal(campusList(courses[0].list + 'detail/7?pageIndex=1'), '')
   assert.equal(campusList(campusCourses), '')
