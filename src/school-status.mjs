@@ -1,0 +1,64 @@
+// Only navigation labels are checked on IDAS. No input value or profile data leaves the page.
+function pageStatus() {
+  if (
+    Array.from(document.querySelectorAll('input[type=password]')).some(
+      (e) => e.getClientRects().length,
+    )
+  )
+    return 'login'
+  if (location.origin === 'https://idas.uestc.edu.cn') {
+    const labels = new Set(['数字身份', '账号安全', '认证记录', '偏好设置', '最近访问应用'])
+    const seen = new Set()
+    for (const item of document.querySelectorAll('a,span,li,h1,h2,h3,h4,p,button,div')) {
+      if (item.childElementCount || !item.getClientRects().length) continue
+      const label = item.textContent.trim()
+      if (labels.has(label)) seen.add(label)
+    }
+    return seen.has('数字身份') && seen.size >= 3 ? 'dashboard' : 'login'
+  }
+  return location.origin === 'https://eams.uestc.edu.cn' &&
+    /^\/eams(?:\/|$)/.test(location.pathname) &&
+    !/(?:login|logout|authserver)/i.test(location.pathname) &&
+    document.querySelector('.welcome_bar,a.subMenu[mytitle],a.childMenu[mytitle]')
+    ? 'ready'
+    : 'unknown'
+}
+export const statusCode = '(' + pageStatus.toString() + ')()'
+
+// IDAS can replace the login form in place long after the initial navigation.
+// Restrict the observer to this document and renew it on a quiet page. The
+// caller owns the window lifetime and checks the navigation generation again.
+function waitForDashboard(read) {
+  const state = read()
+  if (state !== 'login' || location.origin !== 'https://idas.uestc.edu.cn') return state
+  return new Promise((resolve) => {
+    let timer
+    const observer = new MutationObserver(() => {
+      if (timer) return
+      timer = setTimeout(() => {
+        timer = null
+        if (read() === 'dashboard') finish('dashboard')
+      }, 120)
+    })
+    const end = setTimeout(() => finish(read()), 30000)
+    function cancel() {
+      finish('unknown')
+    }
+    function finish(status) {
+      observer.disconnect()
+      clearTimeout(timer)
+      clearTimeout(end)
+      window.removeEventListener('pagehide', cancel)
+      resolve(status)
+    }
+    window.addEventListener('pagehide', cancel)
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden'],
+    })
+  })
+}
+export const identityCode = '(' + waitForDashboard.toString() + ')(' + pageStatus.toString() + ')'

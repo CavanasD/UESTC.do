@@ -272,7 +272,7 @@ export function Courses() {
         )
       : []
   const update = () => {
-    if (!college) return run('portal', '成电教务')
+    if (!college) return run('loginAcademic')
     return tab === '课程' ? view(term, true) : run('syncAcademic')
   }
   return (
