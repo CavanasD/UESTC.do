@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { vaultSites } from '../../src/vault/sites.mjs'
+import { minimumLength, rateMaster } from '../../src/vault/strength.mjs'
 import type { VaultState } from '../types'
 import { useCampus } from '../model'
 import { Button, Switch, Spinner } from '../components/controls'
@@ -16,6 +17,33 @@ import '../styles/vault.css'
 
 type Entry = VaultState['sites'][number]
 type Change = (op: string, input?: Record<string, unknown>) => Promise<void>
+type Rating = Awaited<ReturnType<typeof rateMaster>>
+
+function Strength({ level, message }: Rating) {
+  const label = ['', '弱', '中', '强'][level]
+  return (
+    <span
+      className="strength-float"
+      data-level={level}
+      role="meter"
+      aria-label="密码强度"
+      aria-valuenow={level}
+      aria-valuemin={0}
+      aria-valuemax={3}
+      aria-valuetext={label + (message ? '，' + message : '')}
+    >
+      <span className="row">
+        密码强度 <b>{label}</b>
+        <small>{message}</small>
+      </span>
+      <span className="strength-bars" aria-hidden="true">
+        {[1, 2, 3].map((n) => (
+          <i key={n} className={n <= level ? 'lit' : ''} />
+        ))}
+      </span>
+    </span>
+  )
+}
 
 function Master({
   mode,
@@ -29,10 +57,27 @@ function Master({
   busy: boolean
 }) {
   const repeat = mode !== 'unlock'
-  const [length, show] = useState(0)
+  const [filled, setFilled] = useState(false)
+  const [rating, rate] = useState<Rating | null>(null)
+  const revision = useRef(0)
   const [issue, tell] = useState('')
+  const ready = filled && (!repeat || rating?.level >= 2)
+  const review = (value: string) => {
+    const current = ++revision.current
+    setFilled(!!value)
+    tell('')
+    if (!repeat || !value) return rate(null)
+    void rateMaster(value)
+      .then((next) => {
+        if (current === revision.current) rate(next)
+      })
+      .catch(() => {
+        if (current === revision.current) rate({ level: 1, message: '强度检查暂不可用' })
+      })
+  }
   const handle = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (!ready || busy) return
     const form = e.currentTarget
     const data = new FormData(form)
     const master = String(data.get('master'))
@@ -40,9 +85,8 @@ function Master({
       tell('两次主密码不一致')
       return
     }
-    tell('')
     form.reset()
-    show(0)
+    review('')
     void submit(mode, { master, previous: data.get('previous') })
   }
   return (
@@ -59,9 +103,7 @@ function Master({
                 ? '更改主密码'
                 : '密码库已锁定'}
           </strong>
-          <small>
-            {repeat ? '至少 16 个字符，建议使用一组无关联的词。' : '解锁后可使用自动填充'}
-          </small>
+          <small>{repeat ? `至少 ${minimumLength} 个字符` : '解锁后可使用自动填充'}</small>
         </div>
       </div>
       <form className="form-area" autoComplete="off" onSubmit={handle}>
@@ -78,12 +120,10 @@ function Master({
             />
           </label>
         )}
-        <label>
+        <label className="master-field">
           <span className="row">
             {mode === 'change' ? '新主密码' : '主密码'}
-            {repeat && length > 0 && (
-              <small className={length < 16 || length > 128 ? 'flag' : ''}>{length} 个字符</small>
-            )}
+            {rating?.message && <small className="strength-hint flag">{rating.message}</small>}
           </span>
           <input
             aria-label={mode === 'change' ? '新主密码' : '主密码'}
@@ -93,11 +133,9 @@ function Master({
             autoComplete="new-password"
             required
             maxLength={512}
-            onInput={(e) => {
-              show(Array.from(e.currentTarget.value.normalize('NFKC').trim()).length)
-              tell('')
-            }}
+            onInput={(e) => review(e.currentTarget.value)}
           />
+          {rating && <Strength {...rating} />}
         </label>
         {repeat && (
           <label>
@@ -123,11 +161,7 @@ function Master({
               取消
             </button>
           )}
-          <button
-            className="primary"
-            type="submit"
-            disabled={busy || !length || (repeat && (length < 16 || length > 128))}
-          >
+          <button className="primary" type="submit" disabled={busy || !ready}>
             {busy && <Spinner />}
             {mode === 'unlock' ? '解锁' : mode === 'change' ? '更改主密码' : '创建密码库'}
           </button>
