@@ -2,12 +2,11 @@ import { date, shift } from '../dates.mjs'
 import { termOf } from '../terms.mjs'
 import { courseNameKey } from '../course-name.mjs'
 import { courseList } from './links.mjs'
+import { Follow } from './follow.mjs'
 import { syncLearning } from './sync.mjs'
 
 export const mooc = '中国大学 MOOC'
 export const overview = 'https://www.icourse163.org/home.htm#/home/spocCourse'
-const key = 'moocFollow'
-const hour = 3600000
 
 // Current-term lists only. A SPOC exposes two sibling lists. Prefer that
 // school copy over its public mirror, but keep distinct sections separate.
@@ -42,88 +41,47 @@ export function courseQueue(tasks, day = date(), courses = []) {
     )
 }
 
-export class CourseSync {
-  constructor(db, read, changed) {
-    Object.assign(this, { db, read, changed })
+export class CourseSync extends Follow {
+  constructor(db, read, changed, notify) {
+    super(db, mooc, 'moocFollow', changed, notify)
+    this.read = read
   }
   queue(tasks) {
     const courses = Object.values(this.db.get('learning:' + mooc, {}).courses || {})
     return courseQueue(tasks, date(), courses)
   }
   state(tasks) {
-    const info = this.db.get(key, {})
     const count = new Set(this.queue(tasks).map((href) => href.split('#')[0])).size
-    return { ...info, count, busy: !!this.job }
+    return { ...super.state(), count }
   }
-  connected() {
-    const previous = this.db.get(key, {})
-    if (!previous.connected || previous.login)
-      this.db.set(key, { connected: true, enabled: previous.enabled !== false, checked: 0 })
-  }
-  toggle(enabled) {
-    const previous = this.db.get(key, {})
-    if (!previous.connected) throw Error('先登录慕课')
-    this.db.set(key, { ...previous, enabled: !!enabled })
-    if (!enabled) this.stop()
-    else void this.refresh(true)
-  }
-  stop() {
-    this.job?.abort()
-    this.job = null
-  }
-  clear() {
-    this.stop()
-    this.db.set(key, {})
-  }
-  async refresh(force = false) {
-    if (this.job || this.browsing) return
-    const info = this.db.get(key, {})
-    const since = Date.now() - (info.checked || 0)
-    if (!info.connected || (!force && (!info.enabled || info.login || since < hour))) return
-    const job = (this.job = new AbortController())
-    const active = () => !job.signal.aborted && job === this.job
-    this.changed()
-    let failed = 0,
-      login = false,
-      loaded = 0
-    try {
-      const home = await this.read(overview, job.signal).catch(() => null)
+  async collect(signal, active, progress) {
+    const home = await this.read(overview, signal).catch(() => null)
+    if (!active()) return
+    if (home?.login) {
+      progress.login = true
+      return
+    }
+    if (home?.courses?.length)
+      await syncLearning(this.db, mooc, { courses: home.courses }, { active, via: 'app' })
+    if (!active()) return
+    const queue = this.queue(this.db.all())
+    if (!queue.length && !home?.courses?.length) progress.failed++
+    for (const list of queue) {
       if (!active()) return
-      if (home?.login) {
-        login = true
-        return
-      }
-      if (home?.courses?.length)
-        await syncLearning(this.db, mooc, { courses: home.courses }, { active, via: 'app' })
-      if (!active()) return
-      const queue = this.queue(this.db.all())
-      if (!queue.length && !home?.courses?.length) failed++
-      for (const list of queue) {
+      try {
+        const page = await this.read(list, signal)
         if (!active()) return
-        try {
-          const page = await this.read(list, job.signal)
-          if (!active()) return
-          if (page?.login) {
-            login = true
-            break
-          }
-          if (!page || !Array.isArray(page.rows)) throw Error('列表未加载')
-          if (page.rows.length) {
-            await syncLearning(this.db, mooc, { ...page, list }, { active, via: 'app' })
-          }
-          loaded++
-        } catch {
-          failed++
-          if (!loaded && failed >= 2) break
+        if (page?.login) {
+          progress.login = true
+          break
         }
-      }
-    } catch {
-      failed++
-    } finally {
-      if (active()) {
-        this.job = null
-        this.db.set(key, { ...info, login, failed, loaded, checked: Date.now() })
-        this.changed()
+        if (!page || !Array.isArray(page.rows)) throw Error('列表未加载')
+        if (page.rows.length)
+          await syncLearning(this.db, mooc, { ...page, list }, { active, via: 'app' })
+        progress.loaded++
+      } catch {
+        progress.failed++
+        if (!progress.loaded && progress.failed >= 2) break
       }
     }
   }

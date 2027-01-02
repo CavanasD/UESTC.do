@@ -1,6 +1,7 @@
 import { digest } from '../keys.mjs'
 import { date, parseTime, stamp, when } from '../dates.mjs'
-import { termOf } from '../terms.mjs'
+import { termOf, validTerm } from '../terms.mjs'
+import { campusMooc } from './campus-links.mjs'
 import { courseNameKey } from '../course-name.mjs'
 
 import { courseList, preferredList } from './links.mjs'
@@ -47,8 +48,9 @@ function deadline(value, now) {
     return parseTime(Number(due.slice(0, 4)) - 1 + '-' + time, now).due || ''
   return due
 }
-export function courseKey(site, course, term) {
-  return digest([site, normalized(course), term].join('|'))
+export function courseKey(site, course, term, list) {
+  const id = site === campusMooc ? courseList(site, list) : ''
+  return digest([site, id || normalized(course), term].join('|'))
 }
 export function occurrenceKey(series, due) {
   return 'study:' + digest([series, due].join('|'))
@@ -73,8 +75,14 @@ export function learningPage(site, input, now = Date.now()) {
     const list = courseList(site, c.list)
     if (!good && !ends && !list) continue
     const schoolYear = name.match(/^(20\d\d)-20\d\d-([123])学期/)
-    const term = schoolYear ? schoolYear[1] + '-' + schoolYear[2] : termOf(ends || date(now))
-    const key = courseKey(site, name, term)
+    if (site === campusMooc && (!validTerm(c.term) || !list)) continue
+    const term =
+      site === campusMooc
+        ? c.term
+        : schoolYear
+          ? schoolYear[1] + '-' + schoolYear[2]
+          : termOf(ends || date(now))
+    const key = courseKey(site, name, term, list)
     courses.set(key, {
       name,
       term,
@@ -104,8 +112,11 @@ export function learningPage(site, input, now = Date.now()) {
     const singleAttempt = x.singleAttempt === true || undefined
     const summaryOnly = !!(x.summaryOnly === true && (limitMinutes || singleAttempt))
     if (!due && !label && !summaryOnly) continue
-    const term = termOf(due || date(now))
-    const identity = digest([site, normalized(course), normalized(title), sourceKind].join('|'))
+    const link = courseList(site, x.list) || list
+    if (site === campusMooc && (!validTerm(x.term) || !link)) continue
+    const term = site === campusMooc ? x.term : termOf(due || date(now))
+    const section = site === campusMooc ? term + '|' + link : normalized(course)
+    const identity = digest([site, section, normalized(title), sourceKind].join('|'))
     const mirror = mirrorKey(site, { course, title, kind: sourceKind, due })
     const series = mirrors.get(mirror) || 'study:' + digest([identity, term].join('|'))
     if (mirror) mirrors.set(mirror, series)
@@ -125,7 +136,7 @@ export function learningPage(site, input, now = Date.now()) {
       term,
       due,
       label,
-      link: courseList(site, x.list) || list,
+      link,
     })
   }
   // Repeated titles on one page are distinct assignments. Undated receipts

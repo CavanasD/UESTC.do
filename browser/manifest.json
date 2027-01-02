@@ -1,14 +1,23 @@
 {
   "manifest_version": 3,
-  "version": "0.3.1",
+  "version": "0.3.2",
   "name": "UESTC.do · 课程同步",
-  "description": "将学习通、中国大学 MOOC、雨课堂的可见进度和已订阅的计网学院公告同步到本机 UESTC.do。",
+  "description": "同步成电慕课、学习通、中国大学 MOOC、雨课堂的作业进度和学院公告。",
   "permissions": ["storage"],
   "host_permissions": ["http://127.0.0.1/*"],
   "action": { "default_popup": "popup.html", "default_icon": "icon.png" },
   "icons": { "128": "icon.png" },
   "background": { "service_worker": "worker.js" },
   "content_scripts": [
+    {
+      "matches": [
+        "https://mooc2.uestc.edu.cn/user/index*",
+        "https://mooc2.uestc.edu.cn/user/courses*",
+        "https://mooc2.uestc.edu.cn/course/*/homework*"
+      ],
+      "run_at": "document_idle",
+      "js": ["list.js"]
+    },
     {
       "matches": [
         "https://*.icourse163.org/*",
