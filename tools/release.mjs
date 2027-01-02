@@ -17,6 +17,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import pkg from '../package.json' with { type: 'json' }
 import lock from '../package-lock.json' with { type: 'json' }
+import { newer, stable } from '../src/updates/artifacts.mjs'
 import { target } from './targets.mjs'
 
 const version = pkg.version
@@ -28,7 +29,9 @@ const expected = Object.keys(osNames).flatMap((os) =>
   ['arm64', 'x64'].map((arch) => file(os, arch)),
 )
 const tag = 'v' + version
-assert.match(version, /^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}(?:-(?:alpha|beta|rc|dev)\.\d+)?$/)
+const [baseVersion, ...prerelease] = version.split('-')
+assert(stable(baseVersion), '版本格式无效')
+if (prerelease.length) assert.match(prerelease.join('-'), /^(?:alpha|beta|rc|dev)\.(?:0|[1-9]\d*)$/)
 assert.equal(lock.version, version)
 assert.equal(lock.packages[''].version, version)
 
@@ -105,6 +108,10 @@ switch (process.argv[2]) {
       assert.equal(git('rev-parse', 'HEAD'), process.env.GITHUB_SHA)
       assert.equal(git('rev-parse', 'origin/main'), process.env.GITHUB_SHA)
       assert.equal(git('tag', '--list', tag), '', '版本标签已存在')
+      for (const published of git('tag', '--list', 'v*').split('\n')) {
+        const previous = published.slice(1)
+        if (stable(previous)) assert(newer(baseVersion, previous), '版本号应高于 ' + published)
+      }
     }
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'tag=' + tag + '\n')
     console.log(tag)
