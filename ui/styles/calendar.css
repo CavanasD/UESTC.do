@@ -10,6 +10,54 @@
   font-weight: 600;
   letter-spacing: -0.7px;
 }
+.date-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  letter-spacing: inherit;
+  border-radius: 5px;
+  vertical-align: middle;
+}
+.date-heading svg.lucide {
+  width: 14px;
+  height: 14px;
+  opacity: 0;
+  color: var(--muted);
+  transition:
+    opacity 0.15s,
+    transform 0.18s var(--ease);
+}
+.date-heading:is(:hover, :focus-visible, [aria-expanded='true']) svg {
+  opacity: 1;
+}
+.date-heading[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.date-panel .mini {
+  border: 0;
+  padding: 5px 6px 8px;
+}
+.date-panel form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.date-panel form input {
+  width: 116px;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.date-panel input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+.date-panel form .icon {
+  color: var(--accent);
+}
+.date-panel .mini-head {
+  margin-bottom: 4px;
+}
 .cal-page .bar .tabs {
   position: absolute;
   left: 50%;
@@ -224,6 +272,32 @@
 }
 .time-grid.dragging {
   cursor: grabbing;
+}
+.time-grid:focus {
+  outline: none;
+}
+.time-cursor {
+  position: absolute;
+  z-index: 3;
+  inset-inline: 3px;
+  height: 1px;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  background: var(--accent);
+  transition: top 90ms var(--ease);
+}
+.time-cursor.midnight {
+  align-items: flex-start;
+}
+.time-cursor time {
+  padding: 1px 5px;
+  font-size: 11px;
+  font-weight: 550;
+  color: white;
+  background: var(--action);
+  border-radius: 5px;
+  animation: pop 0.15s var(--ease);
 }
 .block,
 .lesson,
