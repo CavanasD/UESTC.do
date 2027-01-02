@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   UserRound,
   KeyRound,
@@ -19,7 +19,7 @@ import {
   NotebookTabs,
   CloudDownload,
 } from 'lucide-react'
-import type { Setting } from '../types'
+import type { Setting, VaultState } from '../types'
 import { useCampus, syncTime, pad, duration } from '../model'
 import { Modal, Close, Switch, Tabs, Spinner, Select } from '../components/controls'
 import { Avatar } from '../components/Avatar'
@@ -50,6 +50,7 @@ export function Settings({
 }) {
   const { s } = useCampus()
   const [tab, choose] = useState<Setting>(initial)
+  const [schoolLogin, setSchoolLogin] = useState(false)
   return (
     <Modal label="设置" className="settings" onClose={onClose}>
       <div className="setting-nav">
@@ -62,7 +63,10 @@ export function Settings({
               (item === '成电教务' || item === '智能整理' ? 'separate' : '')
             }
             disabled={s.demo && i > 0}
-            onClick={() => choose(item)}
+            onClick={() => {
+              setSchoolLogin(false)
+              choose(item)
+            }}
           >
             <Icon />
             {item}
@@ -77,11 +81,16 @@ export function Settings({
         ) : tab === '账户' ? (
           <Account initial={create} />
         ) : tab === '密码库' ? (
-          <Vault />
+          <Vault login={schoolLogin ? () => choose('成电教务') : undefined} />
         ) : tab === 'QQ 群聊' ? (
           <QQ />
         ) : tab === '成电教务' ? (
-          <Academic />
+          <Academic
+            vault={(login) => {
+              setSchoolLogin(login)
+              choose('密码库')
+            }}
+          />
         ) : tab === '学习平台' ? (
           <Platforms browser={() => choose('浏览器')} />
         ) : tab === '校园公告' ? (
@@ -387,11 +396,32 @@ function Account({ initial }: { initial: boolean }) {
     </>
   )
 }
-function Academic() {
+function Academic({ vault }: { vault: (login: boolean) => void }) {
   const { s, run, goto } = useCampus()
   const ac = s.academic,
     connected = ac.enabled && !ac.expired && !ac.verification
   const [ask, confirm] = useState(false)
+  const [access, setAccess] = useState<VaultState>()
+  useEffect(() => {
+    let version = 0
+    const read = () => {
+      const id = ++version
+      void window.campus.vault('status').then(
+        (reply) => {
+          if (id === version) setAccess(reply.status)
+        },
+        () => {},
+      )
+    }
+    const off = window.campus.onLock(read)
+    read()
+    return () => {
+      version++
+      off()
+    }
+  }, [])
+  const ready = access?.idasReady
+  const locked = access?.created && !access.unlocked && !ready
   return (
     <>
       <div className="section-title">
@@ -410,7 +440,13 @@ function Academic() {
             </button>
           ) : (
             <button className="primary" onClick={() => run('loginAcademic')}>
-              {ac.verification ? '继续验证' : ac.expired ? '重新认证' : '统一身份认证'}
+              {ac.verification
+                ? '继续验证'
+                : ready
+                  ? '用已存账号登录'
+                  : ac.expired
+                    ? '重新认证'
+                    : '统一身份认证'}
               <ArrowUpRight />
             </button>
           )}
@@ -434,6 +470,29 @@ function Academic() {
         {ac.event === 'authentication' && !connected && <p className="minor">等待统一认证</p>}
         {ac.event === 'verifying' && <p className="minor">学校正在验证浏览器</p>}
       </section>
+      {access && (
+        <section>
+          <div className="setting-row">
+            <div>
+              <strong>IDAS 自动登录</strong>
+              <small>
+                {ready ? '教务和成电慕课共用' : locked ? '密码库已锁定' : '使用密码库中的学校账号'}
+              </small>
+            </div>
+            <button
+              className="quiet"
+              onClick={() => vault(!!locked && !connected && !ac.verification)}
+            >
+              <KeyRound />
+              {ready
+                ? '管理账号'
+                : locked && !connected && !ac.verification
+                  ? '解锁并登录'
+                  : '设置账号'}
+            </button>
+          </div>
+        </section>
+      )}
       <div className="setting-row">
         <button className="plain" onClick={() => goto('课表')}>
           <NotebookTabs />
