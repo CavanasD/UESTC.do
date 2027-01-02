@@ -378,13 +378,14 @@
   font-size: 12px;
   line-height: 1.65;
 }
-.proposal svg {
-  width: 16px;
-  height: 16px;
-  color: var(--quiet);
-}
 .proposal strong {
   font-weight: 500;
+}
+.organize .dialog-foot .minor > span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .organize .warning {
   margin-inline: 20px;
