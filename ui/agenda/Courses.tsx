@@ -197,6 +197,8 @@ export function Courses() {
   const [tab, select] = useState('课程')
   const [busy, load] = useState(false)
   const [problem, tell] = useState('')
+  const [gradeRefresh, refreshGrades] = useState(0)
+  const [readingGrades, gradeBusy] = useState(false)
   const [menu, open] = useState<HTMLElement>(null)
   const today = now.slice(0, 10)
   const first = table?.first || tm.starts[term] || estimatedStart(term)
@@ -273,6 +275,7 @@ export function Courses() {
       : []
   const update = () => {
     if (!college) return run('loginAcademic')
+    if (tab === '成绩') return refreshGrades((n) => n + 1)
     return tab === '课程' ? view(term, true) : run('syncAcademic')
   }
   return (
@@ -282,11 +285,15 @@ export function Courses() {
         syncAction={
           <Button
             label={college ? '刷新教务' : s.academic.enabled ? '重新登录教务' : '连接成电教务'}
-            disabled={busy || s.academic.busy}
+            disabled={busy || s.academic.busy || (tab === '成绩' && readingGrades)}
             onClick={update}
           >
             {college || busy || s.academic.busy ? (
-              <RefreshCw className={busy || s.academic.busy ? 'spin' : ''} />
+              <RefreshCw
+                className={
+                  busy || s.academic.busy || (tab === '成绩' && readingGrades) ? 'spin' : ''
+                }
+              />
             ) : (
               <LogIn className={s.academic.enabled ? 'accent' : ''} />
             )}
@@ -339,7 +346,7 @@ export function Courses() {
         </Popup>
       )}
       {tab === '成绩' ? (
-        <Grades key={term} term={term} />
+        <Grades term={term} refresh={gradeRefresh} onBusy={gradeBusy} />
       ) : tab === '考试' ? (
         <Exams term={term} />
       ) : tab === '选课' ? (
