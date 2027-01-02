@@ -9,11 +9,20 @@ export function agendaLayout(tasks: Task[], start: string) {
   let height = 0
   const days = groupBy(tasks, (t) => t.due.slice(0, 10)).map(([date, rows]) => {
     const top = height
-    const content = rows.reduce((total, t) => total + agendaLineHeight(t), 0)
+    // Only consecutive cutoffs share a label. Simultaneous appointments
+    // still need their own time range and conflict indicator.
+    const slots: Task[][] = []
+    let content = 0
+    for (const task of rows) {
+      const slot = slots.at(-1)
+      if (task.deadlineOnly && slot?.[0].deadlineOnly && slot[0].due === task.due) slot.push(task)
+      else slots.push([task])
+      content += agendaLineHeight(task)
+    }
     // Two 13px insets and a divider surround the taller of the date and events.
     const size = 27 + Math.max(48, content)
     height += size
-    return { date, rows, top, size }
+    return { date, slots, top, size }
   })
   const pivot = days.find((row) => row.date >= start)
   function indexAt(y: number) {
