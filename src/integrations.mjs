@@ -15,7 +15,7 @@ export async function integration(workspace, name, x) {
     case 'resetAI':
       return workspace.organizer.reset()
     case 'organize':
-      return workspace.organizer.suggest(x)
+      return workspace.organizer.suggest(x.ids, { append: !!x.append })
     case 'applyAI':
       return workspace.organizer.apply(x)
     case 'pairBrowser':
