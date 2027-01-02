@@ -1,3 +1,4 @@
+import { homeWidget } from './weq-portrait.mjs'
 import { readLimited } from './component.mjs'
 import { createHash } from 'node:crypto'
 
@@ -89,11 +90,14 @@ class LocalSession {
       arguments: { configId },
     })
     if (!ok?.ok || ok.configId !== configId) throw Error('无法确认 WeQ 账号')
+    this.configId = configId
     return account
   }
-  async portrait() {
+  async portrait(appData) {
     const identity = this.identity
     if (!identity?.qq) return identity
+    const local = await homeWidget(appData, this.configId, identity.qq)
+    if (local) return { ...identity, widget: local }
     // WeQ lists accounts separately from the current user's dress. Keep only
     // the matching avatar widget. A missing reply must preserve the cache.
     const dress = await this.request('tools/call', { name: 'get_self_dress', arguments: {} })

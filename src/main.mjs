@@ -138,7 +138,7 @@ async function main() {
         void current.updateAvatar()
         return
       }
-      if (name === 'avatar') return profiles.avatars.read(x)
+      if (name === 'avatar') return profiles.avatars.read(x.id, x.still === true)
       if (name === 'frame') return profiles.avatars.style(profiles.id, x)
       if (name === 'refreshAvatar') return current.updateAvatar(undefined, true)
     }
