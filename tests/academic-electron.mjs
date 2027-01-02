@@ -6,15 +6,65 @@ import assert from 'node:assert/strict'
 import { ElectronSchool, schoolPage } from '../src/school-electron.mjs'
 import { SCHOOL_AUTH, EAMS } from '../src/eams.mjs'
 import { runAcademicCase } from './academic-case.mjs'
+import { readSemesterGrades } from '../src/grade-query.mjs'
 
 const dir = mkdtempSync(join(tmpdir(), 'campus-portable-'))
 app.setPath('userData', dir)
 app.on('window-all-closed', () => {})
 app.on('quit', () => {
-  try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) } catch { /* Chromium may still hold its temporary files on Windows. */ }
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+  } catch {
+    /* Chromium may still hold its temporary files on Windows. */
+  }
 })
-const timeout = setTimeout(() => { console.error('教务窗口超时'); app.exit(1) }, 90000)
+const timeout = setTimeout(() => {
+  console.error('教务窗口超时')
+  app.exit(1)
+}, 90000)
 timeout.unref()
+async function coursework(school) {
+  let switched = false
+  const root = EAMS + '/teach/grade/usual/usual-grade-std'
+  const form = (id) => `<form id="semesterForm"><input id="semesterBar10Semester"></form>
+    <form id="usualIndexForm"><input name="semester.id" value="${id}"></form>`
+  const column = (...cells) =>
+    '<table>' + cells.map((cell) => '<tr><td>' + cell + '</td></tr>').join('') + '</table>'
+  school.partition.protocol.handle('https', async (request) => {
+    const page = (html) =>
+      new Response(html, { headers: { 'Content-Type': 'text/html;charset=utf-8' } })
+    const body = new URLSearchParams(await request.text())
+    if (request.url === EAMS + '/home.action') return page('<div class="welcome_bar">教务</div>')
+    if (request.url === EAMS + '/dataQuery.action')
+      return page(
+        body.get('dataType') === 'projectId' ? '3' : '{id:81,schoolYear:"2098-2099",name:"1"}',
+      )
+    if (request.url === root + '.action') {
+      switched = body.get('semester.id') === '81' && body.get('project.id') === '3'
+      return page(form(switched ? 81 : 82))
+    }
+    if (request.url === root + '!search.action' && switched && body.get('semester.id') === '81')
+      return page(`<table><tr><th>学年学期</th><th>课程名称</th><th>平时成绩</th><th>操作</th></tr>
+        <tr><td>2098-2</td><td>其他学期</td><td>90</td><td></td></tr>
+        <tr><td>2098-1</td><td>实验</td><td>83</td>
+        <td><a href="/eams/teach/grade/usual/usual-grade-std!usualInfo.action?lessonId=7">详情</a></td></tr></table>`)
+    if (request.url === root + '!usualInfo.action?lessonId=7')
+      return page(`<table><tr><th>次数</th><th>成绩类型</th><th>成绩</th></tr>
+        <tr><td>1</td><td>${column('课堂练习', '报告', '测验')}</td><td>${column('0', '', '76')}</td></tr></table>`)
+    return new Response(null, { status: 404 })
+  })
+  assert.equal(await school.send('home'), 'ready')
+  const rows = await readSemesterGrades(school, '2098-1')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0][7].usual, '83')
+  const detail = await school.send('gradeDetail', { key: rows[0][7].lesson })
+  assert.deepEqual(detail.items, [
+    { name: '课堂练习', score: '0' },
+    { name: '测验', score: '76' },
+  ])
+  await school.send('stop')
+  school.partition.protocol.unhandle('https')
+}
 async function testPortable() {
   assert.ok(schoolPage(EAMS))
   assert.ok(schoolPage(SCHOOL_AUTH))
@@ -28,6 +78,7 @@ async function testPortable() {
   ])
     assert.ok(!schoolPage(url))
   const school = new ElectronSchool(true)
+  await coursework(school)
   let current, first
   school.partition.protocol.handle('https', (request) => {
     const page = (html) =>

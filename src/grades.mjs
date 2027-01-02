@@ -49,7 +49,7 @@ export function bySemester(entries, current) {
   const terms = new Map()
   for (const [course, raw, id, label, credits, points, category, parts = {}] of entries) {
     const score = mark(raw)
-    if (!course || (!score && !mark(parts.usual) && !mark(parts.final))) continue
+    if (!course || (!score && !mark(parts.usual) && !mark(parts.final) && !parts.lesson)) continue
     const term = label ? gradeTerm(label) : current
     if (!validTerm(term)) continue
     if (!terms.has(term)) terms.set(term, new Map())
@@ -212,16 +212,20 @@ export class GradeBook {
       usualWeight: row.usualWeight,
       finalWeight: row.finalWeight,
     })
-    if (row.detailAt && Date.now() - row.detailAt < 3600000) return view()
+    if (row.items?.length && row.detailAt && Date.now() - row.detailAt < 3600000) return view()
     const data = await load(row.lesson)
     if (generation !== this.generation || snapshot !== this.current.get(term)) return null
-    if (!Array.isArray(data?.items)) return row.detailAt ? view() : null
+    if (!Array.isArray(data?.items)) return row.items?.length ? view() : null
     for (const field of ['usualWeight', 'finalWeight']) {
       const n = data[field]
       if (Number.isFinite(n) && n >= 0 && n <= 100) row[field] = n
     }
-    row.items = data.items.slice(0, 40)
-    row.detailAt = Date.now()
+    if (data.items.length) {
+      row.items = data.items.slice(0, 40)
+      row.detailAt = Date.now()
+    } else if (data.usualWeight == null && data.finalWeight == null) {
+      return row.items?.length ? view() : null
+    }
     const updated = { at: sheet.at, json: JSON.stringify(sheet.rows) }
     this.current.set(term, updated)
     if (this.storage) await this.save(term, updated).catch(() => {})

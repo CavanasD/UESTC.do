@@ -1,3 +1,5 @@
+import { gradeDetails } from './grade-details.mjs'
+
 // These functions run in the school's isolated browser world. The host supplies
 // a fixed operation and a validated term or a lesson from the student's sheet.
 function gradeTables(root) {
@@ -60,70 +62,6 @@ function gradeTables(root) {
   return tables
 }
 
-function gradeDetails(root) {
-  const items = []
-  const details = { items }
-  const number = (text) => (/^\d{1,3}(?:\.\d{1,4})?$/.test(text) && Number(text) <= 100 ? text : '')
-  const textOf = (node) => node.textContent.normalize('NFKC').replace(/\s+/g, ' ').trim()
-  const pct = (text) => {
-    const m = text?.match(/^(\d{1,3}(?:\.\d{1,4})?)\s*(%)?$/)
-    if (!m || !number(m[1])) return
-    return Number((+m[1] * (!m[2] && +m[1] <= 1 ? 100 : 1)).toFixed(3))
-  }
-  for (const table of Array.from(root.querySelectorAll('table')).slice(0, 12)) {
-    const rows = Array.from(table.rows)
-      .slice(0, 80)
-      .map((r) => Array.from(r.cells).slice(0, 20).map(textOf))
-    const header = rows.findIndex((r) =>
-      r.some((h) => /^(?:成绩|分数|得分|实际得分|平时成绩|项目成绩|原始成绩|考核成绩)$/.test(h)),
-    )
-    if (header < 0) continue
-    const heads = rows[header].map((s) => s.replace(/\s/g, ''))
-    const name = heads.findIndex((s) =>
-      /^(?:(?:平时|考核|成绩|评分|教学|考评|考察|分项)(?:成绩)?|)(?:项目|项目名|项目名称|项|内容|名称|类型|环节|环节名称|类别|方式|构成|组成)$/.test(
-        s,
-      ),
-    )
-    const score = heads.findIndex((s) =>
-      /^(?:成绩|分数|得分|实际得分|平时成绩|项目成绩|原始成绩|考核成绩)$/.test(s),
-    )
-    const ratio = heads.findIndex((s) => /(?:权重|比例|占比|百分比)/.test(s))
-    function add(label, raw, weight) {
-      if (
-        !label ||
-        label.length > 36 ||
-        !number(raw) ||
-        /^(?:总计|小计|合计|总分|序号|备注|学号|姓名|学生|课程|总评)/.test(label)
-      )
-        return
-      if (items.length < 40 && !items.some((item) => item.name === label && item.score === raw))
-        items.push({ name: label, score: raw, ...(weight != null ? { weight } : {}) })
-    }
-    for (const row of rows.slice(header + 1)) {
-      if (row.length !== heads.length) continue
-      if (name !== -1) add(row[name], row[score], pct(row[ratio]))
-      else
-        heads.forEach((h, i) => {
-          const m = h.match(/^(.{1,30}?)(?:\((\d+(?:\.\d+)?%)\))?$/)
-          if (
-            m &&
-            /作业|出勤|考勤|实验|课堂|测验|小测|讨论|期中|随堂|报告|实践|平时分项|签到/.test(m[1])
-          )
-            add(m[1], row[i], pct(m[2]))
-        })
-    }
-  }
-  root.querySelectorAll('script,style').forEach((n) => n.remove())
-  const text = textOf(root).slice(0, 15000)
-  for (const m of text.matchAll(
-    /(平时|期末|卷面)(?:考试)?(?:成绩)?\s*(?:占(?:总(?:评|成绩|分))?比?|比例|权重|百分比)\s*[:(]?\s*(\d+(?:\.\d+)?\s*%)/g,
-  )) {
-    const value = pct(m[2])
-    if (value != null) details[m[1] === '平时' ? 'usualWeight' : 'finalWeight'] = value
-  }
-  return details
-}
-
 async function transcript(operation, key, tables, details) {
   const origin = 'https://eams.uestc.edu.cn'
   const person = '/eams/teach/grade/course/person'
@@ -165,10 +103,9 @@ async function transcript(operation, key, tables, details) {
     const page = await load(usual + '!usualInfo.action?lessonId=' + key)
     return page && details(page)
   }
-  const page = document.querySelector('#allSemesterScoreForm') || (await load(person + '.action'))
-  if (!page?.querySelector('#semesterGrade')) return null
   if (operation === 'history') {
-    const form = page.querySelector('form#allSemesterForm')
+    const page = document.querySelector('#allSemesterScoreForm') || (await load(person + '.action'))
+    const form = page?.querySelector('form#allSemesterForm')
     if (
       !form ||
       form.getAttribute('method')?.toLowerCase() !== 'post' ||
@@ -180,49 +117,70 @@ async function transcript(operation, key, tables, details) {
     return report && { tables: tables(report) }
   }
   if (operation !== 'term' || !/^20\d\d-[123]$/.test(key)) return null
-  // Use the school's calendar to resolve a term. Semester IDs are opaque.
+
+  const valid = (value) => /^\d{1,9}$/.test(value)
+  const query = '/eams/dataQuery.action'
+  const [report, index] = await Promise.all([
+    document.querySelector('#allSemesterScoreForm #semesterGrade')
+      ? document.querySelector('#allSemesterScoreForm')
+      : load(person + '.action'),
+    load(usual + '.action'),
+  ])
+  const selected = (page) => page?.querySelector('form#usualIndexForm [name="semester.id"]')?.value
+  const defaultTerm = selected(index)
   const current =
-    Array.from(page.querySelectorAll('script'))
+    report &&
+    (Array.from(report.querySelectorAll('script'))
       .map(
         (s) => s.textContent.match(/person!search\.action\?semesterId=(\d{1,9})&projectType=/)?.[1],
       )
-      .find(Boolean) || page.querySelector('form#semesterForm [name="semester.id"]')?.value
-  const semester = page.querySelector('form#semesterForm input[id$="Semester"]')
-  let id = ''
-  const option = Array.from(page.querySelectorAll('select[name="semester.id"] option')).find(
-    (o) => {
-      const m = o.textContent.match(/(20\d\d)\s*[-–]\s*20\d\d(?:学年)?[\s-]*(?:第)?([123])/)
-      return m && m[1] + '-' + m[2] === key
-    },
-  )
-  if (option) id = option.value
-  if (
-    !id &&
-    semester &&
-    /^semesterBar\d+Semester$/.test(semester.id) &&
-    /^\d{1,9}$/.test(current)
-  ) {
+      .find(Boolean) ||
+      report.querySelector('form#semesterForm [name="semester.id"]')?.value)
+  async function semesterId(page, value) {
+    if (!page) return
+    for (const o of page.querySelectorAll('select[name="semester.id"] option')) {
+      const m = o.textContent.match(/(20\d\d)\s*[-–]\s*20\d\d(?:学年)?[\s-]*(?:第)?([123一二三])/)
+      if (m && m[1] + '-' + (Number(m[2]) || ' 一二三'.indexOf(m[2])) === key && valid(o.value))
+        return o.value
+    }
+    const tagId = page.querySelector('form#semesterForm input[id$="Semester"]')?.id
+    if (!/^semesterBar\d+Semester$/.test(tagId) || !valid(value)) return
+    // The school returns an object literal. Read only semester records, never evaluate the script.
     const calendar = await load(
-      '/eams/dataQuery.action',
-      { tagId: semester.id, dataType: 'semesterCalendar', value: current, empty: 'false' },
+      query,
+      { tagId, dataType: 'semesterCalendar', value, empty: 'false' },
       true,
     )
-    if (calendar)
-      for (const m of calendar.matchAll(
-        /["']?id["']?\s*:\s*["']?(\d{1,9})["']?\s*,\s*["']?schoolYear["']?\s*:\s*["'](20\d\d)-20\d\d["']\s*,\s*["']?name["']?\s*:\s*["']?([123])["']?/g,
-      )) {
-        if (m[2] + '-' + m[3] === key) id = m[1]
-      }
+    for (const record of calendar?.match(/\{[^{}]{1,1000}\}/g) || []) {
+      const year = record.match(/["']?\bschoolYear["']?\s*:\s*["'](20\d\d)-20\d\d["']/)?.[1]
+      const term = record.match(/["']?\bname["']?\s*:\s*["']?([123])\b/)?.[1]
+      const id = record.match(/["']?\bid["']?\s*:\s*["']?(\d{1,9})\b/)?.[1]
+      if (year + '-' + term === key && id) return id
+    }
   }
-  // With a partial calendar, only the default form can be queried. The caller
-  // still checks the server's row labels against the requested semester.
-  id ||= current
-  if (!/^\d{1,9}$/.test(id)) return null
-  const [main, coursework] = await Promise.all([
+  // EAMS can default the coursework form to next spring while the transcript still shows autumn.
+  const term = (await semesterId(index, defaultTerm)) || (await semesterId(report, current))
+  const id = term || current || defaultTerm
+  if (!valid(id)) return null
+  async function coursework() {
+    let page = index
+    if (valid(defaultTerm) && defaultTerm !== id) {
+      const project =
+        index.querySelector('#semesterForm [name="project.id"]')?.value ||
+        (await load(query, { dataType: 'projectId' }, true))?.trim()
+      if (!valid(project)) return null
+      page = await load(usual + '.action', { 'project.id': project, 'semester.id': id })
+      if (selected(page) !== id) return null
+    }
+    if (page && !page.querySelector('form#usualIndexForm')) return null
+    return load(usual + '!search.action', { 'semester.id': id })
+  }
+  const [main, parts] = await Promise.all([
     load(person + '!search.action?semesterId=' + id + '&projectType='),
-    load(usual + '!search.action', { 'semester.id': id }),
+    coursework(),
   ])
-  return { tables: [...(main ? tables(main) : []), ...(coursework ? tables(coursework) : [])] }
+  // The host also checks each row's year and semester before saving.
+  return { tables: [...(main ? tables(main) : []), ...(parts ? tables(parts) : [])] }
 }
 
 function script(op) {
