@@ -45,6 +45,8 @@ pub struct Task {
     pub sent: i64,
     pub minutes: u32,
     pub uninterrupted: bool,
+    pub assignment: bool,
+    pub importance: u8,
     pub important: bool,
     pub deadline_only: bool,
     pub estimated_by_model: bool,

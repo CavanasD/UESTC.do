@@ -96,6 +96,10 @@ fn rank(t: &Task, state: &str, delta: i64, fixed: bool) -> (i32, &'static str) {
         (89, "可补交")
     } else if delta < 0 {
         (82, "已逾期")
+    } else if t.assignment && delta <= 5 {
+        (100, "即将截止")
+    } else if t.assignment && delta <= 30 {
+        (98, "半小时内截止")
     } else if delta <= 120 {
         (92, "两小时内截止")
     } else if delta <= 1440 {
@@ -107,13 +111,16 @@ fn rank(t: &Task, state: &str, delta: i64, fixed: bool) -> (i32, &'static str) {
     } else {
         (18, "待安排")
     };
-    let weight = if t.important { 12 } else { 0 }
-        + if t.deadline_only && t.kind == "考试" {
-            8
-        } else {
-            0
-        };
-    ((priority + weight).min(100), reason)
+    let high = (fixed && t.kind == "考试") || t.importance >= 2;
+    let weight = if high {
+        20
+    } else if t.important || t.importance == 1 {
+        12
+    } else {
+        0
+    };
+    let floor = if high { 76 } else { 0 };
+    ((priority + weight).clamp(floor, 100), reason)
 }
 
 fn jobs(
@@ -156,7 +163,8 @@ fn jobs(
         let atomic = t.deadline_only && (t.kind == "考试" || t.uninterrupted);
         let utility = i64::from(plan.priority);
         // A missed exam or a pinned priority is more costly than a routine task.
-        let value = utility * utility + 4000 * i64::from(t.important) + 18000 * i64::from(atomic);
+        let level = t.importance.clamp(u8::from(t.important), 2);
+        let value = utility * utility + 4000 * i64::from(level) + 18000 * i64::from(atomic);
         jobs.push(Job {
             id: i,
             deadline,
