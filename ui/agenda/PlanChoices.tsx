@@ -10,6 +10,7 @@ import {
   weekDay,
   groupBy,
   monthDay,
+  sharedCourseEnd,
 } from '../model'
 import { Empty, Spinner } from '../components/controls'
 import type { Task } from '../types'
@@ -28,6 +29,11 @@ export function PlanChoices({ tasks, review }: { tasks: Task[]; review: boolean 
     )
     .sort((a, b) => a.start.localeCompare(b.start))
   const [selection, pick] = useState(() => new Set(rows.map((t) => t.key)))
+  const days = groupBy(rows, (r) => r.start.slice(0, 10)).map(([day, list]) => ({
+    day,
+    list,
+    closing: !review && list.length > 1 && sharedCourseEnd(list.map((r) => r.courseEnds)),
+  }))
   const [busy, wait] = useState(false)
   const chosen = rows.filter((row) => selection.has(row.key))
   const amount = chosen.reduce((sum, r) => sum + (stamp(r.end) - stamp(r.start)) / 60000, 0)
@@ -49,11 +55,16 @@ export function PlanChoices({ tasks, review }: { tasks: Task[]; review: boolean 
   return (
     <>
       <section className="main-scroll plan-choices">
-        {groupBy(rows, (r) => r.start.slice(0, 10)).map(([day, list]) => (
+        {days.map(({ day, list, closing }) => (
           <div key={day}>
             <h3>
               {relative(day)}
               <span>{weekDay(day)}</span>
+              {closing && (
+                <span title={courseAdvice(closing)}>
+                  {day >= closing ? '核对提交入口' : monthDay(closing) + '结课'}
+                </span>
+              )}
             </h3>
             {list.map((row) => (
               <label key={row.key} className="slot-row">
@@ -81,13 +92,13 @@ export function PlanChoices({ tasks, review }: { tasks: Task[]; review: boolean 
                     {monthDay(row.task.due)} {clock(row.task.due)} 考试
                   </small>
                 )}
-                {!review && row.courseEnds && (
+                {!review && !closing && row.courseEnds && (
                   <small title={courseAdvice(row.courseEnds)}>
                     {day >= row.courseEnds ? '核对提交入口' : monthDay(row.courseEnds) + '结课'}
                   </small>
                 )}
                 {!review &&
-                  !row.courseEnds &&
+                  (!row.courseEnds || closing) &&
                   courses.size > 1 &&
                   row.task.course &&
                   !row.task.title.includes(row.task.course) && (

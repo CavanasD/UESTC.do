@@ -108,12 +108,14 @@ export function TaskRow({
   extra,
   open,
   compact = false,
+  sharedEnd,
 }: {
   task: Task
   withDay?: boolean
   extra?: string
   open?: () => void
   compact?: boolean
+  sharedEnd?: string
 }) {
   const { s, edit, run, now } = useCampus()
   const plan = s.plan?.[t.id],
@@ -132,7 +134,7 @@ export function TaskRow({
     .filter(Boolean)
     .join(' · ')
   const today = now.slice(0, 10)
-  const closing = plan?.courseEnds
+  const closing = plan?.courseEnds !== sharedEnd && plan?.courseEnds
   const reason = (() => {
     if (past || done) return extra
     if (plan?.conflict) return '时间冲突'
@@ -174,7 +176,8 @@ export function TaskRow({
             {reason && (
               <small
                 className={plan?.conflict ? 'alert' : 'advice'}
-                title={courseAdvice(closing, today)}
+                data-closing={closing || undefined}
+                title={closing ? courseAdvice(closing, today) : undefined}
               >
                 {plan?.conflict && <TriangleAlert size={13} />}
                 {reason}

@@ -823,7 +823,7 @@
   }
 }
 @media (max-width: 940px) {
-  .line-title small {
+  .line-title small:not([data-closing], .alert) {
     display: none;
   }
   .task-tail {
