@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
+import { Avatars } from './avatars.mjs'
 
 function name(value) {
   return typeof value === 'string'
@@ -18,7 +19,7 @@ function qq(value) {
 }
 
 export class Profiles {
-  constructor(root, demo = false) {
+  constructor(root, demo = false, image) {
     this.root = root
     this.db = new DatabaseSync(demo ? ':memory:' : join(root, 'profiles.sqlite'))
     this.db.exec(
@@ -27,17 +28,26 @@ export class Profiles {
     this.db
       .prepare('INSERT OR IGNORE INTO profiles VALUES(?,?,?,?,?,?)')
       .run('local', '', '', '', '', 1)
+    this.avatars = new Avatars(this.db, demo ? null : image)
+    this.db.exec(`CREATE TRIGGER IF NOT EXISTS portrait_owner AFTER UPDATE OF qq ON profiles
+      WHEN OLD.qq<>NEW.qq BEGIN DELETE FROM portraits WHERE id=OLD.id; END`)
     this.id = this.db.prepare('SELECT id FROM profiles WHERE active=1').get()?.id || 'local'
   }
   all() {
     return this.db
-      .prepare('SELECT id,name,qq,nickname,account FROM profiles ORDER BY rowid')
+      .prepare(
+        `SELECT p.id,name,p.qq,nickname,account,style,updated,pendant IS NOT NULL AS framed FROM profiles p
+       LEFT JOIN portraits USING(id,qq) ORDER BY p.rowid`,
+      )
       .all()
       .map((p) => ({
         id: p.id,
         name: p.name || p.nickname || (p.qq ? 'QQ ' + p.qq.slice(-4) : '我的日程'),
         qq: p.qq,
         paired: !!p.account,
+        avatarAt: p.updated || 0,
+        frame: p.style || 'auto',
+        framed: !!p.framed,
         custom: p.name,
       }))
   }
@@ -97,6 +107,7 @@ export class Profiles {
     this.id = id
   }
   close() {
+    this.avatars.closed = true
     this.db.close()
   }
 }

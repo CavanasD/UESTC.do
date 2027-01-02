@@ -21,6 +21,7 @@ import {
 import type { Setting } from '../types'
 import { useCampus, syncTime, pad, duration } from '../model'
 import { Modal, Close, Switch, Tabs, Spinner, Select } from '../components/controls'
+import { Avatar } from '../components/Avatar'
 import { Platforms, Browser } from './Learning'
 import { AI } from './AI'
 import { QQ } from './QQ'
@@ -248,7 +249,16 @@ function Preferences() {
   )
 }
 function Account({ initial }: { initial: boolean }) {
-  const { s, run } = useCampus()
+  const { s, run, notify } = useCampus()
+  const [updating, setUpdating] = useState(false)
+  const refresh = async () => {
+    setUpdating(true)
+    try {
+      if (!(await run('refreshAvatar'))) notify('暂时无法刷新头像')
+    } finally {
+      setUpdating(false)
+    }
+  }
   const user = s.profiles.find((x) => x.id === s.profile)
   const [adding, create] = useState(initial),
     [name, write] = useState(initial ? '' : user.custom),
@@ -279,7 +289,7 @@ function Account({ initial }: { initial: boolean }) {
             className="setting-row"
             onClick={() => (p.id === s.profile ? edit(false) : run('switchProfile', p.id))}
           >
-            <span className="letter">{p.name[0]}</span>
+            <Avatar user={p} />
             <div>
               <strong>{p.name}</strong>
               <small>
@@ -297,8 +307,42 @@ function Account({ initial }: { initial: boolean }) {
           </button>
         )}
       </section>
-      <section className="form-area">
-        <h3>{adding ? '新用户' : '个人资料'}</h3>
+      <section className="form-area profile-form">
+        <div className="row">
+          <h3>{adding ? '新用户' : '个人资料'}</h3>
+          <div className="grow" />
+          {!adding && user.qq && (
+            <button className="link" onClick={refresh} disabled={updating}>
+              {updating && <Spinner />}刷新头像
+            </button>
+          )}
+        </div>
+        {!adding && (
+          <div className="frame-choices" aria-label="头像装扮" role="group">
+            {(
+              [
+                ['auto', 'QQ 挂件'],
+                ['none', '原图'],
+                ['ginkgo', '银杏'],
+                ['orbit', '星轨'],
+                ['aurora', '极光'],
+              ] as const
+            )
+              .filter(([key]) => key !== 'auto' || user.framed)
+              .map(([key, name]) => (
+                <button
+                  key={key}
+                  aria-pressed={
+                    key === (user.frame === 'auto' && !user.framed ? 'none' : user.frame)
+                  }
+                  onClick={() => run('frame', key)}
+                >
+                  <Avatar user={user} frame={key} preview />
+                  {name}
+                </button>
+              ))}
+          </div>
+        )}
         <label>
           QQ 号
           <input
