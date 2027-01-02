@@ -32,6 +32,8 @@ import { Grades, GradeRange } from './Grades'
 import { CourseAlerts } from '../components/CourseAlerts'
 import { Priority, Venue, Seat } from '../components/TaskBadges'
 import { Selection } from './Selection'
+import { Mooc, MoocRefresh } from './Mooc'
+import { moocTerms } from './moocOverview'
 import type { Lesson, Task } from '../types'
 
 function Exams({ term }: { term: string }) {
@@ -190,6 +192,7 @@ export function Courses() {
     term = tm.selected || tm.current,
     table = tm.courses[term]
   const [tab, select] = useState('课程')
+  const [platform, choosePlatform] = useState('')
   const [busy, load] = useState(false)
   const [problem, tell] = useState('')
   const [range, setRange] = useState('')
@@ -227,6 +230,7 @@ export function Courses() {
         ...tm.terms,
         ...(tab === '选课' ? s.courses.terms : []),
         ...(s.academic.gradeTerms || []),
+        ...moocTerms(s),
         ...Object.keys(tm.courses),
         ...years,
       ]),
@@ -248,6 +252,8 @@ export function Courses() {
     tab,
     s.courses.terms,
     s.academic.gradeTerms,
+    s.learning,
+    s.tasks,
     s.demo,
     today,
   ])
@@ -299,27 +305,31 @@ export function Courses() {
       <Header
         title={tab === '课程' ? '课表' : tab}
         syncAction={
-          <Button
-            label={
-              college || s.demo
-                ? tab === '选课'
-                  ? '刷新选课'
-                  : '刷新教务'
-                : s.academic.verification
-                  ? '继续浏览器验证'
-                  : s.academic.enabled
-                    ? '重新登录教务'
-                    : '连接成电教务'
-            }
-            disabled={refreshing}
-            onClick={update}
-          >
-            {college || s.demo || refreshing ? (
-              <RefreshCw className={refreshing ? 'spin' : ''} />
-            ) : (
-              <LogIn className={s.academic.enabled ? 'accent' : ''} />
-            )}
-          </Button>
+          tab === '慕课' ? (
+            <MoocRefresh platform={platform} term={term} />
+          ) : (
+            <Button
+              label={
+                college || s.demo
+                  ? tab === '选课'
+                    ? '刷新选课'
+                    : '刷新教务'
+                  : s.academic.verification
+                    ? '继续浏览器验证'
+                    : s.academic.enabled
+                      ? '重新登录教务'
+                      : '连接成电教务'
+              }
+              disabled={refreshing}
+              onClick={update}
+            >
+              {college || s.demo || refreshing ? (
+                <RefreshCw className={refreshing ? 'spin' : ''} />
+              ) : (
+                <LogIn className={s.academic.enabled ? 'accent' : ''} />
+              )}
+            </Button>
+          )
         }
       >
         {tab === '成绩' ? (
@@ -346,7 +356,7 @@ export function Courses() {
             if (next !== '成绩') setAssessment(null)
             select(next)
           }}
-          items={['课程', '考试', '选课', '成绩']}
+          items={['课程', '慕课', '考试', '选课', '成绩']}
         />
       </Header>
       <main className="page">
@@ -392,6 +402,8 @@ export function Courses() {
             retry={update}
             onBusy={gradeBusy}
           />
+        ) : tab === '慕课' ? (
+          <Mooc key={term} term={term} platform={platform} choosePlatform={choosePlatform} />
         ) : tab === '考试' ? (
           <Exams term={term} />
         ) : tab === '选课' ? (

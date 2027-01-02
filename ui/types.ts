@@ -80,6 +80,7 @@ export type Task = {
   deadlineOnly?: boolean
   learning?: {
     site: string
+    list?: string
     reason: string
     state: string
     term: string
@@ -276,8 +277,8 @@ export type AppState = {
         list?: string
         name: string
         term: string
-        done: number
-        total: number
+        done: number | null
+        total: number | null
         ends: string
         closed: boolean
       }[]

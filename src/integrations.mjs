@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { setFirstMonday, scheduleClasses, currentTerm } from './course-cache.mjs'
 import { campusMooc } from './learning/campus-links.mjs'
+import { courseList } from './learning/links.mjs'
 const mac = process.platform === 'darwin'
 export async function integration(workspace, name, x) {
   const { db, window, profiles, active, bridge, browser, study, academic, weq } = workspace
@@ -65,6 +66,11 @@ export async function integration(workspace, name, x) {
       return academic.login(true)
     case 'portal':
       if (x === '成电教务') return academic.login()
+      if (typeof x === 'object' && x?.list) {
+        const list = courseList(x.site, x.list)
+        if (!list) throw Error('课程链接无效')
+        return study.open(x.site, list)
+      }
       return study.open(x)
     case 'clear':
       if (x === '成电教务' || x === campusMooc) return workspace.signOutSchool()
