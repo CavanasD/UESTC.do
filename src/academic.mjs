@@ -315,7 +315,11 @@ export class Academic {
       if (this.running || this.browsing) this.stopQueries()
     }
     try {
-      return await this.school.send('login', { returnToApp })
+      const state = this.status()
+      return await this.school.send('login', {
+        returnToApp,
+        authenticate: !state.enabled || !!state.expired,
+      })
     } catch (e) {
       this.signingIn = false
       throw e
