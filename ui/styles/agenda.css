@@ -661,7 +661,8 @@
   padding: 14px var(--pad);
   background: var(--wash);
   margin: 6px 14px 12px;
-  border-radius: 14px;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
 }
 .inbox-layout {
   display: grid;
