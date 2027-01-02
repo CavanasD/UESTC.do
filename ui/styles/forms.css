@@ -3,7 +3,7 @@
   color: var(--fg);
   background: var(--paper);
   border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
-  border-radius: 16px;
+  border-radius: 20px;
   box-shadow:
     0 22px 78px #0a16202a,
     0 6px 13px #0a162016;

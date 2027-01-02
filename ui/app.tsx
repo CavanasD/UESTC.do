@@ -54,6 +54,7 @@ import { Tasks } from './agenda/Tasks'
 import { Inbox } from './agenda/Inbox'
 import { Courses } from './agenda/Courses'
 import { Calendar } from './calendar/Calendar'
+import { colorCourses } from './calendar/colors'
 import { Settings } from './settings/Settings'
 import { Organize } from './agenda/Organize'
 import './styles/base.css'
@@ -300,7 +301,7 @@ function App() {
         banner(null)
       }
       epoch.current = data.epoch
-      set(data)
+      set(colorCourses(data))
       fail('')
       tick(when())
     } catch (e) {
