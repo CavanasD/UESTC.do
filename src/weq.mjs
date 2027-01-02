@@ -178,9 +178,9 @@ export class WeQ {
       return read(client, id)
     })
   }
-  async portrait() {
+  async portrait(appData) {
     const revision = this.revision
-    const identity = await this.desktop((client) => client.portrait(), false)
+    const identity = await this.desktop((client) => client.portrait(appData), false)
     return revision === this.revision ? identity : null
   }
   async directory() {

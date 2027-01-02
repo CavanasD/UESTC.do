@@ -1,15 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Profile } from '../types'
 import '../styles/avatar.css'
 
 type Art = { picture: string; pendant: string }
-const cache = new Map<string, { at: number; art: Promise<Art> }>()
+const motion = matchMedia('(prefers-reduced-motion: reduce)')
+const subscribe = (refresh: () => void) => {
+  motion.addEventListener('change', refresh)
+  return () => motion.removeEventListener('change', refresh)
+}
+const reduced = () => motion.matches
+const cache = new Map<string, { key: string; art: Promise<Art> }>()
 
-function read(user: Profile) {
+function read(user: Profile, key: string, still: boolean) {
   const last = cache.get(user.id)
-  if (last?.at === user.avatarAt) return last.art
-  const art = window.campus.invoke('avatar', user.id)
-  cache.set(user.id, { at: user.avatarAt, art })
+  if (last?.key === key) return last.art
+  const art = window.campus.invoke('avatar', { id: user.id, still })
+  cache.set(user.id, { key, art })
   return art
 }
 
@@ -23,14 +29,15 @@ export function Avatar({
   preview?: boolean
 }) {
   const [data, set] = useState<{ key: string; art: Art }>()
-  const key = user.id + '/' + user.avatarAt
+  const still = useSyncExternalStore(subscribe, reduced)
+  const key = user.id + '/' + user.avatarAt + '/' + still
   useEffect(() => {
     if (!user.avatarAt) {
       cache.delete(user.id)
       return
     }
     let active = true
-    read(user)
+    read(user, key, still)
       .then((art) => {
         if (active) set({ key, art })
       })
