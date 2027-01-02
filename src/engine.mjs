@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { courseNameKey } from './course-name.mjs'
 import { courseEndDates } from './learning/course-end.mjs'
+import { isAssignment, importanceOf } from './attention.mjs'
 
 export const binaryName = 'agenda-worker' + (process.platform === 'win32' ? '.exe' : '')
 
@@ -85,47 +86,33 @@ export class Engine {
 export const defaultEngine = new Engine()
 
 export function facts(tasks, endsById) {
-  return tasks.map(
-    ({
-      id,
-      course,
-      title,
-      kind,
-      state,
-      due,
-      examEnd,
-      ends,
-      scope,
-      sent,
-      place,
-      signature,
-      parentId,
-      organized,
-      learning,
-      minutes,
-      important,
-      deadlineOnly,
-    }) => ({
-      id,
-      course: courseNameKey(course),
-      courseEnds: endsById?.get(id),
-      title,
-      kind,
-      state,
-      due: due || '',
-      end: examEnd || ends || '',
-      scope,
-      sent,
-      place: place || '',
-      signature,
-      parentId,
-      estimatedByModel: !!organized,
-      minutes: learning?.limitMinutes ? Math.max(minutes || 0, learning.limitMinutes) : minutes,
-      uninterrupted: !!(learning?.limitMinutes || learning?.singleAttempt),
-      important,
-      deadlineOnly,
-    }),
-  )
+  return tasks.map((t) => {
+    const importance = importanceOf(t)
+    return {
+      id: t.id,
+      course: courseNameKey(t.course),
+      courseEnds: endsById?.get(t.id),
+      title: t.title,
+      kind: t.kind,
+      state: t.state,
+      due: t.due || '',
+      end: t.examEnd || t.ends || '',
+      scope: t.scope,
+      sent: t.sent,
+      place: t.place || '',
+      signature: t.signature,
+      parentId: t.parentId,
+      estimatedByModel: !!t.organized,
+      minutes: t.learning?.limitMinutes
+        ? Math.max(t.minutes || 0, t.learning.limitMinutes)
+        : t.minutes,
+      uninterrupted: !!(t.learning?.limitMinutes || t.learning?.singleAttempt),
+      assignment: isAssignment(t),
+      importance,
+      important: importance > 0,
+      deadlineOnly: t.deadlineOnly,
+    }
+  })
 }
 
 export async function planFor(store, tasks) {
