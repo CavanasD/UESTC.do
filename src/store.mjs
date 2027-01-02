@@ -173,10 +173,13 @@ export class Store {
       // The first desktop importer saved a due date but no message ID or
       // sender timestamp. Keep the parsed date until WeQ can replay the row.
       if ((!t.messageId && !t.source?.startsWith('QQ · ')) || t.reviewed || t.change) return false
-      if (t.due.length === 10) return true
-      if (t.ends) return stamp(t.ends) <= now
+      const day = t.due.slice(0, 10)
+      const other = t.decision?.alternateDay
+      const extra = other > day ? stamp(other) - stamp(day) : 0
+      if (t.due.length === 10) return stamp(shift(day, 1)) + extra <= now
+      if (t.ends) return stamp(t.ends) + extra <= now
       const duration = t.deadlineOnly ? 0 : { 考试: 120, 课程: 95, 日程: 60 }[t.kind] || 0
-      return stamp(t.due) + duration * 60000 <= now
+      return stamp(t.due) + extra + duration * 60000 <= now
     })
     if (rows.length)
       this.transaction(() => {
@@ -228,6 +231,7 @@ export class Store {
       t.decision = {
         ...old.decision,
         weekdayConflict: false,
+        alternateDay: undefined,
         reasons: old.decision.reasons.filter((r) => r !== '日期与星期不符'),
       }
     }
