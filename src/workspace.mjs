@@ -70,6 +70,7 @@ export class Workspace {
     )
     this.browser.onNotices = (list, links, active) => this.notices.receive(list, links, active)
     this.school.onEvent = (event) => {
+      if (['closed', 'unavailable', 'viewing'].includes(event)) this.academic.signingIn = false
       this.schoolEvent = event
       this.changed()
     }
@@ -323,7 +324,7 @@ export class Workspace {
             x,
           )
         )
-          return this.school.send('login')
+          return this.academic.login()
         if (
           !URL.canParse(x) ||
           new URL(x).protocol !== 'https:' ||
