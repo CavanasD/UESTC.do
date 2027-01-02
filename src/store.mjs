@@ -1,3 +1,4 @@
+import { suggestionStamp } from './ai/proposals.mjs'
 import { defaultEngine } from './engine.mjs'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
@@ -201,6 +202,7 @@ export class Store {
     }
   }
   put(t) {
+    if (t.suggestion && t.suggestion.stamp !== suggestionStamp(t)) delete t.suggestion
     this.touch(t.id)
     this.revision++
     this.db
