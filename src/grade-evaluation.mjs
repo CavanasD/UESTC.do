@@ -47,12 +47,12 @@ export function weightedPoints(rows) {
     credits = 0,
     count = 0
   for (const row of rows) {
-    if (!/^\d+(?:\.\d+)?$/.test(row.points) || !row.score) continue
+    if (!/^\d+(?:\.\d+)?$/.test(row.points) || !String(row.score ?? '').trim()) continue
     const weight = Number(row.credits)
     if (!Number.isFinite(weight) || weight <= 0) continue
     credits += weight
     points += Number(row.points) * weight
     count++
   }
-  return { mean: credits ? points / credits : null, count }
+  return { mean: credits ? points / credits : null, count, credits }
 }

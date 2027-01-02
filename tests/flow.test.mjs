@@ -369,3 +369,36 @@ test('历年表、学期表与平时分按课程合并，未出总评的课不�
   assert.equal(weightedAverage(rows).mean, 88)
   db.db.close()
 })
+
+test('成绩趋势按学分累计，分离评估设置和短学期，历史不足时暂停预测', async () => {
+  const db = new Store()
+  const book = new GradeBook(db)
+  await book.record(
+    [
+      ['甲', '70', 'a', '2025-1', '1', '2'],
+      ['乙', '80', 'b', '2025-2', '3', '3'],
+      ['丙', '优秀', 'c', '2025-2', '2', '4'],
+      ['丁', '0', 'd', '2025-3', '1', '0'],
+      ['戊', '90', 'e', '2026-1', '5', '4'],
+      ['己', '', 'f', '2026-1', '6', '', '', { usual: '100' }],
+    ],
+    '2026-1',
+  )
+  const { rows, overview } = await book.dashboard('2026-1', 'term', true)
+  assert.equal(rows.length, 2)
+  assert.equal(overview.mean, 76)
+  assert.equal(overview.terms.at(-1).cumulativePoints, 39 / 12)
+  assert.deepEqual(overview.bands, [1, 0, 1, 1, 1])
+  assert.equal(overview.forecast.term, '2026-2')
+  assert.equal(Math.round(overview.forecast.mean), 100)
+  book.configure([{ id: rows[0].id, factor: 1.1, excluded: true }])
+  const forYear = await book.dashboard('2025-2', 'year', false)
+  assert.equal(forYear.overview.mean, overview.mean)
+  assert.equal(forYear.overview.forecast, null)
+  const second = new Store()
+  const limited = new GradeBook(second)
+  await limited.record([['样例', '95', 'g', '2026-1', '3', '4']], '2026-1')
+  assert.equal((await limited.dashboard('2026-1', 'all', true)).overview.forecast, null)
+  second.db.close()
+  db.db.close()
+})
