@@ -802,6 +802,8 @@
   flex: 1;
 }
 .schedule-list {
+  position: relative;
+  overflow-anchor: none;
   padding: 12px var(--pad) 32px;
 }
 .schedule-list section {
@@ -867,6 +869,27 @@
   z-index: 1;
   box-shadow: 0 0 0 2px var(--bg);
 }
+.agenda-shared {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.agenda-shared > * {
+  grid-area: 1 / 1;
+}
+.agenda-shared > time {
+  position: sticky;
+  top: 12px;
+  padding: 11px 6px;
+  pointer-events: none;
+  z-index: 1;
+}
+.agenda-shared .agenda-line time {
+  opacity: 0;
+}
+.agenda-shared:not(:last-child) .agenda-line:last-child::before {
+  display: block;
+}
+.agenda-shared > time,
 .agenda-line time {
   font-size: 12px;
   color: var(--muted);

@@ -1,13 +1,11 @@
 import { EventInspector, usePeek } from './Peek'
 import { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react'
 import {
-  CalendarDays,
   Plus,
   SlidersHorizontal,
   ChevronDown,
   ChevronRight,
   ChevronLeft,
-  ArrowUpRight,
   Clock3,
 } from 'lucide-react'
 import { cn, dow, shift } from '../../src/dates.mjs'
@@ -31,8 +29,9 @@ import {
   isDone,
   isPast,
 } from '../model'
-import { Header, Button, Tabs, Popup, MenuItem, Empty } from '../components/controls'
+import { Header, Button, Tabs, Popup, MenuItem } from '../components/controls'
 import { Mini } from './Mini'
+import { Agenda } from './Agenda'
 import { Timeline } from './Timeline'
 import { focusEvents, monthRows } from './layout'
 import type { Task } from '../types'
@@ -150,72 +149,6 @@ function Month({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
     </div>
   )
 }
-function Schedule({ tasks, zoom }: { tasks: Task[]; zoom: (d: string) => void }) {
-  const { day, now, edit, pick, s } = useCampus()
-  const peek = usePeek()
-  const items = tasks.filter((t) => t.due.slice(0, 10) >= day)
-  const [take, more] = useState(60)
-  const list = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    list.current?.scrollTo(0, 0)
-    more(60)
-  }, [day])
-  return (
-    <div className="schedule-wrap">
-      <div className="schedule-list main-scroll" ref={list}>
-        {groupBy(items.slice(0, take), (t) => t.due.slice(0, 10)).map(([d, rows]) => (
-          <section key={d}>
-            <button
-              className={'agenda-day' + (now.startsWith(d) ? ' accent' : '')}
-              onClick={() => zoom(d)}
-            >
-              <b>{monthDay(d)}</b>
-              {weekDay(d)}
-              <ChevronRight size={14} />
-            </button>
-            <div>
-              {rows.map((t) => (
-                <button
-                  key={t.id}
-                  className={'agenda-line ' + calendarTint(t) + calendarMark(s, t)}
-                  onClick={(e) => peek(e.currentTarget, t)}
-                >
-                  <time>{timeSpan(t) || '全天'}</time>
-                  <i />
-                  <div>
-                    <strong>{eventTitle(t)}</strong>
-                    {t.place && <small>{t.place}</small>}
-                  </div>
-                  <ArrowUpRight className="external" size={15} />
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-        {items.length > take && (
-          <button className="line-add" onClick={() => more(take + 60)}>
-            更多
-          </button>
-        )}
-        {!items.length && (
-          <Empty
-            icon={<CalendarDays />}
-            action={
-              <button className="link" onClick={() => edit({ due: day })}>
-                添加待办
-              </button>
-            }
-          >
-            接下来暂无安排
-          </Empty>
-        )}
-      </div>
-      <aside className="today-side">
-        <Mini value={day} onPick={pick} events={tasks} />
-      </aside>
-    </div>
-  )
-}
 // A single trackpad fling changes exactly one page, including its inertial tail.
 function usePaging(period: string, move: (step: number) => void) {
   const body = useRef<HTMLDivElement>(null)
@@ -275,7 +208,16 @@ export function Calendar() {
   const target = calendarTarget === released ? null : calendarTarget
   const forceDay = target && (calendar !== '周' || (!weekends && dow(target.at.slice(0, 10)) > 5))
   const mode = forceDay || temporaryDay ? '日' : calendar
+  // Scrolling changes the selected day, while the list stays anchored
+  // until an explicit jump, a page turn or a view change.
+  const [readingFrom, anchor] = useState<string>(null)
+  const start = mode === '时间线' && readingFrom ? readingFrom : day
+  const follow = (d: string) => {
+    anchor(start)
+    pick(d)
+  }
   const choose = (calendar: string) => {
+    anchor(null)
     release(calendarTarget)
     showDay(false)
     return run('preferences', { calendar }).catch(() => {})
@@ -295,8 +237,15 @@ export function Calendar() {
   const today = now.slice(0, 10),
     week = monday(day)
   const range = mode === '日' ? [day] : days(week, s.preferences.weekends ? 7 : 5)
+  const navigate = (d: string) => {
+    if (mode === '时间线') {
+      anchor(null)
+      tick((x) => x + 1)
+    }
+    pick(d)
+  }
   const move = (n: number) =>
-    pick(
+    navigate(
       mode === '月'
         ? monthOffset(day, n)
         : shift(day, n * (mode === '周' || mode === '时间线' ? 7 : 1)),
@@ -311,12 +260,12 @@ export function Calendar() {
       headingButton.current?.focus()
     }
     if (calendar === '周') showDay(!weekends && dow(d) > 5)
-    pick(d)
+    navigate(d)
   }
-  const page = usePaging(mode === '周' ? week : mode === '月' ? day.slice(0, 7) : day, move)
+  const page = usePaging(mode === '周' ? week : mode === '月' ? day.slice(0, 7) : start, move)
   const home = () => {
     goToDate(today)
-    tick((x) => x + 1)
+    if (mode !== '时间线') tick((x) => x + 1)
   }
   const label = mode === '月' ? '个月' : mode === '日' ? '天' : '周'
   const heading = mode === '日' ? monthDay(day) + ' ' + weekDay(day) : monthTitle(day)
@@ -447,7 +396,14 @@ export function Calendar() {
           {mode === '月' ? (
             <Month tasks={physical} zoom={open} />
           ) : mode === '时间线' ? (
-            <Schedule tasks={physical} zoom={open} />
+            <Agenda
+              key={jump}
+              tasks={physical}
+              start={start}
+              follow={follow}
+              navigate={navigate}
+              zoom={open}
+            />
           ) : (
             <>
               <Timeline dates={range} tasks={tasks} selectDate={open} jump={jump} target={target} />
