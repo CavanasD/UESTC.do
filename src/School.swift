@@ -50,6 +50,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
   var browser: WKWebView?
   var worker: WKWebView?
   var announced = false
+  var returnToApp = false
   var fallback = false
   var returnCount = 0
   var workerReturnCount = 0
@@ -65,8 +66,15 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
   }
   @objc func goHome() { browser?.load(URLRequest(url: home)) }
   @objc func goAuth() { browser?.load(URLRequest(url: auth)) }
-  func show() {
+  func show(returnToApp: Bool) {
+    self.returnToApp = returnToApp
     if let w = window {
+      if (announced && returnToApp) || code >= 400 {
+        announced = false
+        fallback = false
+        returnCount = 0
+        goHome()
+      }
       w.makeKeyAndOrderFront(nil)
       app.activate(ignoringOtherApps: true)
       return
@@ -123,10 +131,12 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     goHome()
   }
   func windowWillClose(_ notification: Notification) {
+    if !announced { send(["event": "closed"]) }
     browser?.stopLoading()
     browser = nil
     window = nil
     announced = false
+    returnToApp = false
   }
   func webView(
     _ web: WKWebView, decidePolicyFor action: WKNavigationAction,
@@ -200,15 +210,15 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     confirm(web, version, 12)
   }
   func checkDashboard(_ web: WKWebView, _ v: Int, _ attempts: Int) {
-    let active = { [weak self] in
-      guard let self, web.url?.host == identity else { return false }
+    let active = { [weak self, weak web] in
+      guard let self, let web, web.url?.host == identity else { return false }
       return (web === self.browser && self.version == v && !self.announced) || web === self.worker
     }
     guard active() else { return }
     let script = web === browser ? identityCode : statusCode
     web.callAsyncJavaScript("return await " + script, arguments: [:], in: nil, in: .defaultClient) {
-      [weak self] result in
-      guard let self, active() else { return }
+      [weak self, weak web] result in
+      guard let self, let web, active() else { return }
       if case .success(let value) = result, value as? String == "dashboard" {
         let visible = web === self.browser
         let count = visible ? self.returnCount : self.workerReturnCount
@@ -250,8 +260,13 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
       }
       if case .success(let value) = result, value as? String == "ready" {
         self.announced = true
-        self.window?.title = "成电教务 · 登录成功，正在同步，可关闭窗口"
+        self.window?.title = "成电教务 · 正在同步"
         send(["event": "authorized"])
+        if self.returnToApp {
+          // Avoid leaving a snapshot of the authenticated page on screen.
+          self.window?.animationBehavior = .none
+          self.window?.close()
+        }
       } else if attempts > 0 {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.confirm(web, v, attempts - 1) }
       } else {
@@ -282,7 +297,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     case "notices":
       notices.read(input["list"] as? String, reply)
     case "login":
-      show()
+      show(returnToApp: input["returnToApp"] as? Bool == true)
       reply()
     case "close":
       window?.close()
