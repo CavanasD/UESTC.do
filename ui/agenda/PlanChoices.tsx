@@ -1,7 +1,16 @@
 import { useState } from 'react'
 import { CalendarDays, Check } from 'lucide-react'
 import { stamp } from '../../src/dates.mjs'
-import { useCampus, clock, duration, relative, weekDay, groupBy, monthDay } from '../model'
+import {
+  useCampus,
+  clock,
+  courseAdvice,
+  duration,
+  relative,
+  weekDay,
+  groupBy,
+  monthDay,
+} from '../model'
 import { Empty, Spinner } from '../components/controls'
 import type { Task } from '../types'
 
@@ -12,6 +21,7 @@ export function PlanChoices({ tasks, review }: { tasks: Task[]; review: boolean 
       (s.plan?.[task.id]?.[review ? 'review' : 'blocks'] || []).map(({ start, end }) => ({
         key: task.id + '/' + start + '/' + end,
         task,
+        courseEnds: s.plan[task.id].courseEnds,
         start,
         end,
       })),
@@ -71,7 +81,13 @@ export function PlanChoices({ tasks, review }: { tasks: Task[]; review: boolean 
                     {monthDay(row.task.due)} {clock(row.task.due)} 考试
                   </small>
                 )}
+                {!review && row.courseEnds && (
+                  <small title={courseAdvice(row.courseEnds)}>
+                    {day >= row.courseEnds ? '核对提交入口' : monthDay(row.courseEnds) + '结课'}
+                  </small>
+                )}
                 {!review &&
+                  !row.courseEnds &&
                   courses.size > 1 &&
                   row.task.course &&
                   !row.task.title.includes(row.task.course) && (

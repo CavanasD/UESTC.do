@@ -20,6 +20,7 @@ import type { Task } from '../types'
 import { canSnooze } from '../../src/dates.mjs'
 import {
   useCampus,
+  courseAdvice,
   examRules,
   stateOf,
   labels,
@@ -130,16 +131,18 @@ export function TaskRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  const reason =
-    extra ||
-    (!past && !done && plan?.conflict
-      ? '时间冲突'
-      : !past && !done && plan?.slack != null && plan.slack < 60
-        ? plan.reason
-        : '')
+  const today = now.slice(0, 10)
+  const closing = plan?.courseEnds
+  const reason = (() => {
+    if (past || done) return extra
+    if (plan?.conflict) return '时间冲突'
+    if (plan?.slack != null && plan.slack < 60) return plan.reason
+    if (closing) return relative(closing, today) + '结课'
+    return extra
+  })()
   const alert = state === 'overdue' || state === 'late' || !!plan?.conflict
   const due = t.due
-    ? [withDay && relative(t.due, now.slice(0, 10)), timeSpan(t) || (!withDay && '全天')]
+    ? [withDay && relative(t.due, today), timeSpan(t) || (!withDay && '全天')]
         .filter(Boolean)
         .join(' ')
     : t.kind === '考试'
@@ -169,7 +172,10 @@ export function TaskRow({
             <strong>{title}</strong>
             {t.important && <Flag size={13} className="flag" fill="currentColor" />}
             {reason && (
-              <small className={plan?.conflict ? 'alert' : 'advice'}>
+              <small
+                className={plan?.conflict ? 'alert' : 'advice'}
+                title={courseAdvice(closing, today)}
+              >
                 {plan?.conflict && <TriangleAlert size={13} />}
                 {reason}
               </small>
