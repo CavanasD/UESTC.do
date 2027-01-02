@@ -25,6 +25,7 @@ import {
 } from '../model'
 import type { Task } from '../types'
 import { shift } from '../../src/dates.mjs'
+import { isAssignment } from '../../src/attention.mjs'
 
 export function Tasks() {
   const { s, now, notify, run } = useCampus()
@@ -41,7 +42,7 @@ export function Tasks() {
   const sources = Array.from(new Set(items.map(from))).filter(Boolean)
   const list = items.filter(
     (t) =>
-      (kind === '全部类型' || t.kind === kind) &&
+      (kind === '全部类型' || (isAssignment(t) ? '作业' : t.kind) === kind) &&
       (source === '所有来源' || from(t) === source) &&
       matches(t, query),
   )
@@ -147,7 +148,7 @@ export function Tasks() {
           <Select
             label="筛选类型"
             value={kind}
-            options={['全部类型', '待办', '日程', '课程', '考试', '选课', '通知']}
+            options={['全部类型', '待办', '作业', '日程', '课程', '考试', '选课', '通知']}
             onChange={filter}
           />
           <Select

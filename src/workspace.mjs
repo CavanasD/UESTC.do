@@ -10,7 +10,7 @@ import { WeQ } from './weq.mjs'
 import { Portals } from './portal.mjs'
 import { courseList } from './learning/links.mjs'
 import { BrowserBridge } from './learning/bridge.mjs'
-import { advanceLearning, learningState } from './learning/sync.mjs'
+import { advanceLearning, learningState, upgradeAssignments } from './learning/sync.mjs'
 import { CourseEndAlerts } from './learning/course-end.mjs'
 import { Engine, binaryName, planFor } from './engine.mjs'
 import { calendar, portals } from './sources.mjs'
@@ -55,6 +55,7 @@ export class Workspace {
       this.engine,
     ))
     if (demo) seedDemo(db)
+    upgradeAssignments(db)
     this.organizer = new Organizer(db, safeStorage, this.active, this.changed)
     this.study = new Portals(db, this.changed, id)
     this.courseEndAlerts = new CourseEndAlerts(db, this.notify)

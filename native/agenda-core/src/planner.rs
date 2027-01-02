@@ -153,7 +153,7 @@ fn jobs(
         };
         let minutes = ((estimate - plan.reserved + STEP - 1) / STEP * STEP).max(MIN_SESSION);
         plan.unscheduled = minutes;
-        let atomic = t.kind == "考试" && t.deadline_only;
+        let atomic = t.deadline_only && (t.kind == "考试" || t.uninterrupted);
         let utility = i64::from(plan.priority);
         // A missed exam or a pinned priority is more costly than a routine task.
         let value = utility * utility + 4000 * i64::from(t.important) + 18000 * i64::from(atomic);
