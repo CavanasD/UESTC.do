@@ -57,9 +57,9 @@ export async function integration(workspace, name, x) {
     case 'moocSync':
       return study.courses.refresh(true)
     case 'loginAcademic':
-      return school.send('login', { returnToApp: true })
+      return academic.login(true)
     case 'portal':
-      if (x === '成电教务') return school.send('login')
+      if (x === '成电教务') return academic.login()
       return study.open(x)
     case 'clear':
       if (x === '成电教务') {
