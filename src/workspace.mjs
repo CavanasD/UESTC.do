@@ -23,6 +23,7 @@ import { seedDemo, demoGrades } from './demo.mjs'
 import { Organizer } from './ai/organizer.mjs'
 import { reserve, routineFrom, standardRoutine } from './planning.mjs'
 import { date } from './dates.mjs'
+import { deadlineLabel } from './attention.mjs'
 
 const mac = process.platform === 'darwin'
 const binary = (name) => join(app.isPackaged ? process.resourcesPath : __dirname, name)
@@ -119,6 +120,7 @@ export class Workspace {
       demo: this.demo,
       version: app.getVersion(),
       tasks,
+      deadlines: db.deadlines(Date.now(), 'read').map(({ alert }) => alert),
       lessons,
       plan,
       assistant: this.organizer.state(),
@@ -179,25 +181,35 @@ export class Workspace {
       this.ticking = false
     }
     if (!this.active()) return
-    this.db.tick(Date.now(), (batch) => {
+    this.db.tick(Date.now(), (batch, urgent) => {
       const t = batch[0]
+      if (urgent.length) this.changed()
       if (!this.preferences().notifications) return true
-      return this.notify(
-        batch.length > 1 ? batch.length + ' 项校园提醒' : t.title,
+      const first = urgent[0]
+      const title = first
+        ? (first.stage > 30 ? '限时作业' : '作业') + ' · ' + deadlineLabel(first)
+        : batch.length > 1
+          ? batch.length + ' 项校园提醒'
+          : t.title
+      const sent = this.notify(
+        title,
         batch.length > 1
           ? batch
               .slice(0, 3)
               .map((t) => t.title)
               .join('、')
           : [
+              first && t.title,
               t.due.replace('T', ' '),
               t.place,
+              t.seat && '座位 ' + t.seat,
               t.course && !t.title.includes(t.course) ? t.course : '',
             ]
               .filter(Boolean)
               .join('  ·  '),
         { kind: 'reminders', ids: batch.map((r) => r.id) },
       )
+      return sent || !!urgent.length
     })
     this.courseEndAlerts.check(Date.now(), this.preferences())
   }
@@ -260,6 +272,8 @@ export class Workspace {
         )
       case 'action':
         return db.edit(() => db.action(x.id, x.op))
+      case 'acknowledge':
+        return db.acknowledge(x)
       case 'bulk':
         if (
           !['accept', 'dismiss', 'done', 'open', 'later'].includes(x.op) ||

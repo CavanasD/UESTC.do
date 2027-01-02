@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { stamp, defaults, when, shift, canSnooze } from './dates.mjs'
 import { normalizeExam } from './exams.mjs'
 import { expiredMessage } from './message-state.mjs'
+import { deadlineAlert, isAssignment, longestWarning, warningMinutes } from './attention.mjs'
 const clean = (s, n = 120) => (typeof s === 'string' ? s.trim().slice(0, n) : '')
 export function validate(d) {
   const title = clean(d.title)
@@ -47,8 +48,11 @@ export function validate(d) {
   return {
     title,
     ends,
+    assignment: typeof d.assignment === 'boolean' && kind === '待办' ? d.assignment : undefined,
+    seat: kind === '考试' ? clean(d.seat, 24) : undefined,
     minutes: Number.isInteger(d.minutes) ? Math.min(480, Math.max(0, d.minutes)) : 0,
-    important: !!d.important,
+    importance: [0, 1, 2].includes(d.importance) ? d.importance : Number(!!d.important),
+    important: d.importance == null ? !!d.important : d.importance > 0,
     due,
     kind,
     reminders,
@@ -63,6 +67,10 @@ export function alarms(task, now) {
   const end = stamp(task.due)
   if (end < now) return []
   const times = task.reminders.map((minutes) => end - minutes * 60000).sort((a, b) => a - b)
+  if (isAssignment(task)) {
+    const fixed = warningMinutes(task)
+    return times.filter((t) => t > now && t < end && !fixed.includes((end - t) / 60000))
+  }
   return [...new Set(times.map((t) => Math.max(t, now)))]
 }
 export class Store {
@@ -75,6 +83,8 @@ export class Store {
  CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY,body TEXT NOT NULL);
  CREATE INDEX IF NOT EXISTS focus_parent ON tasks(json_extract(body,'$.parentId')) WHERE json_extract(body,'$.parentId') IS NOT NULL;
  CREATE INDEX IF NOT EXISTS pending_alarm ON tasks(json_extract(body,'$.alarms[0]')) WHERE json_extract(body,'$.state')='open';
+ CREATE INDEX IF NOT EXISTS assignment_deadline ON tasks(json_extract(body,'$.due'))
+   WHERE json_extract(body,'$.state')='open' AND json_extract(body,'$.kind')='待办';
  CREATE INDEX IF NOT EXISTS pending_deadline ON tasks(json_extract(body,'$.state'),json_extract(body,'$.due'))
    WHERE json_extract(body,'$.due')>'' AND (json_type(body,'$.learning') IS NOT NULL OR json_extract(body,'$.state')='inbox');
  CREATE TABLE IF NOT EXISTS seen (k TEXT PRIMARY KEY,created INTEGER NOT NULL);`)
@@ -269,6 +279,7 @@ export class Store {
     if (
       !old ||
       old.due !== t.due ||
+      isAssignment(old) !== isAssignment(t) ||
       old.state !== t.state ||
       old.reminders.join() !== t.reminders.join()
     )
@@ -401,8 +412,35 @@ export class Store {
     })
     return n
   }
+  deadlines(now, channel) {
+    const rows = this.db
+      .prepare(
+        `SELECT body FROM tasks WHERE json_extract(body,'$.state')='open'
+       AND json_extract(body,'$.kind')='待办'
+       AND (json_extract(body,'$.due')=? OR (json_extract(body,'$.due')>? AND json_extract(body,'$.due')<=?))
+       ORDER BY json_extract(body,'$.due')`,
+      )
+      .all(when(now).slice(0, 10), when(now), when(now + longestWarning * 60000))
+    const result = []
+    for (const row of rows) {
+      const task = JSON.parse(row.body)
+      const remaining = stamp(task.due) + (task.due.length === 10 ? 86400000 : 0) - now
+      const alert = deadlineAlert(task, remaining)
+      if (alert && !this.seen(channel + ':' + alert.key)) result.push({ task, alert })
+    }
+    return result.sort((a, b) => (a.alert.left || Infinity) - (b.alert.left || Infinity))
+  }
+  acknowledge(keys) {
+    const wanted = new Set(keys)
+    this.transaction(() => {
+      for (const { alert } of this.deadlines(Date.now(), 'read'))
+        if (wanted.has(alert.key)) this.mark('read:' + alert.key)
+    })
+  }
   tick(now, send) {
-    const batch = []
+    const urgent = this.deadlines(now, 'bell')
+    const batch = urgent.map(({ task }) => task)
+    const ids = new Set(batch.map((t) => t.id))
     const ready = this.db
       .prepare(
         "SELECT body FROM tasks WHERE json_extract(body,'$.state')='open' AND json_extract(body,'$.alarms[0]')<=?",
@@ -410,8 +448,9 @@ export class Store {
       .all(now)
     for (const row of ready) {
       const t = JSON.parse(row.body)
+      if (ids.has(t.id)) continue
       if (
-        !(t.deadlineOnly && stamp(t.due) < now) &&
+        !((t.deadlineOnly || isAssignment(t)) && stamp(t.due) <= now) &&
         !(['日程', '课程', '考试'].includes(t.kind) && stamp(t.due) < now - 600000)
       )
         batch.push(t)
@@ -420,9 +459,17 @@ export class Store {
         this.put(t)
       }
     }
-    if (batch.length && send(batch) !== false) {
+    if (
+      batch.length &&
+      send(
+        batch,
+        urgent.map(({ alert }) => alert),
+      ) !== false
+    ) {
       this.transaction(() => {
+        for (const { alert } of urgent) this.mark('bell:' + alert.key)
         for (const t of batch) {
+          if (!t.alarms?.some((a) => a <= now)) continue
           t.alarms = t.alarms.filter((a) => a > now)
           this.put(t)
         }
