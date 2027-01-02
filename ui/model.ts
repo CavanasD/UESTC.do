@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 import type { AppTools, Task, AppState, Lesson } from './types'
 import { date, when, dow, cn, shift, stamp } from '../src/dates.mjs'
+import { isAssignment, importanceOf, importanceNames } from '../src/attention.mjs'
 
 export const Campus = createContext<AppTools>(null)
 export const useCampus = () => useContext(Campus)
@@ -76,14 +77,14 @@ export const endOf = (t: Partial<Task>) =>
 export const timeSpan = (t: Partial<Task>) =>
   [clock(t.due), isFixed(t) && clock(endOf(t))].filter(Boolean).join('–')
 export function examRules(t: Partial<Task>) {
-  if (t.kind !== '考试' || !t.learning) return ''
+  if (!t.learning) return ''
   const { limitMinutes, singleAttempt } = t.learning
   return [limitMinutes && '限时 ' + limitMinutes + ' 分钟', singleAttempt && '仅 1 次作答']
     .filter(Boolean)
     .join(' · ')
 }
 export const displayKind = (t: Task) =>
-  t.deadlineOnly && t.kind === '考试' ? '线上考试' : t.examType || t.kind
+  isAssignment(t) ? '作业' : t.deadlineOnly && t.kind === '考试' ? '线上考试' : t.examType || t.kind
 export const shortTitle = (t: Task) =>
   t.title.replace(/\s*·\s*(期末考试|期中考试|考试|补缓考)$/, '')
 export const examLabel = (t: Task) =>
@@ -138,6 +139,9 @@ export function matches(t: Task, query: string) {
       t.title,
       t.course,
       t.place,
+      t.seat && '座位 ' + t.seat,
+      displayKind(t),
+      importanceNames[importanceOf(t)],
       t.notes,
       t.kind,
       t.examType,

@@ -70,14 +70,15 @@ export function learningPage(site, input, now = Date.now()) {
       c.total <= 100000 &&
       c.done >= 0 &&
       c.done <= c.total
-    if (!good && !ends) continue
+    const list = courseList(site, c.list)
+    if (!good && !ends && !list) continue
     const schoolYear = name.match(/^(20\d\d)-20\d\d-([123])学期/)
     const term = schoolYear ? schoolYear[1] + '-' + schoolYear[2] : termOf(ends || date(now))
     const key = courseKey(site, name, term)
     courses.set(key, {
       name,
       term,
-      list: courseList(site, c.list),
+      list,
       done: good ? c.done : null,
       total: good ? c.total : null,
       ends,
@@ -93,20 +94,19 @@ export function learningPage(site, input, now = Date.now()) {
     const label = clean(x.label)
     const course = clean(x.course, 80) || fallback
     const due = deadline(x.due, now)
-    const kind = x.kind === '考试' ? '考试' : '待办'
+    // Keep the platform category for stable IDs when an old exam list is
+    // re-read. The list supplies a submission deadline, not an exam sitting.
+    const sourceKind = x.kind === '考试' ? '考试' : '待办'
     const limitMinutes =
-      kind === '考试' &&
-      Number.isInteger(x.limitMinutes) &&
-      x.limitMinutes >= 1 &&
-      x.limitMinutes <= 480
+      Number.isInteger(x.limitMinutes) && x.limitMinutes >= 1 && x.limitMinutes <= 480
         ? x.limitMinutes
         : undefined
-    const singleAttempt = (kind === '考试' && x.singleAttempt === true) || undefined
+    const singleAttempt = x.singleAttempt === true || undefined
     const summaryOnly = !!(x.summaryOnly === true && (limitMinutes || singleAttempt))
     if (!due && !label && !summaryOnly) continue
     const term = termOf(due || date(now))
-    const identity = digest([site, normalized(course), normalized(title), kind].join('|'))
-    const mirror = mirrorKey(site, { course, title, kind, due })
+    const identity = digest([site, normalized(course), normalized(title), sourceKind].join('|'))
+    const mirror = mirrorKey(site, { course, title, kind: sourceKind, due })
     const series = mirrors.get(mirror) || 'study:' + digest([identity, term].join('|'))
     if (mirror) mirrors.set(mirror, series)
     if (!dates.has(series)) dates.set(series, new Set())
@@ -115,7 +115,8 @@ export function learningPage(site, input, now = Date.now()) {
       series,
       identity,
       mirror,
-      kind,
+      kind: '待办',
+      sourceKind,
       summaryOnly,
       limitMinutes,
       singleAttempt,

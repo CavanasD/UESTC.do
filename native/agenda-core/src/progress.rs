@@ -31,7 +31,7 @@ static LATE: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap()
 });
 static CLOSED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"已(过期|截止|结束|关闭|逾期|失效)|错过|已超时|(?i:^expired$|^closed$)").unwrap()
+    Regex::new(r"已(过期|截止|结束|关闭|逾期|失效)|截止时间已过|已过(?:提交)?截止时间|错过|已超时|(?i:^expired$|^closed$)").unwrap()
 });
 static REOPEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new("打回|退回|重新开放|重做中|需要重交|待重交|重新提交中|待修改|重新发布|待重做")

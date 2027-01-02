@@ -59,6 +59,8 @@ export type Task = {
   completedAt?: number
   sent?: number
   important?: boolean
+  importance?: number
+  assignment?: boolean
   minutes?: number
   decision?: Decision
   suggestion?: Proposal
@@ -125,6 +127,7 @@ export type AppState = {
     routine: { start: number; end: number; target: number; session: number; transit: number }
   }
   tasks: Task[]
+  deadlines: { id: string; key: string; stage: number; left: number }[]
   lessons: Task[]
   plan: Record<string, Plan> | null
   weq: {

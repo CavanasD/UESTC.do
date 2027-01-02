@@ -39,6 +39,7 @@ import {
 import { Header, Empty, Tabs, Button, Select, Arrows, Popup, Spinner } from '../components/controls'
 import { Grades } from './Grades'
 import { CourseAlerts } from '../components/CourseAlerts'
+import { Priority, Venue, Seat } from '../components/TaskBadges'
 import type { Lesson, Task } from '../types'
 
 function Exams({ term }: { term: string }) {
@@ -56,15 +57,17 @@ function Exams({ term }: { term: string }) {
             : term === s.timetable.current),
     )
     .sort((a, b) => Number(isActive(s, b)) - Number(isActive(s, a)) || ordered(a, b))
-  const types = ['全部', '期末考试', '期中考试', '补缓考', '线上考试']
+  const types = ['全部', '期末考试', '期中考试', '补缓考']
+  if (exams.some((t) => t.deadlineOnly)) types.push('线上考试')
   const test = (t: Task, type: string) =>
     type === '全部' || (type === '线上考试' ? t.deadlineOnly : t.examType === type)
-  const list = exams.filter((t) => test(t, filter))
+  const selected = types.includes(filter) ? filter : '全部'
+  const list = exams.filter((t) => test(t, selected))
   return (
     <div className="exam-view main-scroll">
       <div className="line-tabs">
         {types.map((n) => (
-          <button key={n} aria-pressed={n === filter} onClick={() => set(n)}>
+          <button key={n} aria-pressed={n === selected} onClick={() => set(n)}>
             {n}
             <span>{exams.filter((t) => test(t, n)).length}</span>
           </button>
@@ -82,7 +85,10 @@ function Exams({ term }: { term: string }) {
           {list.map((t) => (
             <button key={t.id} onClick={() => edit(t)} className={isActive(s, t) ? '' : 'past'}>
               <div>
-                <strong>{shortTitle(t)}</strong>
+                <div className="exam-name">
+                  <strong>{shortTitle(t)}</strong>
+                  {isActive(s, t) && <Priority task={t} />}
+                </div>
                 <small title={examRules(t) || undefined}>
                   {t.deadlineOnly ? t.source : t.examType || '考试'}
                 </small>
@@ -94,8 +100,8 @@ function Exams({ term }: { term: string }) {
                   {t.deadlineOnly && t.due ? ' 截止' : ''}
                 </small>
               </div>
-              <span>{t.place || (t.deadlineOnly ? '线上' : '—')}</span>
-              <span>{t.seat || '—'}</span>
+              {t.place ? <Venue place={t.place} /> : <span>{t.deadlineOnly ? '线上' : '—'}</span>}
+              {t.seat ? <Seat seat={t.seat} /> : <span>—</span>}
               <span className={isActive(s, t) ? 'accent' : ''}>
                 {isActive(s, t) ? (t.due ? '待考' : '待确认') : labels[stateOf(s, t)]}
               </span>
