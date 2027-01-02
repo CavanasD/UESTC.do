@@ -4,7 +4,10 @@ import { campusCourses, campusHome, campusPageURL } from './campus-links.mjs'
 // Both browser engines wait for two identical list snapshots after an SPA
 // navigation. No login or callback address leaves the browser adapter.
 export function campusPages(identity, signal, source) {
+  let closed = false
   const close = () => {
+    if (closed) return
+    closed = true
     signal.removeEventListener('abort', close)
     source.close()
   }
@@ -13,7 +16,7 @@ export function campusPages(identity, signal, source) {
     const end = Date.now() + ms
     let last = '',
       loginSince = 0
-    while (!signal.aborted && Date.now() < end) {
+    while (!closed && Date.now() < end) {
       await wait(340, undefined, { signal })
       const page = await source.capture()
       if (page === 'identity') {
@@ -33,7 +36,7 @@ export function campusPages(identity, signal, source) {
     return null
   }
   const read = async (url) => {
-    if (signal.aborted || !url || campusPageURL(url) !== url) return null
+    if (closed || signal.aborted || !url || campusPageURL(url) !== url) return null
     if (!(await source.load(url)) || signal.aborted) return null
     let value = await snapshot('', 18000)
     if (!value || value.login) return value
