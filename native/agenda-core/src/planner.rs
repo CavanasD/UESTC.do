@@ -24,6 +24,8 @@ pub struct Plan {
     pub reason: &'static str,
     pub conflict: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub course_ends: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub conflict_with: Option<String>,
     pub slack: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -72,6 +74,16 @@ fn lifecycle(t: &Task, now: NaiveDateTime, passed: bool) -> &'static str {
         _ if !busy(t) && time::read(&t.due).is_some_and(|x| x < now) => "overdue",
         _ => "open",
     }
+}
+
+// The course catalogue can close before the assessment list. The catalogue
+// date is a scheduling preference, never proof of expiry or submission.
+fn early_close(t: &Task, state: &str) -> Option<String> {
+    if !t.deadline_only || state != "open" || t.course_ends.len() != 10 {
+        return None;
+    }
+    let last = time::read(&t.course_ends)?.date();
+    (last < time::read(&t.due)?.date()).then(|| t.course_ends.clone())
 }
 
 fn rank(t: &Task, state: &str, delta: i64, fixed: bool) -> (i32, &'static str) {
@@ -136,8 +148,14 @@ fn jobs(
         if plan.reserved >= estimate {
             continue;
         }
+        let earlier = plan
+            .course_ends
+            .as_deref()
+            .and_then(time::read)
+            .map(|d| (d.date().and_time(NaiveTime::MIN) - zero).num_minutes())
+            .filter(|&d| d > minute && d <= HORIZON);
         let deadline = match time::read(&t.due).map(|d| (d - zero).num_minutes()) {
-            Some(d) if d >= minute && d <= HORIZON => d,
+            Some(d) if d >= minute && (d <= HORIZON || earlier.is_some()) => d,
             // A makeup is actionable, but the original cut-off is no longer a deadline.
             // Give it a planning window only. Never invent a displayed due date.
             _ if plan.state == "late" => minute + 1440,
@@ -152,6 +170,7 @@ fn jobs(
         jobs.push(Job {
             id: i,
             deadline,
+            preferred: earlier.unwrap_or(deadline),
             minutes,
             atomic,
             value,
@@ -213,9 +232,14 @@ pub fn arrange(tasks: &[Task], now: NaiveDateTime, routine: Routine) -> Vec<Plan
                 *booked.entry(t.parent_id.as_str()).or_insert(0) += end - start;
             }
         }
-        let (priority, reason) = rank(t, state, delta, range.is_some());
+        let (priority, mut reason) = rank(t, state, delta, range.is_some());
+        let course_ends = early_close(t, state);
+        if course_ends.is_some() && delta > DAY {
+            reason = "结课早于截止";
+        }
         result.push(Plan {
             id: t.id.clone(),
+            course_ends,
             sequence: if busy(t) {
                 None
             } else {
@@ -242,6 +266,9 @@ pub fn arrange(tasks: &[Task], now: NaiveDateTime, routine: Routine) -> Vec<Plan
     // All tasks with the same deadline share the same slack; UUID order must
     // never determine which one is warned about a shortage.
     for set in work.chunk_by(|a, b| a.deadline == b.deadline) {
+        if set[0].deadline > HORIZON {
+            break;
+        }
         demand += set.iter().map(|j| j.minutes).sum::<i64>();
         let slack = supply.before(set[0].deadline).0 - demand;
         for j in set {
@@ -269,6 +296,10 @@ pub fn arrange(tasks: &[Task], now: NaiveDateTime, routine: Routine) -> Vec<Plan
     for j in work {
         let p = &mut result[j.id];
         if p.unscheduled > 0 {
+            if j.preferred < j.deadline && j.deadline > HORIZON {
+                p.reason = "结课前空档不足";
+                continue;
+            }
             p.priority = p.priority.max(97);
             p.reason = if j.atomic {
                 "缺少连续空档"
