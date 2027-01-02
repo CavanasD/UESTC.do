@@ -154,11 +154,7 @@ function Grid({
                 <b>{Number(d.slice(-2))}</b>
               </div>
               {periods.map((p, k) => (
-                <span
-                  key={p}
-                  style={{ gridColumn: 1, gridRow: k + 2 }}
-                  className={k === 4 || k === 8 ? 'break' : ''}
-                />
+                <span key={p} style={{ gridColumn: 1, gridRow: k + 2 }} />
               ))}
               {slots.map((l, j) => {
                 const peers = slots.filter(

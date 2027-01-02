@@ -34,7 +34,7 @@ import { timeFrame } from './frame'
 import { Button } from '../components/controls'
 
 function Place({ text }: { text: string }) {
-  const room = /^(.*[楼馆区座])\s*([A-Za-z]?\d{2,4}(?:-[A-Za-z0-9]+)?)$/.exec(text)
+  const room = /^(.*(?:[楼馆区座]|中心))\s*([A-Za-z]?\d{2,4}(?:-[A-Za-z0-9]+)?)$/.exec(text)
   if (!room) return <small>{text}</small>
   return (
     <small className="room">
@@ -72,6 +72,11 @@ function Block({
   const sameTime = !stack || stack.every((x) => x.due === t.due)
   const fixed = isFixed(t)
   const focus = !!t.focusFor
+  // Two lines fit a name and room. Add the time range when a third fits.
+  const room = !focus && t.place
+  const detail = focus ? '建议专注' : !label.includes(t.course) && t.course
+  const threeLines = height >= 48
+  const twoLines = long && !crowded
   const ongoing = t.due.slice(0, 10) < day
   const done = (stack || [t]).every((x) => isDone(s, x) || isPast(s, x))
   const mark = !stack
@@ -148,17 +153,13 @@ function Block({
         </strong>
         {!long && !crowded && sameTime && <time>{ongoing ? '续' : clock(t.due)}</time>}
       </span>
-      {long && !crowded && (
+      {twoLines && (threeLines || !room) && (
         <time>
           {ongoing ? '接上日' : clock(t.due)}–{end.slice(0, 10) === day ? clock(end) : '次日'}
         </time>
       )}
-      {height >= (crowded ? 60 : 52) &&
-        (t.place && !focus ? (
-          <Place text={t.place} />
-        ) : (
-          <small>{focus ? '建议专注' : !label.includes(t.course) && t.course}</small>
-        ))}
+      {room && (twoLines || threeLines) && <Place text={room} />}
+      {!room && threeLines && detail && <small>{detail}</small>}
       {resizable && <i className="stretch" aria-hidden="true" title="调整结束时间" />}
     </button>
   )
