@@ -25,16 +25,14 @@ import {
   stateOf,
   endOf,
   isFixed,
-  retime,
   isDone,
   isPast,
 } from '../model'
-import { stamp } from '../../src/dates.mjs'
-import { columns, rect, slices, slot, type Layout } from './layout'
+import { useTimeGrid } from './useTimeGrid'
+import { columns, slices, slot, type Layout } from './layout'
 import { timeFrame } from './frame'
 import { Button } from '../components/controls'
 
-type Drag = { index: number; start: number; end: number; task?: Task; resize?: boolean }
 function Place({ text }: { text: string }) {
   const room = /^(.*[楼馆区座])\s*([A-Za-z]?\d{2,4}(?:-[A-Za-z0-9]+)?)$/.exec(text)
   if (!room) return <small>{text}</small>
@@ -178,20 +176,10 @@ export function Timeline({
   target: CalendarTarget | null
   jump: number
 }) {
-  const { s, now, day, pick, edit, run } = useCampus()
+  const { s, now, day } = useCampus()
   const { zoom } = s.preferences
   const peek = usePeek()
-  const scroller = useRef<HTMLDivElement>(null),
-    grid = useRef<HTMLDivElement>(null)
-  const gesture = useRef<{
-    x: number
-    y: number
-    id: number
-    drag: Drag
-    threshold: boolean
-    delta: number
-  }>(null)
-  const [preview, draw] = useState<Drag>(null)
+  const scroller = useRef<HTMLDivElement>(null)
   const [outside, hint] = useState({ top: 0, bottom: 0, first: 0, last: 0 })
   const [frame, fit] = useState({ scale: zoom || 56, top: 0 })
   const { scale } = frame
@@ -261,97 +249,7 @@ export function Timeline({
   useEffect(() => {
     if (jump && isCurrent) scroll(current, true, 0.38)
   }, [jump])
-  const begin = (e: PointerEvent, t?: Task, resize = false) => {
-    if (e.button !== 0 || !e.isPrimary || document.querySelector('.event-info')) return
-    const el = grid.current,
-      box = el.getBoundingClientRect()
-    const a = rect(dates, e.clientX, e.clientY, box, scale)
-    const start = t ? minutesOf(t.due) : a.minute
-    const len = t && isFixed(t) ? (stamp(endOf(t)) - stamp(t.due)) / 60000 : t ? 25 : 60
-    if (t && (t.due.slice(0, 10) !== dates[a.index] || len > 1440)) return
-    gesture.current = {
-      x: e.clientX,
-      y: e.clientY,
-      id: e.pointerId,
-      threshold: false,
-      delta: a.minute - start,
-      drag: { index: a.index, start, end: start + len, task: t, resize },
-    }
-  }
-  const previewAt = (e: PointerEvent) => {
-    const g = gesture.current
-    const a = rect(dates, e.clientX, e.clientY, grid.current.getBoundingClientRect(), scale)
-    const { start, end, task } = g.drag
-    if (g.drag.resize) {
-      const box = grid.current.getBoundingClientRect()
-      const last = e.clientY >= box.bottom - scale / 8 ? 1440 : a.minute
-      return { ...g.drag, end: Math.max(start + 15, last) }
-    }
-    const len = end - start
-    const m = Math.max(0, Math.min(a.minute - g.delta, 1440 - len))
-    return task
-      ? { index: a.index, start: m, end: m + len, task }
-      : {
-          index: g.drag.index,
-          start: Math.min(start, a.minute),
-          end: Math.max(start + 15, a.minute),
-        }
-  }
-  const change = (e: PointerEvent) => {
-    const g = gesture.current
-    if (!g || g.id !== e.pointerId) return
-    if (!g.threshold) {
-      if (Math.hypot(g.x - e.clientX, g.y - e.clientY) < 6) return
-      g.threshold = true
-      grid.current.setPointerCapture(e.pointerId)
-    }
-    const el = scroller.current,
-      box = el.getBoundingClientRect()
-    if (e.clientY < box.top + 22) el.scrollTop -= 14
-    if (e.clientY > box.bottom - 22) el.scrollTop += 14
-    draw(previewAt(e))
-  }
-  const cancel = () => {
-    gesture.current = null
-    draw(null)
-  }
-  const finish = (e: PointerEvent) => {
-    const g = gesture.current
-    if (!g || g.id !== e.pointerId) return
-    const { index, start, end, task, resize } = g.threshold ? previewAt(e) : g.drag
-    cancel()
-    if (!g.threshold && task) return
-    const date = dates[index],
-      due = slot(date, start)
-    pick(date)
-    if (task) {
-      if (resize && slot(date, end) !== endOf(task))
-        void run('save', { data: { ...task, ends: slot(date, end) } }, '时长已更新', true).catch(
-          () => {},
-        )
-      else if (due !== task.due)
-        void run('save', { data: retime(task, due) }, '时间已更新', true).catch(() => {})
-    } else edit({ due, ends: slot(date, Math.min(end, 1440)), kind: '日程' })
-  }
-  useEffect(() => {
-    const leave = () => cancel()
-    const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && gesture.current) {
-        e.preventDefault()
-        cancel()
-      }
-    }
-    window.addEventListener('keydown', escape)
-    window.addEventListener('pointerup', leave)
-    window.addEventListener('blur', leave)
-    window.addEventListener('pointercancel', leave)
-    return () => {
-      window.removeEventListener('keydown', escape)
-      window.removeEventListener('pointerup', leave)
-      window.removeEventListener('blur', leave)
-      window.removeEventListener('pointercancel', leave)
-    }
-  }, [])
+  const { bind, begin, cursor, preview } = useTimeGrid(dates, jump, scale, scroller, scroll)
   const hrs = Array.from({ length: 24 }, (_, i) => i)
   return (
     <div
@@ -420,14 +318,19 @@ export function Timeline({
               className={
                 'time-grid' + (preview ? ' dragging' : '') + (preview?.resize ? ' resizing' : '')
               }
-              ref={grid}
-              onPointerDown={(e) => begin(e)}
-              onPointerMove={change}
-              onPointerUp={finish}
-              onPointerCancel={cancel}
+              {...bind}
             >
               {col.map(({ day: d, spans }, i) => (
                 <div key={d} className={'time-col' + (d === today ? ' today' : '')} data-day={d}>
+                  {cursor?.day === d && (
+                    <div
+                      className={'time-cursor' + (cursor.start === 0 ? ' midnight' : '')}
+                      style={{ top: (cursor.start * scale) / 60 }}
+                      role="status"
+                    >
+                      <time>{clock(slot(d, cursor.start))}</time>
+                    </div>
+                  )}
                   {spans.map((l) => (
                     <Block
                       key={l.task.id}
