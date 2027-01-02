@@ -17,6 +17,7 @@ private let hiddenWeChatCode = String(decoding: Data(base64Encoded: "/*WECHAT*/"
 private let transcriptCode = String(decoding: Data(base64Encoded: "/*TRANSCRIPT*/")!, as: UTF8.self)
 private let semesterGradesCode = String(decoding: Data(base64Encoded: "/*SEMESTER_GRADES*/")!, as: UTF8.self)
 private let gradeDetailCode = String(decoding: Data(base64Encoded: "/*GRADE_DETAIL*/")!, as: UTF8.self)
+private let catalogCode = String(decoding: Data(base64Encoded: "/*CATALOG*/")!, as: UTF8.self)
 private let fillCode = String(decoding: Data(base64Encoded: "/*FILL*/")!, as: UTF8.self)
 private let ephemeral = CommandLine.arguments.contains("--temporary")
 private let dataStore: WKWebsiteDataStore = {
@@ -519,15 +520,15 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
       #endif
       w.load(URLRequest(url: home))
       ready(w, 90, reply)
-    case "transcript", "semesterGrades", "gradeDetail":
+    case "transcript", "semesterGrades", "gradeDetail", "catalog":
       #if SCHOOL_TEST
         if fixture != nil { reply(false); return }
       #endif
       guard let w = worker, safe(w.url), w.url?.host == school,
         w.url?.path.hasPrefix("/eams/") == true, bgCode == 200, !w.isLoading
       else { reply(false); return }
-      var query = transcriptCode
-      if op != "transcript" {
+      var query = op == "catalog" ? catalogCode : transcriptCode
+      if op == "semesterGrades" || op == "gradeDetail" {
         let detail = op == "gradeDetail"
         let pattern = detail ? "^[0-9]{1,15}$" : "^20[0-9]{2}-[123]$"
         guard let key = input["key"] as? String, key.utf8.count <= 15,
@@ -537,7 +538,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
           .replacingOccurrences(of: "__GRADE_KEY__", with: key)
       }
       w.callAsyncJavaScript("return await " + query, arguments: [:], in: nil,
-        in: .defaultClient) { result in
+        in: op == "catalog" ? .page : .defaultClient) { result in
         if w === self.worker, case .success(let value) = result { reply(value) }
         else { reply(false) }
       }

@@ -8,6 +8,7 @@ import { Vault } from './vault/index.mjs'
 import { School } from './school.mjs'
 import { ElectronSchool } from './school-electron.mjs'
 import { Academic } from './academic.mjs'
+import { CourseService } from './course/service.mjs'
 import { WeQ } from './weq.mjs'
 import { Portals } from './portal.mjs'
 import { campusMooc } from './learning/campus-links.mjs'
@@ -22,7 +23,7 @@ import { readCollege } from './notices/view.mjs'
 import { linkExamNotices } from './notices/match.mjs'
 import { scheduleState, calendarLessons } from './course-cache.mjs'
 import { integration } from './integrations.mjs'
-import { seedDemo, demoGrades } from './demo.mjs'
+import { seedDemo, demoGrades, demoCatalog } from './demo.mjs'
 import { Organizer } from './ai/organizer.mjs'
 import { reserve, routineFrom, standardRoutine } from './planning.mjs'
 import { date } from './dates.mjs'
@@ -59,7 +60,8 @@ export class Workspace {
     }
     this.timers = []
     this.schoolEvent = ''
-    this.engine = new Engine(binary(binaryName))
+    const engineFile = () => binary(binaryName)
+    this.engine = new Engine(engineFile)
     const db = (this.db = new Store(
       demo ? ':memory:' : join(profiles.dir(), 'campus.sqlite'),
       this.engine,
@@ -109,6 +111,14 @@ export class Workspace {
       this.school,
       demo ? null : safeStorage,
     )
+    this.courses = new CourseService({
+      db,
+      academic: this.academic,
+      notify: this.notify,
+      changed: this.changed,
+      file: engineFile,
+      demo: demo ? () => demoCatalog(db.get('demoTerm')) : null,
+    })
     const campus = this.study.follows.get(campusMooc)
     campus.suspended = () => identity.busy
     // An interactive sign-in owns IDAS until the target service accepts it.
@@ -223,6 +233,7 @@ export class Workspace {
       browser: this.browser.state(),
       sites: Object.fromEntries(Object.keys(portals).map((n) => [n, db.get('import:' + n)])),
       timetable: scheduleState(db, tasks),
+      courses: this.courses.status(),
       semester: academic.status().semester,
       academic: { ...academic.status(), event: this.schoolEvent },
     }
@@ -326,6 +337,7 @@ export class Workspace {
     this.timers.push(
       setInterval(() => void this.tick(), 15000),
       setInterval(() => void this.academic.sync(), 60000),
+      setInterval(() => this.courses.autoRefresh(), 60000),
       setInterval(() => void this.study.refresh(), 10 * 60000),
       setInterval(() => void this.notices.refresh(), 3600000),
       setInterval(() => void this.update(), 6 * 3600000),
@@ -343,6 +355,7 @@ export class Workspace {
     this.study.close()
     this.organizer.close()
     this.weq.stop()
+    this.courses.close()
     this.academic.stop()
     this.school.onEvent = this.school.onAuthorized = null
     this.school.close()
@@ -355,6 +368,7 @@ export class Workspace {
     this.signingOut = true
     try {
       this.academic.reset()
+      this.courses.clear()
       this.schoolEvent = ''
       await Promise.all([this.study.clear(campusMooc), this.school.send('clear')])
     } finally {
@@ -420,6 +434,12 @@ export class Workspace {
         db.set('preferences', prefs)
         return prefs
       }
+      case 'courseRefresh':
+        return this.courses.refresh()
+      case 'courseCatalog':
+        return this.courses.state(x.term)
+      case 'courseWish':
+        return this.courses.wish(x)
       case 'grades': {
         const { term, scope = 'term', force } = typeof x === 'string' ? { term: x } : x
         const { academic } = this

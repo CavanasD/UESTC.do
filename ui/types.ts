@@ -127,6 +127,83 @@ export type AIConfig = {
   hasKey?: boolean
   busy?: boolean
 }
+export type CourseSeats = {
+  sc: number
+  lc: number
+  coc: number
+  ac: number
+  bc: number
+  cc: number
+}
+export type CourseArrange = {
+  weekDay: number
+  startUnit: number
+  endUnit: number
+  weekStateText: string
+  rooms: string
+}
+export type CourseCandidate = {
+  id: number
+  profileId: number
+  profileName: string
+  no: string
+  name: string
+  code: string
+  credits: number
+  courseTypeName: string
+  teachers: string
+  campus: string
+  remark: string
+  examArrange: string
+  scheduled: boolean
+  period?: number | null
+  weekHour?: number | null
+  startWeek?: number | null
+  endWeek?: number | null
+  revertCount?: number | null
+  withdrawable: boolean
+  crossCollege: boolean
+  isRestudy: boolean
+  elected: boolean
+  weight?: number | null
+  seats?: CourseSeats | null
+  arrange: CourseArrange[]
+  remaining: number | null
+  full: boolean
+  conflict: boolean
+  conflictsWith?: string[]
+  wished: boolean
+  wishPriority?: number | null
+  places: string
+}
+export type CourseWish = {
+  id: string
+  lessonId?: number | null
+  profileId?: number | null
+  code: string
+  name: string
+  teachers: string
+  campus: string
+  priority: number
+  note: string
+  addedAt: number
+  found: boolean
+  available: boolean
+  full: boolean
+  remaining: number | null
+  elected: boolean
+  lessonCount: number
+  best?: CourseCandidate | null
+}
+export type CourseState = {
+  term: string
+  open: boolean
+  problem: string
+  courses: CourseCandidate[]
+  wishlist: CourseWish[]
+  stats: Record<string, number>
+}
+
 export type AppState = {
   epoch: string
   platform: 'darwin' | 'linux' | 'win32'
@@ -224,6 +301,7 @@ export type AppState = {
     starts: Record<string, string>
   }
   semester: string
+  courses: { at: number; busy: boolean; revision: number; terms: string[] }
   updateUrl: string
 }
 export type Run = (name: string, x?: any, message?: string, undo?: boolean) => Promise<any>

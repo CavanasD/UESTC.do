@@ -1,14 +1,5 @@
 import { useState, useMemo, useEffect, type CSSProperties } from 'react'
-import {
-  CalendarDays,
-  GraduationCap,
-  RefreshCw,
-  LogIn,
-  Settings2,
-  ArrowUpRight,
-  BookOpen,
-  NotebookPen,
-} from 'lucide-react'
+import { CalendarDays, GraduationCap, RefreshCw, LogIn, Settings2, NotebookPen } from 'lucide-react'
 import {
   validMonday,
   validTerm,
@@ -40,6 +31,7 @@ import { Header, Empty, Tabs, Button, Select, Arrows, Popup, Spinner } from '../
 import { Grades, GradeRange } from './Grades'
 import { CourseAlerts } from '../components/CourseAlerts'
 import { Priority, Venue, Seat } from '../components/TaskBadges'
+import { Selection } from './Selection'
 import type { Lesson, Task } from '../types'
 
 function Exams({ term }: { term: string }) {
@@ -191,6 +183,7 @@ function Grid({
     </div>
   )
 }
+
 export function Courses() {
   const { s, run, now, edit, goto } = useCampus()
   const tm = s.timetable,
@@ -232,6 +225,7 @@ export function Courses() {
         tm.current,
         term,
         ...tm.terms,
+        ...(tab === '选课' ? s.courses.terms : []),
         ...(s.academic.gradeTerms || []),
         ...Object.keys(tm.courses),
         ...years,
@@ -246,7 +240,17 @@ export function Courses() {
           string,
         ],
     )
-  }, [term, tm.terms, tm.courses, tm.current, s.academic.gradeTerms, s.demo, today])
+  }, [
+    term,
+    tm.terms,
+    tm.courses,
+    tm.current,
+    tab,
+    s.courses.terms,
+    s.academic.gradeTerms,
+    s.demo,
+    today,
+  ])
   const view = async (key: string, force = false) => {
     if (key !== term) setRange('')
     load(true)
@@ -280,7 +284,13 @@ export function Courses() {
             termOf(t.due || today) === term,
         )
       : []
+  const refreshing =
+    busy ||
+    s.academic.busy ||
+    (tab === '成绩' && readingGrades) ||
+    (tab === '选课' && s.courses.busy)
   const update = () => {
+    if (tab === '选课' && (s.demo || college)) return run('courseRefresh')
     if (!college) return run('loginAcademic')
     if (tab === '成绩') return refreshGrades((n) => n + 1)
     return tab === '课程' ? view(term, true) : run('syncAcademic')
@@ -289,27 +299,25 @@ export function Courses() {
     <>
       <Header
         title={tab === '课程' ? '课表' : tab}
-        create={tab !== '成绩'}
+        create={tab !== '成绩' && tab !== '选课'}
         syncAction={
           <Button
             label={
-              college
-                ? '刷新教务'
+              college || s.demo
+                ? tab === '选课'
+                  ? '刷新选课'
+                  : '刷新教务'
                 : s.academic.verification
                   ? '继续浏览器验证'
                   : s.academic.enabled
                     ? '重新登录教务'
                     : '连接成电教务'
             }
-            disabled={busy || s.academic.busy || (tab === '成绩' && readingGrades)}
+            disabled={refreshing}
             onClick={update}
           >
-            {college || busy || s.academic.busy ? (
-              <RefreshCw
-                className={
-                  busy || s.academic.busy || (tab === '成绩' && readingGrades) ? 'spin' : ''
-                }
-              />
+            {college || s.demo || refreshing ? (
+              <RefreshCw className={refreshing ? 'spin' : ''} />
             ) : (
               <LogIn className={s.academic.enabled ? 'accent' : ''} />
             )}
@@ -392,29 +400,7 @@ export function Courses() {
         ) : tab === '考试' ? (
           <Exams term={term} />
         ) : tab === '选课' ? (
-          <div className="main-scroll course-log">
-            <div className="subhead">
-              <h3>选课动态</h3>
-              {!s.demo && (
-                <button className="link" onClick={() => run('portal', '成电教务')}>
-                  进入教务 <ArrowUpRight size={14} />
-                </button>
-              )}
-            </div>
-            {elections.map((t) => (
-              <button className="log-item" onClick={() => edit(t)} key={t.id}>
-                {t.title}
-                <time>{t.due?.replace('T', ' ')}</time>
-              </button>
-            ))}
-            {!elections.length && (
-              <Empty icon={<BookOpen />}>
-                {term === tm.current && s.academic.selectionClosed
-                  ? '当前轮次已关闭'
-                  : '暂无选课安排'}
-              </Empty>
-            )}
-          </div>
+          <Selection key={term} term={term} college={s.demo || college} elections={elections} />
         ) : busy && !table ? (
           <Empty icon={<Spinner />}>正在读取课表</Empty>
         ) : !table ? (

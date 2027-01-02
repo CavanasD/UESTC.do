@@ -196,8 +196,56 @@
 .exam-table small {
   margin-top: 3px;
 }
-.course-log .subhead {
-  margin: 14px 0;
+.course-pick {
+  padding: 16px var(--pad) 42px;
+  display: flex;
+  flex-direction: column;
+}
+#root:has(.deadline-island) .course-pick {
+  padding-bottom: 104px;
+}
+.course-pick > *:not(.empty) {
+  flex: none;
+}
+.course-pick .subhead {
+  justify-content: flex-start;
+  margin: 2px 0 10px;
+}
+.course-pick .link,
+.pick-row .quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pick-side .wish-add {
+  background: var(--active);
+  color: var(--accent);
+}
+.pick-side .wish-add:hover {
+  background: var(--action);
+  color: white;
+}
+.pick-row {
+  corner-shape: var(--curve, round);
+  transition: background 0.18s var(--ease);
+}
+.pick-row:hover {
+  background: var(--hover-light);
+}
+.pick-tags:empty {
+  display: none;
+}
+.pick-tags .tag.ok {
+  background: color-mix(in srgb, var(--green) 10%, var(--bg));
+}
+.pick-tags .tag.bad {
+  background: var(--danger-bg);
+}
+.pick-main strong {
+  overflow-wrap: anywhere;
+}
+.pick-side {
+  font-variant-numeric: tabular-nums;
 }
 .log-item {
   display: flex;
@@ -229,5 +277,118 @@
   }
   .week-pager {
     gap: 8px;
+  }
+}
+
+.course-pick .subhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.course-pick .subhead h3 {
+  margin: 0;
+}
+.course-pick .course-search {
+  margin-left: auto;
+  width: min(260px, 100%);
+  height: 30px;
+  border-radius: 8px;
+  padding: 0 10px;
+  background: var(--wash);
+  color: var(--fg);
+}
+.course-pick .pick-list,
+.course-pick .wish-list {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--wash);
+}
+.pick-row.open {
+  background: color-mix(in srgb, var(--accent) 10%, var(--wash));
+}
+.pick-row.full .pick-main > small {
+  color: var(--quiet);
+}
+.pick-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.pick-main strong {
+  font-size: 13px;
+}
+.pick-main small {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.pick-title small {
+  min-width: 0;
+}
+.pick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.pick-tags .tag {
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  background: var(--faint);
+  color: var(--muted);
+}
+.pick-tags .tag.ok,
+.pick-side .ok {
+  color: var(--green);
+}
+.pick-tags .tag.bad,
+.pick-side .bad {
+  color: var(--alert);
+}
+.pick-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  font-size: 12px;
+}
+.pick-side button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  border-radius: 7px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  .pick-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .pick-side {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .course-pick .course-search {
+    margin-left: 0;
+    width: 100%;
   }
 }

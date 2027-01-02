@@ -193,3 +193,27 @@ export function seedDemo(db) {
       seat: '16',
     })
 }
+
+export function demoCatalog(semester) {
+  const title = '通识选修'
+  return {
+    status: 'ok',
+    platforms: [{ id: 1, title, semester }],
+    lessons: [
+      ['工业设计导论', '何老师', 3, 2, 38, '品学楼 A203'],
+      ['摄影与视觉表达', '李老师', 1, 1, 26, '立人楼 B106'],
+      ['现代音乐赏析', '陈老师', 4, 5, 40, '品学楼 C403'],
+    ].map(([name, teachers, weekDay, startUnit, sc, rooms], i) => ({
+      id: i + 1,
+      name,
+      teachers,
+      campus: '清水河',
+      code: 'GE20' + i,
+      profileId: 1,
+      profileName: title,
+      credits: 2,
+      seats: { sc, lc: 40 },
+      arrange: [{ weekDay, startUnit, endUnit: startUnit + 1, weekStateText: '1–16 周', rooms }],
+    })),
+  }
+}

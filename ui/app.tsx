@@ -310,6 +310,7 @@ function App() {
         if (
           ![
             'grades',
+            'courseCatalog',
             'gradeDetail',
             'gradeWeights',
             'models',
