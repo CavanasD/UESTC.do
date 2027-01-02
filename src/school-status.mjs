@@ -67,3 +67,20 @@ function waitForDashboard(read) {
   })
 }
 export const identityCode = '(' + waitForDashboard.toString() + ')(' + pageStatus.toString() + ')'
+
+// IDAS creates a second WeChat widget in its hidden layout. Only start
+// authentication for the one that is on screen. Unknown frames pass through.
+function hiddenWeChatFrame() {
+  try {
+    const box = window.frameElement
+    return !!(
+      box?.matches('.wx_box > iframe') &&
+      box.ownerDocument.location.origin === 'https://idas.uestc.edu.cn' &&
+      box.ownerDocument.location.pathname === '/authserver/login' &&
+      (!box.getClientRects().length || box.getBoundingClientRect().width === 0)
+    )
+  } catch {
+    return false
+  }
+}
+export const hiddenWeChatCode = '(' + hiddenWeChatFrame.toString() + ')()'

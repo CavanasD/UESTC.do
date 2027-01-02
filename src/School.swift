@@ -13,6 +13,7 @@ private let app = NSApplication.shared
 // The two desktop hosts use the same visible navigation labels.
 private let statusCode = String(decoding: Data(base64Encoded: "/*STATUS*/")!, as: UTF8.self)
 private let identityCode = String(decoding: Data(base64Encoded: "/*IDENTITY*/")!, as: UTF8.self)
+private let hiddenWeChatCode = String(decoding: Data(base64Encoded: "/*WECHAT*/")!, as: UTF8.self)
 private let ephemeral = CommandLine.arguments.contains("--temporary")
 private let dataStore: WKWebsiteDataStore = {
   if ephemeral { return .nonPersistent() }
@@ -72,7 +73,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
   }
   @objc func goHome() { startSignIn(home) }
   @objc func goAuth() { startSignIn(auth) }
-  func show(returnToApp: Bool) {
+  func show(returnToApp: Bool, authenticate: Bool) {
     self.returnToApp = self.returnToApp || returnToApp
     if let w = window {
       if browser?.isLoading == false && ((announced && returnToApp) || code >= 400 || failedLogin) {
@@ -80,7 +81,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
         fallback = false
         returnCount = 0
         retried = false
-        goHome()
+        startSignIn(authenticate ? auth : home)
       } else if announced {
         send(["event": "viewing"])
       }
@@ -139,7 +140,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
         return
       }
     #endif
-    goHome()
+    startSignIn(authenticate ? auth : home)
   }
   func windowWillClose(_ notification: Notification) {
     if !announced { send(["event": "closed"]) }
@@ -153,7 +154,22 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     _ web: WKWebView, decidePolicyFor action: WKNavigationAction,
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
-    if action.targetFrame?.isMainFrame == false {
+    if let frame = action.targetFrame, !frame.isMainFrame {
+      if let url = action.request.url, safe(url), url.host == identity,
+        url.path == "/authserver/combinedLogin.do" {
+        if web !== browser {
+          decisionHandler(.cancel)
+          return
+        }
+        web.evaluateJavaScript(hiddenWeChatCode, in: frame, in: .defaultClient) { result in
+          if case .success(let hidden) = result, hidden as? Bool == true {
+            decisionHandler(.cancel)
+          } else {
+            decisionHandler(.allow)
+          }
+        }
+        return
+      }
       decisionHandler(.allow)
       return
     }
@@ -328,7 +344,8 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
     case "notices":
       notices.read(input["list"] as? String, reply)
     case "login":
-      show(returnToApp: input["returnToApp"] as? Bool == true)
+      show(returnToApp: input["returnToApp"] as? Bool == true,
+        authenticate: input["authenticate"] as? Bool == true)
       reply()
     case "close":
       window?.close()
