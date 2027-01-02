@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
+  appendFileSync,
   createReadStream,
   existsSync,
   mkdirSync,
@@ -98,10 +99,14 @@ async function checksums() {
 switch (process.argv[2]) {
   case 'check':
     if (process.env.GITHUB_EVENT_NAME === 'push') {
-      assert.equal(process.env.GITHUB_REF, 'refs/tags/' + tag, '标签与 package.json 版本不符')
+      assert.equal(process.env.GITHUB_REF, 'refs/heads/main', '仅 main 可发布')
       assert(!version.includes('-dev.'), '开发版请使用手动构建')
-      execFileSync('git', ['merge-base', '--is-ancestor', 'HEAD', 'origin/main'])
+      const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
+      assert.equal(git('rev-parse', 'HEAD'), process.env.GITHUB_SHA)
+      assert.equal(git('rev-parse', 'origin/main'), process.env.GITHUB_SHA)
+      assert.equal(git('tag', '--list', tag), '', '版本标签已存在')
     }
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, 'tag=' + tag + '\n')
     console.log(tag)
     break
   case 'archive':

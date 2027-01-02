@@ -34,7 +34,7 @@ npm run demo
 
 ## 提交改动
 
-1. 从 `dev` 创建分支，外部贡献者请先 Fork。PR 的目标分支选 `dev`，维护者通过 `dev → main` 集成。
+1. 从 `dev` 创建分支，外部贡献者请先 Fork。PR 的目标分支选 `dev`。准备好发版后，维护者再将 `dev` 合入 `main`。
 2. 每次提交只解决一个问题。标题使用 `类型(范围): 简短说明`，例如 `fix(grades): 切换学期后等待成绩表更新`。
 3. 运行 `npm run typecheck` 和 `npm test`。界面改动请用 `npm run demo` 检查浅色、深色和窄窗口。涉及打包时运行 `npm run package` 与 `npm run smoke:release`。
 4. PR 写明做了什么、如何验证。界面改动可附演示数据截图，修复解析问题时请附最小复现样例。

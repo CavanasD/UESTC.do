@@ -9,16 +9,16 @@
 
 ## 演练
 
-在 [Desktop release](https://github.com/DevUESTCdo/UESTC.do/actions/workflows/release.yml) 选择 **Run workflow** 和目标分支。演练保留 7 天产物，分别提供 macOS DMG、Windows ZIP、Linux tar.gz，覆盖 x64 和 arm64。
+在同仓 `dev → main` 的 PR 上添加 `release-check` 标签，或在 [Desktop release](https://github.com/DevUESTCdo/UESTC.do/actions/workflows/release.yml) 选择 **Run workflow** 和目标分支。两种演练都只构建和验证，保留 7 天产物，分别提供 macOS DMG、Windows ZIP、Linux tar.gz，覆盖 x64 和 arm64。
 
 本机执行 `npm run package && npm run archive` 可打出当前平台的归档。用 `npm run --silent changelog` 预览完整日志，加 `-- --summary` 查看发布摘要。
 
-## 创建正式版草稿
+## 合入 main 即发布
 
-1. 在 `dev` 用 `npm version <版本号> --no-git-tag-version` 同步两个包文件，确认 Lithium 锁定版本，提交并合并到 `main`。
-2. 从最新的 `main` 创建匹配版本的标签，例如 `v0.3.0` 或 `v0.3.0-rc.1`。只推送该标签。
-3. 工作流校验版本与主分支历史，在六台对应架构的执行器上构建、启动并归档应用。核对产物后生成 `SHA256SUMS` 与 `CHANGELOG.md`，最后创建 Release 草稿。带预发布后缀的版本自动标记为预发布。
-4. 维护者核对文件名、校验值、安装体验和更新说明，确认签名与分发渠道后在 Releases 发布。macOS 当前使用临时签名，Windows 产物为便携包。
+1. 在 `dev` 用 `npm version <版本号> --no-git-tag-version` 同步两个包文件，确认 Lithium 锁定版本，提交并开 PR 到 `main`。
+2. 合并前核对演练产物、安装体验、签名与更新说明。macOS 当前使用临时签名，Windows 产物为便携包。
+3. 合并后，工作流核对主分支与版本，在对应架构的执行器上构建、启动并归档应用，生成 `SHA256SUMS` 与 `CHANGELOG.md`。所有检查都通过后，自动为这次合并创建版本标签并发布 Release。
+4. `alpha`、`beta`、`rc` 标为预发布。`dev` 版本只用来演练。任何已有标签都会阻止重复发布。
 
 自动日志从上一个可达的正式版标签开始。首版使用全部提交，合并提交和例行版本调整会被过滤。已存在的发布由维护者核对后处理，重跑工作流不会覆盖原发布。
 
