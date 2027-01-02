@@ -168,6 +168,7 @@ export class GradeBook {
   clear() {
     this.close()
     this.db.set('gradeSheets', {})
+    this.db.set('gradeHistoryAt', 0)
     this.db.set('gradeWeights', {})
   }
 }

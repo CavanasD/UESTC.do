@@ -14,6 +14,7 @@ private let app = NSApplication.shared
 private let statusCode = String(decoding: Data(base64Encoded: "/*STATUS*/")!, as: UTF8.self)
 private let identityCode = String(decoding: Data(base64Encoded: "/*IDENTITY*/")!, as: UTF8.self)
 private let hiddenWeChatCode = String(decoding: Data(base64Encoded: "/*WECHAT*/")!, as: UTF8.self)
+private let transcriptCode = String(decoding: Data(base64Encoded: "/*TRANSCRIPT*/")!, as: UTF8.self)
 private let ephemeral = CommandLine.arguments.contains("--temporary")
 private let dataStore: WKWebsiteDataStore = {
   if ephemeral { return .nonPersistent() }
@@ -383,6 +384,18 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate {
       #endif
       w.load(URLRequest(url: home))
       ready(w, 90, reply)
+    case "transcript":
+      #if SCHOOL_TEST
+        if fixture != nil { reply(false); return }
+      #endif
+      guard let w = worker, safe(w.url), w.url?.host == school,
+        w.url?.path.hasPrefix("/eams/") == true, bgCode == 200, !w.isLoading
+      else { reply(false); return }
+      w.callAsyncJavaScript("return await " + transcriptCode, arguments: [:], in: nil,
+        in: .defaultClient) { result in
+        if w === self.worker, case .success(let value) = result { reply(value) }
+        else { reply(false) }
+      }
     case "scan":
       guard let w = worker, safe(w.url), w.url?.host == school,
         w.url?.path.hasPrefix("/eams/") == true, bgCode == 200, !w.isLoading,
