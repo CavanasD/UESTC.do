@@ -121,7 +121,9 @@ export class Workspace {
       if (mode === 'desktop' && (force || due)) {
         this.frameOwner = owner || this.frameOwner
         this.nextFrame = Date.now() + 600_000
-        const art = await this.weq.portrait().catch(() => null)
+        const art = await this.weq
+          .portrait(temporary ? null : app.getPath('appData'))
+          .catch(() => null)
         if (!this.active()) return false
         if (art?.qq && (!identity || art.qq === identity.qq)) {
           identity = art
