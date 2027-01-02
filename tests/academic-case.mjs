@@ -94,15 +94,16 @@ function fixture(rev) {
     ';const exams=' +
     JSON.stringify(otherExams).replaceAll('</', '<\\/') +
     ';function changeExam(i){setTimeout(()=>document.querySelector("#examTableFrame").innerHTML=exams[i],700)}' +
-    ';function historyGrades(){setTimeout(()=>document.querySelector("#semesterGrade").innerHTML=' +
+    ';function historyGrades(){const old=document.querySelector("#semesterGrade");old.hidden=true;setTimeout(()=>old.insertAdjacentHTML("afterend",' +
     JSON.stringify(
       table(
         ['学年学期', '课程名称', '学分', '最终', '绩点'],
         ['2098-1', '测试课程', '2', '81', '3.0'],
-        ['2098-2', '高数', '4', '96', ''],
-      ),
+        ['综合实验', '1', '优秀', ''],
+        ['2098-2', '高数', '4', rev ? '96' : '87', ''],
+      ).replace('<td>2098-1', '<td rowspan="2">2098-1'),
     ) +
-    ',900)}' +
+    '),900)}' +
     '; function show(i){document.querySelector("main").innerHTML=pages[i];document.querySelector("section").remove()}</script>'
   )
 }
@@ -131,6 +132,7 @@ export async function runAcademicCase(school, setPage) {
     await ac.running
     console.log(ac.status())
     assert.equal(ac.status().problem, '')
+    assert.equal((await ac.grades.report('2098-1')).rows[1].credits, '1')
     assert.equal(db.all().length, 7)
     assert.deepEqual(
       db
@@ -154,9 +156,9 @@ export async function runAcademicCase(school, setPage) {
     assert.deepEqual(db.one(mid.id), mid)
     assert.equal(db.one(exam.id).due, '2099-06-05T14:30')
     assert.equal(db.all().filter((t) => t.title.includes('成绩有变更')).length, 1)
-    await Promise.all([ac.loadHistory(), ac.loadHistory()])
+    await Promise.all([ac.loadHistory(true), ac.loadHistory(true)])
     assert.equal((await ac.grades.report('2098-1')).rows[0].course, '测试课程')
-    assert.equal((await ac.grades.report('2098-2', 'year')).rows.length, 2)
+    assert.equal((await ac.grades.report('2098-2', 'year')).rows.length, 3)
     assert.equal(db.all().length, 8)
     assert.ok(ac.status().selectionClosed)
     const before = db.all()

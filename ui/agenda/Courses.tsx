@@ -175,7 +175,7 @@ function Grid({
                 }
                 return (
                   <button
-                    className={'lesson ' + tint({ kind: '课程', course: l.course })}
+                    className={'lesson ' + tint({ ...l, kind: '课程' })}
                     key={l.identity || j}
                     style={style}
                     onClick={() => select(l)}

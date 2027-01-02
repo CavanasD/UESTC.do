@@ -76,6 +76,7 @@ export type Task = {
     changed: number
   }
   courseTerm?: string
+  tone?: string
   period?: number
   lastPeriod?: number
   week?: number
@@ -85,7 +86,7 @@ export type Task = {
 }
 export type Lesson = Pick<
   Task,
-  'title' | 'due' | 'ends' | 'place' | 'course' | 'week' | 'period' | 'lastPeriod'
+  'title' | 'due' | 'ends' | 'place' | 'course' | 'week' | 'period' | 'lastPeriod' | 'tone'
 > & { identity: string }
 export type Term = {
   first: string

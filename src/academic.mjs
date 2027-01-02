@@ -1,5 +1,5 @@
 import { GradeBook } from './grades.mjs'
-import { readGradeHistory } from './grade-query.mjs'
+import { readGradeHistory, readHistoryTable } from './grade-query.mjs'
 import { timetableTerm } from './term-reader.mjs'
 import { validTerm } from './terms.mjs'
 import {
@@ -71,7 +71,8 @@ function collect(labels, document, activityRows, getTerm) {
       if (url.origin !== location.origin || !url.pathname.startsWith('/eams/teach/grade/'))
         return false
     }
-    document.__uestcGradeTable = document.querySelector('#semesterGrade table')
+    const old = document.querySelector('#semesterGrade table')
+    document.__uestcGradeTable = old?.rows[1] || old
     button.click()
     return true
   }
@@ -152,13 +153,37 @@ function collect(labels, document, activityRows, getTerm) {
   if (grid.length > 1) tables.push(grid)
   for (const el of Array.from(document.querySelectorAll('table')).slice(0, 80)) {
     if (!el.getClientRects().length) continue
-    const rows = Array.from(el.rows)
-      .slice(0, 520)
-      .map((r) =>
-        Array.from(r.cells)
-          .slice(0, 40)
-          .map((c) => c.innerText.trim().slice(0, 260)),
-      )
+    const source = Array.from(el.rows).slice(0, 520)
+    const rows = source.map((r) =>
+      Array.from(r.cells)
+        .slice(0, 40)
+        .map((c) => c.innerText.trim().slice(0, 260)),
+    )
+    const gradeHeader = rows.findIndex(
+      (row) =>
+        row.some((s) =>
+          /^(?:总评成绩|最终成绩|成绩|总成绩|百分制成绩|最终|总评)$/.test(clean(s)),
+        ) && row.some((s) => /^(?:课程名(?:称)?|课程中文名)$/.test(clean(s))),
+    )
+    // A term may be printed only on the first row of a grade group.
+    if (gradeHeader >= 0) {
+      const carry = new Map()
+      for (let i = gradeHeader + 1; i < source.length; i++) {
+        const expanded = []
+        for (const [col, span] of carry) {
+          expanded[col] = span.value
+          if (--span.remaining <= 0) carry.delete(col)
+        }
+        let col = 0
+        for (const cell of Array.from(source[i].cells).slice(0, 40)) {
+          while (expanded[col] != null) col++
+          const value = cell.innerText.trim().slice(0, 260)
+          if (cell.rowSpan > 1) carry.set(col, { value, remaining: cell.rowSpan - 1 })
+          expanded[col++] = value
+        }
+        rows[i] = expanded
+      }
+    }
     if (
       rows.some((row) =>
         row.some((cell) =>
@@ -225,7 +250,7 @@ function collect(labels, document, activityRows, getTerm) {
     closed,
     examMenu,
     termMenu: getTerm(document),
-    gradePending: !!document.__uestcGradeTable?.isConnected,
+    gradePending: !!document.__uestcGradeTable?.getClientRects().length,
   }
 }
 function scanFrames(labels, read, activities, getTerm) {
@@ -595,6 +620,21 @@ export class Academic {
             .join('，'),
           { kind: score ? 'inbox' : 'today' },
         )
+      // Keep historical marks out of the current-term change feed. This
+      // also primes offline evaluation after the first successful sign-in.
+      if (found.has('成绩') && !this.historyAt && valid()) {
+        try {
+          if (await inspect('allGrades')) {
+            const history = await readHistoryTable(this.school, valid, true)
+            if (valid() && history.length) {
+              await this.grades.record(history, currentTerm(db))
+              if (valid()) this.historyAt = Date.now()
+            }
+          }
+        } catch {
+          // An unavailable history tab can be retried from the grade view.
+        }
+      }
     } finally {
       if (valid() && this.school.child) await this.school.send('stop').catch(() => {})
     }

@@ -13,12 +13,15 @@ type Row = {
   score: string
   credits: string
   points: string
+  category?: string
   choice?: Rule
 }
 type Sheet = { at: number; rows: Row[]; warning?: string }
 type Props = { term: string; refresh: number; onBusy: (active: boolean) => void }
 const base: Rule = { factor: 1, excluded: false }
-const scoreText = (v: number | null) => (v == null ? '—' : v.toFixed(2))
+const scoreText = (v: number | null) =>
+  v == null ? '—' : (Math.round(Number((v * 100).toFixed(8))) / 100).toFixed(2)
+const special = (r: Row) => /挑战(?:性)?课|图灵/.test(r.course + ' ' + (r.category || ''))
 const scopeOptions: [string, string][] = [
   ['term', '本学期'],
   ['year', '本学年'],
@@ -38,6 +41,7 @@ function Factor({ row, rule, save }: { row: Row; rule: Rule; save: (rule: Rule) 
         ×
         <input
           aria-label={row.course + ' 成绩系数'}
+          aria-invalid={draft != null && factorValue(draft) === null}
           inputMode="decimal"
           disabled={rule.excluded}
           value={draft ?? String(rule.factor)}
@@ -98,7 +102,7 @@ function GradeTable({
   )
   const bonus = rows.filter(
     (r) =>
-      /挑战课|图灵/.test(r.course) &&
+      special(r) &&
       numericGrade(r) &&
       !choices[r.id]?.excluded &&
       (choices[r.id]?.factor ?? 1) === 1,
@@ -189,6 +193,9 @@ function GradeTable({
                     )}
                     <span>
                       {r.course}
+                      {evaluate && r.category && special(r) && !r.course.includes(r.category) && (
+                        <small className="accent">{r.category}</small>
+                      )}
                       {scope !== 'term' && (
                         <small>{termLabel(r.term).replace(' 学年 · ', ' ')}</small>
                       )}

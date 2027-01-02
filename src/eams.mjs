@@ -98,6 +98,7 @@ export function readTables(tables, start = '', selectedExam = '') {
           semester,
           get(/^(?:学分|课程学分)$/),
           get(/^(?:绩点|课程绩点)$/),
+          get(/^(?:课程类别|课程类型|课程性质|课程属性|课程标记)$/),
         ])
         continue
       }

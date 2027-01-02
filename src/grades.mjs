@@ -18,7 +18,7 @@ export function gradeTerm(label) {
 // fields. Preserve nonnumeric grades and leave missing fields blank.
 export function bySemester(entries, current) {
   const terms = new Map()
-  for (const [course, score, id, label, credits, points] of entries) {
+  for (const [course, score, id, label, credits, points, category] of entries) {
     if (!course || !score || score.length > 20 || ['-', '未录入', '暂无'].includes(score)) continue
     const term = label ? gradeTerm(label) : current
     if (!validTerm(term)) continue
@@ -28,10 +28,28 @@ export function bySemester(entries, current) {
       credits: (credits || '').slice(0, 12),
       points: (points || '').slice(0, 12),
       score,
+      ...(category && { category: category.slice(0, 48) }),
     })
+  }
+  for (const rows of terms.values()) {
+    // Course names alone can collide within a term. Keep the previous
+    // preference keys for unique names, and disambiguate by EAMS course ID.
+    const names = new Map()
+    for (const [id, row] of rows) {
+      const name = courseName(row)
+      const items = names.get(name) || []
+      items.push([id, row])
+      names.set(name, items)
+    }
+    for (const items of names.values()) {
+      if (items.length < 2) continue
+      for (const [id, row] of items) row.identity = digest(id)
+    }
   }
   return terms
 }
+
+const courseName = (row) => row.course.normalize('NFKC').replace(/\s/g, '')
 
 // Read only the semesters requested by the grades view. The evaluation
 // preferences have no access to the original score or the change index.
@@ -122,10 +140,10 @@ export class GradeBook {
       at = Math.max(at, sheet.at)
       const occurrences = new Map()
       for (const row of sheet.rows) {
-        const name = row.course.normalize('NFKC').replace(/\s/g, '')
+        const name = courseName(row)
         const index = occurrences.get(name) || 0
         occurrences.set(name, index + 1)
-        const id = digest(JSON.stringify([key, name, index]))
+        const id = digest(JSON.stringify([key, name, row.identity ?? index]))
         rows.push({ ...row, term: key, id, choice: choices[id] })
       }
     }

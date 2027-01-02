@@ -394,7 +394,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                   value={clock(v.due)}
                   onChange={(e) => changeDate(e.target.value ? day + 'T' + e.target.value : day)}
                 />
-                {v.deadlineOnly && <span className="minor">截止</span>}
+                {(v.deadlineOnly || isAssignment(v)) && <span className="minor">截止</span>}
                 {v.ends ? (
                   <>
                     <span>至</span>
@@ -412,7 +412,8 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                     {v.ends.slice(0, 10) !== day && <span className="minor">次日</span>}
                   </>
                 ) : (
-                  !v.deadlineOnly && (
+                  !v.deadlineOnly &&
+                  !isAssignment(v) && (
                     <button
                       type="button"
                       className="tiny"

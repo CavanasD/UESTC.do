@@ -22,15 +22,20 @@ export async function readGradeHistory(school, active) {
   }
   if (!active()) return []
   if (!opened) throw Error('未找到个人成绩入口')
-  let switched = false,
-    previous = ''
+  return readHistoryTable(school, active)
+}
+
+// During the normal refresh the grade page is already open. Reuse it
+// without navigating back through the other academic modules.
+export async function readHistoryTable(school, active, switched = false) {
+  let previous = ''
   for (let i = 0; i < 28 && active(); i++) {
     await delay(350)
     if (!switched) {
-      switched = await scan('allGrades')
+      switched = active() && (await school.send('scan', { view: 'allGrades' }))
       continue
     }
-    const data = await scan()
+    const data = active() && (await school.send('scan', { view: 'tables' }))
     if (!data || data.gradePending) continue
     const report = readTables(data.tables)
     if (!report.modules.includes('成绩')) continue

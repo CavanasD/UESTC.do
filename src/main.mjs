@@ -16,6 +16,7 @@ import { Component, componentFile } from './component.mjs'
 import { Profiles } from './profiles.mjs'
 import { Workspace } from './workspace.mjs'
 import { portalCommand } from './portal.mjs'
+import { mooc } from './learning/course-sync.mjs'
 
 const mac = process.platform === 'darwin'
 const demo = process.argv.includes('--demo')
@@ -151,13 +152,20 @@ async function main() {
     profiles.close()
     tray?.destroy()
   })
-  const launchSchool = () =>
-    current
-      .invoke('loginAcademic')
-      .catch(() => dialog.showErrorBox('教务登录', '无法打开教务窗口，请重试'))
+  const openSource = (args) => {
+    if (demo) return
+    if (args.includes('--school-login'))
+      void current
+        .invoke('loginAcademic')
+        .catch(() => dialog.showErrorBox('教务登录', '无法打开教务窗口，请重试'))
+    else if (args.includes('--mooc-login'))
+      void current
+        .invoke('portal', mooc)
+        .catch(() => dialog.showErrorBox(mooc, '无法打开慕课窗口，请重试'))
+  }
   app.on('second-instance', (_event, args) => {
     show()
-    if (args.includes('--school-login')) void launchSchool()
+    openSource(args)
   })
   app.on('activate', show)
   window.on('close', (event) => {
@@ -172,5 +180,5 @@ async function main() {
   await window.loadFile(join(__dirname, 'index.html'))
   powerMonitor.on('resume', () => void current.refresh())
   current.start()
-  if (!demo && process.argv.includes('--school-login')) void launchSchool()
+  openSource(process.argv)
 }

@@ -116,8 +116,8 @@
 .course-times > div {
   border-bottom: 1px solid var(--faint);
 }
-.course-day {
-  border-left: 1px solid var(--line);
+.course-day + .course-day {
+  border-left: 1px solid var(--faint);
 }
 .course-board .break {
   border-top: 2px solid var(--line);
@@ -160,9 +160,6 @@
   border-bottom: 1px solid var(--line);
   margin: 0 0 15px;
   min-height: 46px;
-}
-.exam-view .line-tabs button:last-child {
-  margin-left: auto;
 }
 .exam-table > div,
 .exam-table > button {
@@ -251,6 +248,7 @@
 }
 .grade-view {
   padding: 4px var(--pad) 36px;
+  scroll-padding-top: 98px;
 }
 .grade-view table {
   width: 100%;
@@ -281,6 +279,10 @@
 }
 
 .grade-summary {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  box-shadow: 0 0 0 5px var(--bg);
   display: flex;
   align-items: center;
   gap: clamp(16px, 4vw, 64px);
@@ -366,6 +368,9 @@
 }
 .grade-factor label:focus-within {
   box-shadow: 0 0 0 2px var(--accent);
+}
+.grade-factor label:has([aria-invalid='true']) {
+  box-shadow: 0 0 0 2px var(--alert);
 }
 .grade-factor input {
   width: 46px;

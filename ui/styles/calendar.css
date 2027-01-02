@@ -258,10 +258,14 @@
 }
 .time-col {
   position: relative;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid color-mix(in srgb, var(--line) 64%, transparent);
   min-width: 0;
   height: 100%;
-  background-image: linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--line) 74%, transparent) 1px,
+    transparent 1px
+  );
   background-size: 100% var(--hour);
 }
 .time-view:not(.single) .time-col:nth-child(n + 6) {
@@ -303,15 +307,14 @@
 .lesson,
 .pill,
 .preview {
-  --soft: color-mix(in srgb, var(--tint) 11%, var(--bg));
-  --ink: color-mix(in srgb, var(--tint) 72%, var(--fg));
-  border-radius: 7px;
+  --soft: color-mix(in srgb, var(--tint) 16%, var(--bg));
+  --ink: color-mix(in srgb, var(--tint) 81%, var(--fg));
+  border-radius: 11px;
   color: var(--ink);
   background: var(--soft);
 }
 .block,
 .preview {
-  border-radius: 5px;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -319,9 +322,8 @@
   position: absolute;
   isolation: isolate;
   text-align: left;
-  padding: 4px 7px;
+  padding: 6px 9px;
   overflow: hidden;
-  border-left: 2px solid color-mix(in srgb, var(--tint) 78%, var(--bg));
   line-height: 1.45;
   font-size: 12px;
   transition:
@@ -333,12 +335,17 @@
 .block:hover,
 .lesson:hover,
 .pill:hover {
-  background: color-mix(in srgb, var(--tint) 17%, var(--bg));
-  box-shadow: 0 2px 5px #1e335209;
+  background: color-mix(in srgb, var(--tint) 24%, var(--bg));
+  box-shadow: 0 3px 9px color-mix(in srgb, var(--tint) 11%, transparent);
   z-index: 2;
 }
-.block:hover {
-  transform: translateY(-1px);
+.block:hover,
+.lesson:hover {
+  transform: translateY(-1.5px);
+}
+.block:active:not(:disabled),
+.lesson:active:not(:disabled) {
+  transform: scale(0.976);
 }
 .block {
   container-type: inline-size;
@@ -449,7 +456,7 @@
 .block.point {
   justify-content: center;
   padding: 0 6px;
-  border-radius: 5px;
+  border-radius: 8px;
 }
 .block.short time {
   margin: 0;
@@ -457,8 +464,11 @@
   font-size: 11px;
 }
 .block.elapsed {
-  --soft: color-mix(in srgb, var(--tint) 7%, var(--bg));
-  opacity: 0.9;
+  --soft: color-mix(in srgb, var(--tint) 12%, var(--bg));
+}
+.block.elapsed:is(.complete, .expired) {
+  --soft: color-mix(in srgb, var(--muted) 8%, var(--bg));
+  opacity: 0.87;
 }
 
 .block.collision svg {
