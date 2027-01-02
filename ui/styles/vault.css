@@ -8,6 +8,7 @@
   display: grid;
   place-items: center;
   border-radius: 13px;
+  corner-shape: var(--curve, round);
   width: 40px;
   height: 40px;
   color: var(--accent);
@@ -40,6 +41,7 @@
   padding: 10px 12px 11px;
   pointer-events: none;
   border-radius: 13px;
+  corner-shape: var(--curve, round);
   background: color-mix(in srgb, var(--paper) 92%, transparent);
   backdrop-filter: blur(18px);
   box-shadow: var(--shadow), 0 0 0 1px var(--wash);
@@ -97,6 +99,15 @@
 }
 .vault-edit-title strong {
   font-size: 14px;
+}
+.setting-pane section.device-setting {
+  padding-block: 6px;
+}
+.device-setting .row > svg {
+  width: 21px;
+  height: 21px;
+  color: var(--accent);
+  margin-right: 3px;
 }
 .vault-list .setting-row {
   min-height: 54px;
