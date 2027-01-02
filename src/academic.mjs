@@ -240,12 +240,27 @@ export class Academic {
     Object.assign(this, { db, changed, alert, school })
     this.grades = new GradeBook(db, storage)
     school.onAuthorized = async () => {
+      this.signingIn = false
       const v = this.version
       await this.authorized()
       if (v === this.version && school.child)
         void school.send('finished', { ok: !this.status().problem }).catch(() => {})
     }
     this.version = 0
+  }
+  // A background trip to IDAS during a QR sign-in can replace the pending
+  // sign-in flow. Give the visible window exclusive use until it returns.
+  async login(returnToApp = false) {
+    if (!this.signingIn) {
+      this.signingIn = true
+      if (this.running || this.browsing) this.stopQueries()
+    }
+    try {
+      return await this.school.send('login', { returnToApp })
+    } catch (e) {
+      this.signingIn = false
+      throw e
+    }
   }
   status() {
     return {
@@ -258,12 +273,16 @@ export class Academic {
         semesterStart(),
     }
   }
-  stop() {
+  stopQueries() {
     this.version++
-    this.grades.close()
     if (this.school.child) void this.school.send('stop').catch(() => {})
     this.running = null
     this.browsing = null
+  }
+  stop() {
+    this.signingIn = false
+    this.stopQueries()
+    this.grades.close()
   }
   reset() {
     this.stop()
@@ -284,6 +303,7 @@ export class Academic {
   sync(force = false) {
     const state = this.status()
     if (
+      this.signingIn ||
       !state.enabled ||
       state.expired ||
       (!force && Date.now() - (state.attempt || 0) < 15 * 60000)
@@ -318,7 +338,8 @@ export class Academic {
     this.changed()
     if (!fetchClasses || (db.get('courseCache', {})[key] && !force)) return
     const v = this.version
-    if (!this.status().enabled || this.status().expired) throw Error('请先登录教务系统')
+    if (this.signingIn || !this.status().enabled || this.status().expired)
+      throw Error('请先登录教务系统')
     if (this.running) await this.running
     if (this.browsing) await this.browsing.catch(() => {})
     const current = () => v === this.version && db.get('viewTerm') === key

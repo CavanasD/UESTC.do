@@ -115,7 +115,9 @@ export class ElectronSchool {
   }
   load(view, url) {
     if (!schoolPage(url) || view.win.isDestroyed()) return
-    void view.win.loadURL(url).catch((error) => {
+    const fresh = this.browser === view && (url === home || url === SCHOOL_AUTH)
+    const options = fresh ? { extraHeaders: 'Cache-Control: no-cache\n' } : {}
+    void view.win.loadURL(url, options).catch((error) => {
       if (error.code === 'ERR_ABORTED' || view.win.isDestroyed()) return
       view.code = -1
       if (this.browser === view) this.signal('unavailable', '连接失败，请检查网络后重试')
@@ -157,6 +159,18 @@ export class ElectronSchool {
         ? await evaluate(view, identityCode, 35000)
         : await evaluate(view, statusCode)
       if (!current()) return
+      if (idas && state === 'retryLogin') {
+        if (view.retried) {
+          view.failedLogin = true
+          this.signal('loginFailed', '微信授权失败，请返回认证登录页重试')
+          return
+        }
+        view.retried = true
+        view.returns = 0
+        this.signal('retrying', '正在重新打开统一认证')
+        this.load(view, SCHOOL_AUTH)
+        return
+      }
       if (idas && state === 'dashboard') {
         if (this.returnHome(view)) this.signal('returning', '已认证，正在进入本科教务系统')
         else this.signal('dashboard', '请从最近访问应用进入本科教务系统')
@@ -208,15 +222,18 @@ export class ElectronSchool {
     switch (op) {
       case 'login': {
         const view = (this.browser ??= this.makeView(true))
-        view.returnToApp = params.returnToApp === true
+        view.returnToApp ||= params.returnToApp === true
         view.win.show()
         view.win.focus()
-        if (view.code !== 200 || (view.announced && view.returnToApp)) {
+        if (view.win.webContents.isLoadingMainFrame() && view.seq) break
+        if (view.code !== 200 || view.failedLogin || (view.announced && view.returnToApp)) {
           view.announced = false
           view.returns = 0
           view.fallback = false
+          view.retried = false
+          view.failedLogin = false
           this.load(view, home)
-        }
+        } else if (view.announced) this.onEvent?.('viewing')
         break
       }
       case 'home':
