@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { days, monthOffset, monthTitle, monday, useCampus, calendarTint, relative } from '../model'
 import { cn } from '../../src/dates.mjs'
@@ -26,12 +26,16 @@ export function Mini({
     if (editable) setDraft(next)
   }
   const first = monday(month)
-  const marks = new Map<string, Set<string>>()
-  for (const t of events ?? all) {
-    const key = t.due.slice(0, 10)
-    if (!marks.has(key)) marks.set(key, new Set())
-    marks.get(key).add(calendarTint(t))
-  }
+  const items = events ?? all
+  const marks = useMemo(() => {
+    const dots = new Map<string, Set<string>>()
+    for (const t of items) {
+      const key = t.due.slice(0, 10)
+      if (!dots.has(key)) dots.set(key, new Set())
+      dots.get(key).add(calendarTint(t))
+    }
+    return dots
+  }, [items])
   return (
     <div className="mini">
       <div className="mini-head">
