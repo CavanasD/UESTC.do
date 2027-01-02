@@ -58,12 +58,14 @@ function Master({
   submit,
   cancel,
   busy,
+  login,
 }: {
   mode: 'change' | 'create' | 'unlock'
   device?: VaultState['device']
   submit: Change
   cancel: () => void
   busy: boolean
+  login: boolean
 }) {
   const repeat = mode !== 'unlock'
   const quick = !repeat && device?.ready
@@ -116,7 +118,9 @@ function Master({
               ? '创建本机密码库'
               : mode === 'change'
                 ? '更改主密码'
-                : '密码库已锁定'}
+                : login
+                  ? '解锁后登录教务'
+                  : '密码库已锁定'}
           </strong>
           <small>
             {repeat
@@ -192,13 +196,15 @@ function Master({
             disabled={busy || !ready}
           >
             {busy ? <Spinner /> : useDevice && <DeviceIcon label={device.label} />}
-            {useDevice
-              ? device.label + ' 解锁'
-              : mode === 'unlock'
-                ? '解锁'
-                : mode === 'change'
-                  ? '更改主密码'
-                  : '创建密码库'}
+            {login && mode === 'unlock'
+              ? '解锁并登录'
+              : useDevice
+                ? device.label + ' 解锁'
+                : mode === 'unlock'
+                  ? '解锁'
+                  : mode === 'change'
+                    ? '更改主密码'
+                    : '创建密码库'}
           </button>
         </div>
       </form>
@@ -304,7 +310,7 @@ function Site({
   )
 }
 
-export function Vault() {
+export function Vault({ login }: { login?: () => void }) {
   const { run, notify } = useCampus()
   const [state, update] = useState<VaultState>()
   const [busy, wait] = useState(false)
@@ -312,6 +318,10 @@ export function Vault() {
   const [version, refresh] = useState(0)
   const number = useRef(0)
   const pending = useRef(false)
+  const signIn = () => {
+    void run('loginAcademic')
+    login?.()
+  }
   const reset = () => {
     go('')
     refresh((n) => n + 1)
@@ -329,6 +339,11 @@ export function Vault() {
       }
       update(reply.status)
       reset()
+      if (login && (op === 'unlock' || op === 'unlockDevice')) {
+        if (reply.status?.idasReady) signIn()
+        else if (!reply.status?.sites.some((entry) => schoolSites.includes(entry.site)))
+          go('成电教务')
+      }
     } catch {
       if (number.current === request) notify('密码库暂时不可用', 'error')
     } finally {
@@ -380,6 +395,7 @@ export function Vault() {
       ) : !state.unlocked || page === 'change' ? (
         <Master
           key={version}
+          login={!!login}
           device={state.device}
           mode={!state.created ? 'create' : state.unlocked ? 'change' : 'unlock'}
           busy={busy}
@@ -429,9 +445,14 @@ export function Vault() {
                     <GraduationCap />
                     <div>
                       <strong>IDAS 自动登录</strong>
-                      <small>教务和成电慕课共用 · 7 天免登录</small>
+                      <small>教务和成电慕课共用</small>
                     </div>
                   </div>
+                  {selected && (
+                    <button className="quiet" disabled={busy} onClick={signIn}>
+                      登录教务
+                    </button>
+                  )}
                   {accounts.length === 1 ? (
                     <Switch
                       label="IDAS 自动登录"

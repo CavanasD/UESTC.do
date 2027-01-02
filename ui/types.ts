@@ -4,6 +4,7 @@ export type Setting =
 export type VaultState = {
   created: boolean
   unlocked: boolean
+  idasReady: boolean
   sites: { site: string; auto: boolean; idas?: boolean }[]
   device?: {
     label: 'Touch ID' | 'Windows Hello'
