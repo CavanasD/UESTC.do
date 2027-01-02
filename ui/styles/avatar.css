@@ -1,0 +1,142 @@
+.avatar,
+.letter {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  flex: none;
+}
+.avatar {
+  isolation: isolate;
+}
+.avatar img {
+  display: block;
+  width: 37px;
+  height: 37px;
+  pointer-events: none;
+}
+.letter {
+  background: linear-gradient(145deg, #7daeed, #326ac7);
+  color: white;
+  font-size: 16px;
+  font-weight: 550;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px #22365122;
+}
+.avatar .portrait-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.avatar .portrait-pendant {
+  width: 138%;
+  height: 138%;
+  position: absolute;
+  inset: -19%;
+  object-fit: contain;
+}
+.avatar i {
+  position: absolute;
+  bottom: -1px;
+  right: -1px;
+  background: #31b874;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--rail);
+}
+.avatar[data-frame='ginkgo'] {
+  --ring: linear-gradient(45deg, #ed8744, #ffde6b 37%, #fff6c9 62%, #e0a43c);
+}
+.avatar[data-frame='orbit'] {
+  --ring: linear-gradient(50deg, #747bf9, #a4edff, #bf8df6);
+}
+.avatar[data-frame='aurora'] {
+  --ring: conic-gradient(from -55deg, #68cfb5, #b6f8d2, #85c4f6, #ae87ff, #77e0db, #68cfb5);
+}
+.avatar:is([data-frame='ginkgo'], [data-frame='orbit'], [data-frame='aurora'])::before {
+  content: '';
+  position: absolute;
+  inset: -3.5px;
+  background: var(--ring);
+  border-radius: 50%;
+  mask: radial-gradient(
+    circle closest-side,
+    transparent calc(100% - 2.5px),
+    black calc(100% - 1.7px)
+  );
+  pointer-events: none;
+}
+.avatar[data-frame='aurora']::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  background: var(--ring);
+  filter: blur(5px);
+  opacity: 0.47;
+  border-radius: 50%;
+  z-index: -1;
+}
+.ginkgo-charm,
+.orbit-charm {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  width: 17px;
+  height: 17px;
+  transform: rotate(28deg);
+  color: light-dark(#6a78da, #ecf5ff);
+  filter: drop-shadow(0 1px 2px #35251f25);
+}
+.orbit-charm {
+  transform: rotate(10deg);
+  color: #b1d6ff;
+  filter: drop-shadow(0 1px 2px #455be6);
+}
+.frame-choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.frame-choices > button {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  align-content: center;
+  min-width: 67px;
+  padding: 12px 8px 5px;
+  border-radius: 13px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.frame-choices > button:hover {
+  background: var(--wash);
+}
+.frame-choices > button[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--accent);
+}
+.frame-choices .avatar {
+  transition: transform 0.24s var(--spring);
+}
+.frame-choices button:hover .avatar {
+  transform: scale(1.06);
+}
+.profile-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px;
+}
+.profile-form > div {
+  grid-column: 1/-1;
+}
+.profile-form .row h3 {
+  margin: 0;
+}
+.profile-form .row:first-child {
+  margin-bottom: 8px;
+}

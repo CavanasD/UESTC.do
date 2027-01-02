@@ -85,7 +85,21 @@ export class Workspace {
     )
     if (demo) demoGrades(db, this.academic.grades)
     this.weq = new WeQ(db, bridge, this.changed, (n) => this.inboxAlert(n), safeStorage)
-    this.weq.onIdentity = (account, identity) => profiles.bind(id, account, identity)
+    this.weq.onIdentity = (account, identity) => {
+      if (!this.active()) return
+      profiles.bind(id, account, identity)
+      void this.updateAvatar(identity)
+    }
+  }
+  async updateAvatar(identity, force = false) {
+    if (!this.active() || this.demo) return false
+    try {
+      const changed = await this.profiles.avatars.refresh(this.id, identity, force)
+      if (changed) this.changed()
+      return changed
+    } catch {
+      return false
+    }
   }
   preferences() {
     return {
@@ -220,6 +234,7 @@ export class Workspace {
     const qq = state.connected && !state.unlocking && weq.available() && state.groups.length
     await Promise.allSettled([
       this.update(),
+      this.updateAvatar(),
       this.academic.sync(true),
       this.study.courses.refresh(),
       this.notices.refresh(),
