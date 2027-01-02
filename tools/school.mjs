@@ -7,6 +7,8 @@ import { hiddenWeChatCode, identityCode, statusCode } from '../src/school-status
 import { listScript } from '../src/notices/reader.mjs'
 import { computingLists } from '../src/notices/catalog.mjs'
 import { transcriptCode } from '../src/transcript.mjs'
+import { installFill } from '../src/vault/form.mjs'
+import { loginSite } from '../src/vault/sites.mjs'
 // Compile the fixed menu readers into WebKit's host. IPC accepts only operation names.
 export function buildSchool(output, fixture = false) {
   const dir = mkdtempSync(join(tmpdir(), 'school-reader-'))
@@ -18,8 +20,12 @@ export function buildSchool(output, fixture = false) {
           JSON.stringify(key) + ':"' + Buffer.from(scanScript(labels)).toString('base64') + '"',
       )
       .join(',\n')
+    const fill = `if (location.origin==='https://idas.uestc.edu.cn' && location.pathname==='/authserver/login') {
+      (${installFill.toString()})('成电教务', ${loginSite.toString()}, () => window.webkit.messageHandlers.fillLogin.postMessage(null))
+    }`
     const code = readFileSync('src/School.swift', 'utf8')
       .replace('/*READERS*/', () => table)
+      .replace('/*FILL*/', () => Buffer.from(fill).toString('base64'))
       .replace('/*STATUS*/', () => Buffer.from(statusCode).toString('base64'))
       .replace('/*IDENTITY*/', () => Buffer.from(identityCode).toString('base64'))
       .replace('/*WECHAT*/', () => Buffer.from(hiddenWeChatCode).toString('base64'))

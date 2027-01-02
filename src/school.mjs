@@ -37,6 +37,15 @@ export class School {
       } catch {
         return
       }
+      if (msg.event === 'fillLogin') {
+        if (!Number.isSafeInteger(msg.request)) return
+        let data
+        try {
+          data = this.vault?.fill('成电教务', (entry) => entry)
+        } catch {}
+        void this.send('fillLogin', { request: msg.request, data }).catch(() => {})
+        return
+      }
       if (msg.event) {
         if (msg.event === 'authorized') this.onAuthorized?.()
         this.onEvent?.(msg.event)
