@@ -2,6 +2,7 @@ import { BrowserWindow, session } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { EAMS, SCHOOL_AUTH, isEamsPage } from './eams.mjs'
 import { validTerm } from './terms.mjs'
+import { identityCode, statusCode } from './school-status.mjs'
 import { queries, scanScript } from './academic.mjs'
 
 const home = EAMS + '/home.action'
@@ -20,32 +21,8 @@ export function schoolPage(raw) {
     return false
   }
 }
-// Only navigation labels are checked on IDAS. No input value or profile data leaves the page.
-function pageStatus() {
-  if (
-    Array.from(document.querySelectorAll('input[type=password]')).some(
-      (e) => e.getClientRects().length,
-    )
-  )
-    return 'login'
-  if (location.origin === 'https://idas.uestc.edu.cn') {
-    const labels = new Set(['数字身份', '账号安全', '认证记录', '偏好设置', '最近访问应用'])
-    const seen = new Set()
-    for (const item of document.querySelectorAll('a,span,li,h1,h2,h3,h4,p,button,div')) {
-      if (item.childElementCount || !item.getClientRects().length) continue
-      const label = item.textContent.trim()
-      if (labels.has(label)) seen.add(label)
-    }
-    return seen.has('数字身份') && seen.size >= 3 ? 'dashboard' : 'login'
-  }
-  return location.origin === 'https://eams.uestc.edu.cn' &&
-    document.querySelector('.welcome_bar,a.subMenu[mytitle],a.childMenu[mytitle]')
-    ? 'ready'
-    : 'unknown'
-}
-const statusCode = '(' + pageStatus.toString() + ')()'
 const scripts = new Map(Object.entries(queries).map(([key, labels]) => [key, scanScript(labels)]))
-async function evaluate(view, code) {
+async function evaluate(view, code, timeoutMs = 3000) {
   let timeout
   try {
     const web = view.win.webContents
@@ -55,7 +32,7 @@ async function evaluate(view, code) {
     const value = await Promise.race([
       web.executeJavaScriptInIsolatedWorld(1001, [{ code }]),
       new Promise((resolve) => {
-        timeout = setTimeout(() => resolve(false), 3000)
+        timeout = setTimeout(() => resolve(false), timeoutMs)
       }),
     ])
     return !view.win.isDestroyed() && seq === view.seq ? value : false
@@ -104,7 +81,10 @@ export class ElectronSchool {
     win.on('page-title-updated', (e) => e.preventDefault())
     win.on('closed', () => {
       view.seq++
-      if (this.browser === view) this.browser = null
+      if (this.browser === view) {
+        this.browser = null
+        if (!view.announced) this.onEvent?.('closed')
+      }
       if (this.worker === view) this.worker = null
     })
     const guard = (e) => {
@@ -172,8 +152,10 @@ export class ElectronSchool {
       view.announced = false
       this.onEvent?.('authentication')
     }
-    for (let count = 0; current() && count < (idas ? 600 : 12); count++) {
-      const state = await evaluate(view, statusCode)
+    for (let count = 0; current() && (idas || count < 12); count++) {
+      const state = idas
+        ? await evaluate(view, identityCode, 35000)
+        : await evaluate(view, statusCode)
       if (!current()) return
       if (idas && state === 'dashboard') {
         if (this.returnHome(view)) this.signal('returning', '已认证，正在进入本科教务系统')
@@ -183,8 +165,9 @@ export class ElectronSchool {
       if (isEamsPage(url) && state === 'ready') {
         if (!view.announced) {
           view.announced = true
-          this.signal('authorized', '登录成功，正在同步，可关闭窗口')
+          this.signal('authorized', '正在同步')
           void this.onAuthorized?.()
+          if (view.returnToApp && current()) view.win.destroy()
         }
         return
       }
@@ -223,16 +206,19 @@ export class ElectronSchool {
   }
   async send(op, params = {}) {
     switch (op) {
-      case 'login':
-        if (this.browser) {
-          this.browser.win.show()
-          this.browser.win.focus()
-          if (this.browser.code !== 200) this.load(this.browser, home)
-        } else {
-          this.browser = this.makeView(true)
-          this.load(this.browser, home)
+      case 'login': {
+        const view = (this.browser ??= this.makeView(true))
+        view.returnToApp = params.returnToApp === true
+        view.win.show()
+        view.win.focus()
+        if (view.code !== 200 || (view.announced && view.returnToApp)) {
+          view.announced = false
+          view.returns = 0
+          view.fallback = false
+          this.load(view, home)
         }
         break
+      }
       case 'home':
         return this.home()
       case 'scan':
