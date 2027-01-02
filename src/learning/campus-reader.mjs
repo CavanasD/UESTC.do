@@ -5,17 +5,21 @@ import { campusPageURL, campusTerm } from './campus-links.mjs'
 export function readCampus(doc, pageOf, termOf) {
   const page = { ready: false, course: '', rows: [], courses: [] }
   const href = pageOf(doc.location.href)
-  if (!doc.body || !href) return page
+  if (!href) return { ...page, issue: 'route' }
+  if (!doc.body || doc.readyState === 'loading') return { ...page, issue: 'loading' }
+  page.route = href
   const { pathname } = new URL(href)
   const listOf = (url) => {
     const list = pageOf(url, true)
     return list.includes('/course/') ? list : ''
   }
   const all = (root, selector) => Array.from(root?.querySelectorAll(selector) || [])
+  // Background WebKit can pause a fade-in at opacity 0. Check layout and
+  // visibility, not the current frame of an animation.
   const visible = (el) =>
-    !!el?.getClientRects().length &&
-    el.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false
-  const text = (el) => (visible(el) ? (el.innerText || '').trim().replace(/\s+/g, ' ') : '')
+    !!el?.getClientRects().length && el.checkVisibility?.({ visibilityProperty: true }) !== false
+  const text = (el) =>
+    visible(el) ? (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ') : ''
   const get = (root, selector) => text(all(root, selector).find(visible))
   if (all(doc, 'input[type=password]').some(visible)) return { ...page, login: true }
 
@@ -57,7 +61,7 @@ export function readCampus(doc, pageOf, termOf) {
     return ''
   }
   const add = (course, title, due, label, list) => {
-    if (!title || !course || title.length > 120 || course.length > 80 || !(due || label)) return
+    if (!title || (!course && !list) || title.length > 120 || !(due || label)) return
     page.rows.push({ course, title, due, label, list, kind: '待办' })
   }
   if (pathname === '/user/courses' || pathname === '/user/index') {
@@ -89,9 +93,12 @@ export function readCampus(doc, pageOf, termOf) {
     page.ready =
       page.courses.length > 0 ||
       (home
-        ? visible(doc.querySelector('.latest-todo-list,.notification-t-item'))
+        ? all(doc, '.latest-todo-list,.notification-t-item,.notification-title-wrapper').some(
+            visible,
+          )
         : visible(doc.querySelector('.teaching-class-header')) &&
           !!get(doc, '.blank-message,.empty-message'))
+    if (!page.ready) page.issue = home ? 'dashboard' : page.term ? 'enrolment' : 'catalog'
     if (!home) return page
 
     const courseLink = (name) => {
@@ -139,22 +146,26 @@ export function readCampus(doc, pageOf, termOf) {
   }
 
   const list = href
-  if (!list || !visible(doc.querySelector('.course-toolbar.homework'))) return page
+  const toolbar = all(doc, '.course-toolbar.homework').find(visible)
+  if (!toolbar) return { ...page, issue: 'toolbar' }
   const course = get(doc, '.course-name-header .course-name,a.course-name')
   page.course = course
-  if (!course) return page
-  const scope =
-    doc.querySelector('.course-toolbar.homework').closest('.content-under-nav-2,.with-loading') ||
-    doc
-  for (const node of all(scope, '.column .shorten-title').filter(visible).slice(0, 600)) {
+  // Some layouts wrap the status and grade in a separate container. Read
+  // columns in DOM order up to the end marker or the next assignment.
+  const scope = toolbar.closest('.content-under-nav-2') || toolbar.closest('.with-loading') || doc
+  const columns = all(scope, '.column').filter(visible)
+  const titles = all(scope, '.column .shorten-title').filter(visible)
+  const positions = new Map(columns.map((el, i) => [el, i]))
+  for (const node of titles.slice(0, 600)) {
     const title = text(node)
     const first = node.closest('.column')
-    // TronClass uses sibling columns for name, group, personal state and
-    // grade. Stop at the row boundary even if another title is identical.
     const cells = []
-    for (let el = first.nextElementSibling; el && cells.length < 5; el = el.nextElementSibling) {
-      if (el.querySelector('.shorten-title') || el.matches('.end')) break
-      if (el.matches('.column') && !el.matches('.group-set') && visible(el)) cells.push(text(el))
+    const start = positions.get(first)
+    if (start === undefined) continue
+    for (const el of columns.slice(start + 1, start + 6)) {
+      if (el.matches('.end') || el.querySelector('.shorten-title')) break
+      if (el.matches('.group-set') || el.querySelector('.column')) continue
+      cells.push(text(el))
     }
     const info = text(first).replace(title, '').replace(get(first, '.shorten-module'), '').trim()
     const state = cells[0] || ''
@@ -180,8 +191,9 @@ export function readCampus(doc, pageOf, termOf) {
     const due = dueOf(first, info)
     add(course, title, due, label, list)
   }
-  page.ready =
-    page.rows.length > 0 || visible(scope.querySelector('.font-homework-blank,.blank-message'))
+  const blank = all(scope, '.font-homework-blank,.blank-message').some(visible)
+  page.ready = titles.length ? page.rows.length === titles.length : blank
+  if (!page.ready) page.issue = titles.length ? 'receipt' : columns.length ? 'title' : 'homework'
   return page
 }
 

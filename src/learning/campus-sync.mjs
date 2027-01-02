@@ -41,9 +41,13 @@ export class CampusSync extends Follow {
   state() {
     const term = campusCurrent(this.db)
     const info = super.state()
+    delete info.scanned
+    if (this.job && this.tracking?.signal === this.job.signal)
+      return { ...info, ...this.tracking.progress }
     const count =
       info.term === term && info.count != null ? info.count : campusSections(this.db, term).length
-    return { ...info, term, count }
+    if (info.term === term) return { ...info, count }
+    return { ...info, term, count, missed: [], loaded: 0 }
   }
   // Recheck the personal receipt before the 30 and 5 minute warnings.
   // This never advances the hourly roster refresh or visits other classes.
@@ -69,17 +73,37 @@ export class CampusSync extends Follow {
     const read = async (url) => {
       const page = await reader.read(url).catch(() => null)
       if (page?.login) progress.login = true
-      else if (!page?.ready || page.partial) progress.failed++
       return page
     }
+    const record = (page, area) => {
+      if (page?.ready && !page.partial) return true
+      const reason = area + '.' + (page?.issue || (page?.partial ? 'paging' : 'unavailable'))
+      progress.issues[reason] = (progress.issues[reason] || 0) + 1
+      progress.failed++
+      return false
+    }
+    Object.assign(progress, { issues: {}, missed: [], mismatch: false })
     const old = new Set(db.all().map((t) => t.id))
     try {
       let lists = urgent,
         courses = [],
         hints = new Map()
       if (!urgent) {
-        const catalog = await read(campusCourses)
-        if (!active() || progress.login || !catalog?.ready) return
+        // On reconnect the school's entry page completes SSO before it
+        // can redirect to an enrolled-course list. Visit it at most once.
+        let home
+        if (this.info().login) home = await read(campusHome)
+        if (!active() || progress.login) return
+        let catalog = await read(campusCourses)
+        if (!active() || progress.login) return
+        if (!catalog?.ready && home === undefined) {
+          home = await read(campusHome)
+          if (!active() || progress.login) return
+          if (home?.ready) catalog = await read(campusCourses)
+        }
+        if (!active() || progress.login) return
+        record(catalog, 'catalog')
+        if (!catalog?.ready) return
         courses = campusInput(db, { courses: catalog.courses }, now).courses
         lists = new Set(courses.map((c) => campusList(c.list)))
         if (!lists.size && (catalog.courses.length || catalog.term !== term)) {
@@ -87,9 +111,12 @@ export class CampusSync extends Follow {
           progress.failed++
           return
         }
-        Object.assign(progress, { term, count: lists.size, mismatch: false, enrolled: [...lists] })
-        const home = lists.size ? await read(campusHome) : null
+        Object.assign(progress, { term, count: lists.size, enrolled: [...lists], scanned: 0 })
+        this.tracking = { signal, progress }
+        this.changed()
+        if (lists.size && home === undefined) home = await read(campusHome)
         if (!active() || progress.login) return
+        if (lists.size) record(home, 'home')
         hints = Map.groupBy(campusInput(db, { rows: home?.rows }, now, courses).rows, (r) => r.list)
       }
       const rows = []
@@ -97,10 +124,19 @@ export class CampusSync extends Follow {
         if (!active()) return
         const page = await read(list)
         if (!active() || progress.login) return
-        if (page?.ready) progress.loaded++
+        if (record(page, 'list')) progress.loaded++
+        else progress.missed.push(list)
         const merged = reconcileCampus(page?.rows || [], hints.get(list) || [])
         rows.push(...merged.map((row) => ({ ...row, list, term })))
-        if (!progress.loaded && progress.failed >= 3) break
+        if (!urgent) {
+          progress.scanned++
+          if (progress.scanned < lists.size) this.changed()
+        }
+        if (!progress.loaded && progress.issues['list.unavailable'] >= 3) {
+          progress.failed += lists.size - progress.missed.length
+          progress.missed = [...lists]
+          break
+        }
       }
       if (!active() || (urgent && !rows.length)) return
       await syncLearning(db, campusMooc, { courses, rows }, { active, now })
@@ -121,6 +157,7 @@ export class CampusSync extends Follow {
           { kind: 'reminders', ids: fresh.map((t) => t.id) },
         )
     } finally {
+      if (this.tracking?.signal === signal) this.tracking = null
       reader.close()
     }
   }

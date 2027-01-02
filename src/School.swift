@@ -295,6 +295,9 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
       window?.title = "UESTC.do · 正在加载学校页面"
     }
   }
+  func webView(_ web: WKWebView, didCommit navigation: WKNavigation!) {
+    if campus.owns(web) { campus.committed(web) }
+  }
   func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) {
     if campus.owns(web) { campus.finished(web); return }
     guard let url = web.url, safe(url) else { return }
