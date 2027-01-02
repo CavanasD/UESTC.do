@@ -101,12 +101,20 @@ class LocalSession {
       return identity
     const widget = dress.items.find(
       (item) =>
-        item?.appId === 4 || /^(?:头像挂件|头像框|挂件|widget|faceAddon)$/i.test(item?.kind || ''),
+        Number(item?.appId) === 4 ||
+        /^(?:QQ)?(?:头像挂件|头像挂饰|头像框|挂件|widget|faceAddon|pendant)$/i.test(
+          String(item?.kind || '').trim(),
+        ) ||
+        /\/faceAddon\/item\/[1-9]\d*\//i.test(item?.hdUrl),
     )
     if (!widget) return { ...identity, widget: null }
     const id = String(widget.itemId)
     if (!/^[1-9]\d{0,14}$/.test(id)) return identity
-    return { ...identity, widget: id, pendant: widget.hdUrl || widget.previewUrl || identity.pendant }
+    return {
+      ...identity,
+      widget: id,
+      pendant: widget.hdUrl || widget.previewUrl || identity.pendant,
+    }
   }
   async groups() {
     const list = new Map()

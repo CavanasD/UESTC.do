@@ -42,12 +42,13 @@ async function thumbnail(url, image, frame = false) {
 
 async function loadFrame(identity, image) {
   const direct = official(identity?.pendant, frameHosts)
-  const urls = new Set(direct ? [direct.href] : [])
+  const urls = new Set()
   if (/^[1-9]\d{0,14}$/.test(identity?.widget)) {
     const base = 'https://tianquan.gtimg.cn/faceAddon/item/' + identity.widget
     urls.add(base + '/newPreview2.png')
     urls.add(base + '/newPreview1.png')
   }
+  if (direct) urls.add(direct.href)
   for (const url of urls) {
     const data = await thumbnail(url, image, true).catch(() => null)
     if (data) return data
@@ -103,8 +104,7 @@ export class Avatars {
     const remove = identity?.widget === null && !!framed
     const key = id + '/' + qq + (frame || remove ? '/frame' : '')
     if (this.pending.has(key)) return this.pending.get(key)
-    const refreshPhoto =
-      force || !profile.hasPhoto || !!identity?.widget || Date.now() - updated >= day
+    const refreshPhoto = force || !profile.hasPhoto || Date.now() - updated >= day
     if (
       !force &&
       !remove &&
