@@ -43,6 +43,7 @@ import {
   clock,
   errorText,
 } from './model'
+import { canOrganize } from '../src/ai/batches.mjs'
 import { date, when } from '../src/dates.mjs'
 import { Modal, Popup, MenuItem, Button, Spinner, Empty } from './components/controls'
 import { Editor } from './components/Editor'
@@ -337,7 +338,8 @@ function App() {
         if (message && id === actionId.current) notify(message, undo)
         return result
       } catch (e) {
-        if (!['用户已切换', '连接已取消'].includes(errorText(e))) notify(errorText(e))
+        if (name !== 'organize' && !['用户已切换', '连接已取消'].includes(errorText(e)))
+          notify(errorText(e))
         throw e
       }
     },
@@ -373,9 +375,7 @@ function App() {
   const search = useCallback(() => show({ kind: 'search' }), [])
   const organize = (ids?: string[]) => {
     const tasks = s.tasks
-      .filter(
-        (t) => ['inbox', 'open', 'late'].includes(t.state) && !['日程', '课程'].includes(t.kind),
-      )
+      .filter(canOrganize)
       .sort((a, b) => Number(b.state === 'inbox') - Number(a.state === 'inbox') || rank(s, a, b))
     show({ kind: 'AI', ids: ids || tasks.map((t) => t.id) })
   }

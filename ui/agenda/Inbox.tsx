@@ -141,9 +141,12 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
           </div>
         )}
         {t.suggestion && (
-          <button className="ai-preview" onClick={() => run('applyAI', [t.id], '已应用建议', true)}>
+          <button
+            className="ai-preview"
+            onClick={() => run('applyAI', [t.suggestion], '已应用建议', true)}
+          >
             <Sparkles />
-            {t.suggestion.reason} · 采用建议
+            {t.suggestion.reason && t.suggestion.reason + ' · '}采用建议
             <ChevronRight />
           </button>
         )}
@@ -269,7 +272,7 @@ export function Inbox() {
         {!s.demo && (
           <button
             className="plain"
-            onClick={() => organize(visible.map((t) => t.id).slice(0, 18))}
+            onClick={() => organize(visible.map((t) => t.id))}
             disabled={history || !visible.length}
           >
             <Sparkles />

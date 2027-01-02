@@ -1,7 +1,7 @@
 import { complete, discover, endpoint, magpie, modelName, protocols } from './provider.mjs'
 import { digest } from '../keys.mjs'
 import { batchSize, canOrganize, InboxQueue, needsSuggestion } from './batches.mjs'
-import { proposals, suggestionStamp } from './proposals.mjs'
+import { proposals, sameProposal, suggestionStamp } from './proposals.mjs'
 
 const defaults = { base: magpie, protocol: 'auto', model: '', automatic: false, checked: 0 }
 const prompt = [
@@ -204,12 +204,14 @@ export class Organizer {
       this.changed()
     }
   }
-  apply(ids) {
-    if (!Array.isArray(ids) || !ids.length) throw Error('请选择要应用的建议')
+  apply(selected) {
+    if (!Array.isArray(selected) || !selected.length) throw Error('请选择要应用的建议')
+    // Only apply the exact suggestion the user saw, even when a background
+    // pass has produced a different title for the same task in the meantime.
     return this.db.edit(() => {
-      for (const id of new Set(ids)) {
-        const t = this.db.one(id)
-        const item = this.previews.get(id) || t.suggestion
+      for (const preview of selected) {
+        const t = this.db.one(preview.id)
+        const item = [this.previews.get(t.id), t.suggestion].find((p) => sameProposal(p, preview))
         if (!item || suggestionStamp(t) !== item.stamp) throw Error('事项已更新，请重新整理')
         const updated = this.db.save({
           ...t,
