@@ -3,6 +3,7 @@ import { facts } from './engine.mjs'
 import { extract as legacyCandidate, defaults } from './dates.mjs'
 import { courseNameKey } from './course-name.mjs'
 import { normalizeExam } from './exams.mjs'
+import { canExpireMessage } from './message-state.mjs'
 
 const tails = new WeakMap()
 const PAGE = 300
@@ -142,8 +143,8 @@ function commitPage(store, decisions, batch, fresh, previous) {
         ...(d.weekdayConflict ? { weekdayConflict: true } : {}),
         ...(d.alternateDay ? { alternateDay: d.alternateDay } : {}),
       },
-      state: d.stale && d.action === 'add' ? 'expired' : 'inbox',
     }
+    info.state = d.stale && canExpireMessage(info) ? 'expired' : 'inbox'
     const next = { ...draft, ...info }
     if (old && Object.entries(next).every(([k, v]) => JSON.stringify(v) === JSON.stringify(old[k])))
       continue
