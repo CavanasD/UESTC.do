@@ -17,6 +17,7 @@ import { Profiles } from './profiles.mjs'
 import { VaultError } from './vault/index.mjs'
 import { Workspace } from './workspace.mjs'
 import { portalCommand } from './portal.mjs'
+import { campusMooc } from './learning/campus-links.mjs'
 import { mooc } from './learning/course-sync.mjs'
 
 const mac = process.platform === 'darwin'
@@ -183,6 +184,10 @@ async function main() {
       void current
         .invoke('loginAcademic')
         .catch(() => dialog.showErrorBox('教务登录', '无法打开教务窗口，请重试'))
+    else if (args.includes('--campus-mooc-login'))
+      void current
+        .invoke('portal', campusMooc)
+        .catch(() => dialog.showErrorBox(campusMooc, '无法打开成电慕课，请重试'))
     else if (args.includes('--mooc-login'))
       void current
         .invoke('portal', mooc)
