@@ -359,6 +359,25 @@ export class Academic {
         semesterStart(),
     }
   }
+  needsLogin() {
+    const state = this.db.get('eams', {})
+    return !state.enabled || state.expired || state.verification
+  }
+  requireAccess(status, notify = true) {
+    if (status !== 'expired' && status !== 'verification') return
+    const before = this.db.get('eams', {})
+    const verification = status === 'verification'
+    const problem = verification ? '请在教务窗口完成浏览器验证' : '学校要求重新认证'
+    this.db.set('eams', { ...before, expired: !verification, verification, problem })
+    if (notify && !before[status]) {
+      this.alert(verification ? '教务等待浏览器验证' : '教务登录已过期', problem, {
+        kind: 'login',
+        site: '成电教务',
+        verification,
+      })
+    }
+    return problem
+  }
   stopQueries() {
     this.version++
     if (this.school.child || this.school.identity) void this.school.send('stop').catch(() => {})
@@ -373,20 +392,14 @@ export class Academic {
     const active = () => version === this.version && !this.signingIn && !this.school.identity?.busy
     if (this.running) await this.running
     if (this.browsing) await this.browsing.catch(() => {})
-    if (!active() || !this.status().enabled || this.status().expired) return
+    if (!active() || this.needsLogin()) return
     if (!force && Date.now() - (this.historyAt || 0) < 15 * 60000) return
     if (this.historyJob) return this.historyJob
     const job = readGradeHistory(this.school, active)
       .then(async (entries) => {
         if (!active()) return
-        if (entries === 'expired') {
-          this.db.set('eams', {
-            ...this.db.get('eams'),
-            expired: true,
-            problem: '学校要求重新认证',
-          })
-          throw Error('请重新登录教务系统')
-        }
+        const issue = this.requireAccess(entries)
+        if (issue) throw Error(issue)
         await this.recordHistory(entries, active)
       })
       .finally(async () => {
@@ -422,8 +435,8 @@ export class Academic {
   }
   authorized() {
     const state = this.status()
-    if (!state.enabled || state.expired) {
-      this.db.set('eams', { enabled: true })
+    if (!state.enabled || state.expired || state.verification) {
+      this.db.set('eams', { ...state, enabled: true, expired: false, verification: false, problem: '' })
       this.changed()
     }
     return this.sync(true)
@@ -433,7 +446,7 @@ export class Academic {
     if (
       this.signingIn || this.school.identity?.busy ||
       !state.enabled ||
-      (state.expired && !force) ||
+      ((state.expired || state.verification) && !force) ||
       (!force && Date.now() - (state.attempt || 0) < 15 * 60000)
     )
       return
@@ -466,7 +479,7 @@ export class Academic {
     this.changed()
     if (!fetchClasses || (db.get('courseCache', {})[key] && !force)) return
     const v = this.version
-    if (this.signingIn || school.identity?.busy || !this.status().enabled || this.status().expired)
+    if (this.signingIn || school.identity?.busy || this.needsLogin())
       throw Error('请先登录教务系统')
     if (this.running) await this.running
     if (this.browsing) await this.browsing.catch(() => {})
@@ -484,10 +497,8 @@ export class Academic {
     const load = async () => {
       const state = await school.send('home')
       if (!current()) return
-      if (state === 'expired') {
-        db.set('eams', { ...db.get('eams'), expired: true, problem: '学校要求重新认证' })
-        throw Error('请重新登录教务系统')
-      }
+      const issue = this.requireAccess(state)
+      if (issue) throw Error(issue)
       if (state !== 'ready') throw Error('教务暂时无法访问')
       await delay(650)
       if (!(await scan('课表'))) {
@@ -582,19 +593,7 @@ export class Academic {
     const home = async () => {
       const status = await this.school.send('home')
       if (!valid()) throw Error('cancel')
-      if (status === 'expired') {
-        db.set('eams', {
-          ...before,
-          attempt: start,
-          expired: true,
-          problem: '学校要求重新认证，已有日程仍保留',
-        })
-        if (!before.expired) this.alert('教务登录已过期', '登录后继续同步课表和成绩', {
-          kind: 'login',
-          site: '成电教务',
-        })
-        return false
-      }
+      if (this.requireAccess(status)) return false
       if (status !== 'ready') throw Error('page')
       await delay(800)
       return valid()

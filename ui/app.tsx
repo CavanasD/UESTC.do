@@ -166,7 +166,7 @@ function Rail({ addUser }: { addUser: () => void }) {
             onClick={() => settings('成电教务')}
           >
             <Layers3 />
-            {s.academic.expired && <i />}
+            {(s.academic.expired || s.academic.verification) && <i />}
           </button>
         )}
         <button className="nav-button" data-tip="设置" aria-label="设置" onClick={() => settings()}>
@@ -343,13 +343,14 @@ function App() {
     if (canUndo) void run('undo', null, '已撤销')
   }, [canUndo, run])
   const promptLogin = useCallback(
-    (site: string, direct = false) => {
+    (site: string, direct = false, verification = false) => {
       const profile = epoch.current
       const open = () => {
         if (profile === epoch.current)
           void run(site === '成电教务' ? 'loginAcademic' : 'portal', site)
       }
       if (direct) open()
+      else if (verification) notify('教务需要浏览器验证', 'error', { label: '继续验证', run: open })
       else notify(site + '需要重新登录', 'error', { label: '登录', run: open })
     },
     [run, notify],
@@ -378,7 +379,8 @@ function App() {
     void refresh()
     const off = window.campus.on((text, source, target) => {
       if (target?.kind === 'login') {
-        if (target.epoch === epoch.current) promptLogin(target.site, source === 'notification')
+        if (target.epoch === epoch.current)
+          promptLogin(target.site, source === 'notification', target.verification)
       } else if (source === 'notification' && target) void refresh().then(() => receive(target))
       else if (text) edit({ title: text.split(/\n|。/)[0].slice(0, 72), notes: text, source })
       else if (source === 'new') edit()

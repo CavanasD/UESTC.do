@@ -32,7 +32,7 @@ private let dataStore: WKWebsiteDataStore = {
   return .default()
 }()
 private func send(_ data: [String: Any]) {
-  if let bytes = try? JSONSerialization.data(withJSONObject: data) {
+  if let bytes = try? JSONSerialization.data(withJSONObject: data, options: .sortedKeys) {
     FileHandle.standardOutput.write(bytes + Data([10]))
   }
 }
@@ -49,6 +49,15 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     var identityFixture: String?
   #endif
   private let notices = CollegeLists(allowed: [/*LISTS*/], encoded: "/*LINKS*/")
+  private lazy var campus = CampusWebKit(
+    make: { [unowned self] in self.makeView(interactive: $0) },
+    emit: { [unowned self] event, value in
+      if event == "closed", self.fillView != nil, self.fillView !== self.browser { self.cancelFill() }
+      send(["site": CampusWebKit.site, "event": event, "value": value])
+    },
+    script: String(decoding: Data(base64Encoded: "/*CAMPUS_LIST*/")!, as: UTF8.self),
+    next: String(decoding: Data(base64Encoded: "/*CAMPUS_NEXT*/")!, as: UTF8.self),
+    status: statusCode)
   var window: NSWindow?
   var browser: WKWebView?
   var worker: WKWebView?
@@ -62,17 +71,24 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
   var version = 0
   var code = 0
   var bgCode = 0
+  private var verifying = false
+  private var checkingWorker = false
+  private let status = NSTextField(labelWithString: "成电教务")
   private var fillRequest = 0
   private var fillReply: ((Any?, String?) -> Void)?
-  private var canFill: Bool {
-    guard let web = browser, safe(web.url), web.url?.host == identity,
-      web.url?.path == "/authserver/login", code == 200, !web.isLoading,
-      window?.isKeyWindow == true, window?.isVisible == true else { return false }
-    return true
+  private weak var fillView: WKWebView?
+  private weak var proposal: WKWebView?
+  private let offered = NSHashTable<WKWebView>.weakObjects()
+  private func canFill(_ web: WKWebView) -> Bool {
+    guard safe(web.url), web.url?.host == identity, web.url?.path == "/authserver/login",
+      !web.isLoading, web.window?.isKeyWindow == true, web.window?.isVisible == true
+    else { return false }
+    return (web === browser && code == 200) || campus.loginPage(web)
   }
   private func finishFill(_ value: Any? = nil) {
     let callback = fillReply
     fillReply = nil
+    fillView = nil
     callback?(value, nil)
   }
   private func cancelFill() {
@@ -81,23 +97,34 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     finishFill()
   }
   private func completeFill(_ request: Int, _ data: [String: String], attempts: Int = 10) {
-    guard fillRequest == request, fillReply != nil else { return }
-    if canFill { finishFill(data); return }
-    guard attempts > 0, window?.isVisible == true else { finishFill(); return }
+    guard fillRequest == request, fillReply != nil, let web = fillView else { return }
+    if canFill(web) { finishFill(data); return }
+    guard attempts > 0, web.window?.isVisible == true else { finishFill(); return }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) { [weak self] in
       self?.completeFill(request, data, attempts: attempts - 1)
     }
   }
   func userContentController(_ userContentController: WKUserContentController,
     didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
-    guard message.name == "fillLogin", message.webView === browser,
+    guard message.name == "fillLogin", let web = message.webView, canFill(web),
       message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.host == identity,
-      message.frameInfo.securityOrigin.protocol == "https", canFill, fillReply == nil
+      message.frameInfo.securityOrigin.protocol == "https", fillReply == nil,
+      let input = message.body as? [String: String], let site = input["site"],
+      site == (web === browser ? "成电教务" : CampusWebKit.site), let action = input["action"]
     else { replyHandler(nil, nil); return }
+    if action == "offer" {
+      guard !offered.contains(web) else { replyHandler(false, nil); return }
+      offered.add(web)
+      proposal = web
+    } else if action == "automatic" {
+      guard web === proposal else { replyHandler(nil, nil); return }
+      proposal = nil
+    } else if action != "manual" { replyHandler(nil, nil); return }
     fillRequest += 1
     let request = fillRequest
+    fillView = web
     fillReply = replyHandler
-    send(["event": "fillLogin", "request": request])
+    send(["event": "fillLogin", "request": request, "action": action, "site": site])
     DispatchQueue.main.asyncAfter(deadline: .now() + 65) { [weak self] in
       if self?.fillRequest == request { self?.cancelFill() }
     }
@@ -117,6 +144,9 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
   }
   func startSignIn(_ url: URL) {
     failedLogin = false
+    verifying = false
+    announced = false
+    status.stringValue = "成电教务"
     browser?.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
   }
   @objc func goHome() { startSignIn(home) }
@@ -147,7 +177,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     w.minSize = NSSize(width: 790, height: 520)
     let web = makeView(interactive: true)
     let controls = NSStackView(views: [
-      NSTextField(labelWithString: "成电教务   ·   登录后自动同步"), NSView(),
+        status, NSView(),
       NSButton(title: "教务首页", target: self, action: #selector(goHome)),
       NSButton(title: "统一认证", target: self, action: #selector(goAuth)),
       NSButton(title: "返回待办", target: w, action: #selector(NSWindow.performClose(_:))),
@@ -173,9 +203,12 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     fallback = false
     retried = false
     failedLogin = false
+    verifying = false
+    status.stringValue = "成电教务"
     returnCount = 0
     w.center()
     w.makeKeyAndOrderFront(nil)
+    w.makeFirstResponder(web)
     app.activate(ignoringOtherApps: true)
     #if SCHOOL_TEST
       if let fixture {
@@ -192,7 +225,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
   }
   func windowWillClose(_ notification: Notification) {
     if !announced { send(["event": "closed"]) }
-    cancelFill()
+    if fillView === browser { cancelFill() }
     browser?.stopLoading()
     browser = nil
     window = nil
@@ -206,7 +239,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     if let frame = action.targetFrame, !frame.isMainFrame {
       if let url = action.request.url, safe(url), url.host == identity,
         url.path == "/authserver/combinedLogin.do" {
-        if web !== browser {
+        if web !== browser && web !== campus.browser {
           decisionHandler(.cancel)
           return
         }
@@ -222,7 +255,8 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
       decisionHandler(.allow)
       return
     }
-    guard safe(action.request.url), !action.shouldPerformDownload else {
+    guard let url = action.request.url,
+      campus.owns(web) ? campus.permits(web, url) : safe(url), !action.shouldPerformDownload else {
       decisionHandler(.cancel)
       return
     }
@@ -238,23 +272,31 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
   ) {
     if response.isForMainFrame, let h = response.response as? HTTPURLResponse {
-      guard safe(h.url), response.canShowMIMEType else {
+      guard let url = h.url, campus.owns(web) ? campus.permits(web, url) : safe(url),
+        response.canShowMIMEType else {
         decisionHandler(.cancel)
         return
       }
       if web === browser { code = h.statusCode }
-      if web === worker { bgCode = h.statusCode }
+      if web === worker {
+        bgCode = h.statusCode
+        if url.host == school && bgCode == 202 { checkingWorker = true }
+      }
+      if campus.owns(web) { campus.response(web, h.statusCode) }
     }
     decisionHandler(.allow)
   }
   func webView(_ web: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+    if web === proposal { proposal = nil }
+    if web === fillView { cancelFill() }
+    if campus.owns(web) { campus.started(web); return }
     if web === browser {
-      cancelFill()
       version += 1
       window?.title = "UESTC.do · 正在加载学校页面"
     }
   }
   func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) {
+    if campus.owns(web) { campus.finished(web); return }
     guard let url = web.url, safe(url) else { return }
     if web === worker && url.host == identity && bgCode == 200 {
       checkDashboard(web, version, 5)
@@ -264,27 +306,36 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     let host = url.host!
     window?.title = "UESTC.do · " + host
     if host == identity && code == 200 {
+      status.stringValue = "等待统一认证"
       announced = false
       send(["event": "authentication"])
       checkDashboard(web, version, 0)
       return
     }
     guard host == school else { return }
-    if code == 202 || code >= 400 {
-      let v = version
-      DispatchQueue.main.asyncAfter(deadline: .now() + (code == 202 ? 4 : 0.1)) { [weak self] in
-        guard let self = self, self.version == v, self.browser === web else { return }
-        if !self.fallback {
-          self.fallback = true
-          self.goAuth()
-        } else {
-          self.window?.title = "成电教务 · 页面未打开，请稍后再试"
-          send(["event": "unavailable"])
-        }
+    // The school's browser check owns the navigation while it is pending.
+    // Do not replace it with a new sign-in on a timer.
+    if code == 202 { waitForVerification(); return }
+    if code >= 400 {
+      if verifying {
+        failedLogin = true
+        status.stringValue = "浏览器验证未完成，点教务首页重试"
+        send(["event": "verification"])
+      } else if !fallback {
+        fallback = true
+        goAuth()
+      } else {
+        status.stringValue = "页面未打开，点教务首页重试"
+        send(["event": "unavailable"])
       }
       return
     }
     confirm(web, version, 12)
+  }
+  func waitForVerification() {
+    verifying = true
+    status.stringValue = "学校正在验证浏览器"
+    send(["event": "verifying"])
   }
   func checkDashboard(_ web: WKWebView, _ v: Int, _ attempts: Int) {
     let active = { [weak self, weak web] in
@@ -354,8 +405,12 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
       guard let self = self, self.version == v, self.browser === web, !self.announced else {
         return
       }
-      if case .success(let value) = result, value as? String == "ready" {
+      if case .success(let value) = result, value as? String == "verification" {
+        self.waitForVerification()
+      } else if case .success(let value) = result, value as? String == "ready" {
         self.announced = true
+        self.verifying = false
+        self.status.stringValue = "已连接"
         self.window?.title = "成电教务 · 正在同步"
         send(["event": "authorized"])
         if self.returnToApp {
@@ -371,7 +426,9 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     }
   }
   func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
-    guard (e as NSError).code != NSURLErrorCancelled, w === browser else { return }
+    guard (e as NSError).code != NSURLErrorCancelled else { return }
+    if campus.owns(w) { campus.failed(w); return }
+    guard w === browser else { return }
     failedLogin = true
     window?.title = "成电教务 · 连接失败，请检查网络或重新认证"
     send(["event": "unavailable"])
@@ -380,10 +437,15 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     worker?.stopLoading()
     worker = nil
     bgCode = 0
+    checkingWorker = false
   }
   func command(_ input: [String: Any]) {
     guard let op = input["op"] as? String, let id = input["id"] as? Int else { return }
     func reply(_ value: Any = true) { send(["id": id, "value": value]) }
+    if op.hasPrefix("campus") {
+      campus.command(op, input, reply)
+      return
+    }
     switch op {
     #if SCHOOL_TEST
       case "fixture":
@@ -394,12 +456,22 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     case "fillLogin":
       guard let request = input["request"] as? Int, request == fillRequest,
         fillReply != nil else { reply(false); return }
-      if let data = input["data"] as? [String: String] {
+      if let granted = input["data"] as? Bool {
+        if !granted { proposal = nil }
+        finishFill(granted)
+      } else if let data = input["data"] as? [String: String] {
         completeFill(request, data)
       } else { finishFill() }
       reply()
     case "notices":
       notices.read(input["list"] as? String, reply)
+    case "focus":
+      if input["site"] as? String == CampusWebKit.site { campus.focus() }
+      else {
+        window?.makeKeyAndOrderFront(nil)
+        app.activate(ignoringOtherApps: true)
+      }
+      reply()
     case "login":
       show(returnToApp: input["returnToApp"] as? Bool == true,
         authenticate: input["authenticate"] as? Bool == true)
@@ -414,6 +486,8 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
       reply()
     case "clear":
       stop()
+      cancelFill()
+      campus.clear()
       window?.close()
       dataStore.removeData(
         ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast
@@ -478,7 +552,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
   }
   func ready(_ w: WKWebView, _ retries: Int, _ reply: @escaping (Any) -> Void) {
     guard w === worker, retries > 0 else {
-      reply("unavailable")
+      reply(w === worker && checkingWorker ? "verification" : "unavailable")
       return
     }
     func retry() {
@@ -492,6 +566,10 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
             return
           }
           if !w.isLoading, url == w.url, case .success(let value) = result {
+            if value as? String == "verification" {
+              reply("verification")
+              return
+            }
             if value as? String == "ready" {
               reply("ready")
               return
@@ -511,7 +589,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
       }
     }
     if bgCode >= 400 {
-      reply("unavailable")
+      reply(checkingWorker ? "verification" : "unavailable")
       return
     }
     retry()

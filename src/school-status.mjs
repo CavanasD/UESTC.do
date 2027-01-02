@@ -1,6 +1,13 @@
 // Only navigation labels are checked on IDAS. No input value or profile data leaves the page.
 function pageStatus() {
   if (
+    location.origin === 'https://eams.uestc.edu.cn' &&
+    [document.title, document.querySelector('h1,h2')?.textContent || ''].some((text) =>
+      /可信浏览器验证|正在验证浏览器/.test(text),
+    )
+  )
+    return 'verification'
+  if (
     Array.from(document.querySelectorAll('input[type=password]')).some(
       (e) => e.getClientRects().length,
     )
