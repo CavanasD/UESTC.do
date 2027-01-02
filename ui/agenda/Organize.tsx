@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { Settings2, Sparkles, ArrowRight, Clock3 } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { batchSize, canOrganize } from '../../src/ai/batches.mjs'
+import { Settings2, Sparkles, ArrowRight } from 'lucide-react'
 import { useCampus, duration, errorText } from '../model'
 import { Modal, Close, Spinner, Tabs, Button, Empty } from '../components/controls'
 import { PlanChoices } from './PlanChoices'
@@ -8,14 +9,17 @@ import type { Proposal } from '../types'
 export function Organize({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   const { s, run, byId, settings } = useCampus()
   const [items, show] = useState<Proposal[]>([])
-  const [busy, wait] = useState(false),
-    [error, tell] = useState('')
+  const [progress, update] = useState('')
+  const [error, tell] = useState('')
   const [selected, pick] = useState<string[]>([])
-  const tasks = ids
-    .map((id) => byId.get(id))
-    .filter(
-      (t) => t && ['inbox', 'open', 'late'].includes(t.state) && !['日程', '课程'].includes(t.kind),
-    )
+  const active = useRef(false)
+  useLayoutEffect(
+    () => () => {
+      active.current = false
+    },
+    [s.epoch],
+  )
+  const tasks = ids.map((id) => byId.get(id)).filter(canOrganize)
   const local = tasks.some((t) => s.plan?.[t.id]?.blocks?.length || s.plan?.[t.id]?.unscheduled)
   const exams = tasks.some((t) => s.plan?.[t.id]?.review?.length)
   const single = ids.length === 1 && exams
@@ -27,26 +31,41 @@ export function Organize({ ids, onClose }: { ids: string[]; onClose: () => void 
   const [selectedSection, change] = useState(sections[0])
   const section = sections.includes(selectedSection) ? selectedSection : sections[0]
   const plan = section !== 'AI 整理'
-  const candidates = tasks.slice(0, 18)
+  const available = new Set(tasks.map((t) => t.id))
+  const ready = items.filter((item) => available.has(item.id))
+  const chosen = ready.filter((item) => selected.includes(item.id))
+  const suggested = new Set(ready.map((p) => p.id))
+  const remaining = tasks.filter((t) => !suggested.has(t.id))
   const request = async () => {
-    wait(true)
+    if (active.current) return
+    active.current = true
     tell('')
     try {
-      const rows = await run(
-        'organize',
-        candidates.map((t) => t.id),
-      )
-      show(rows)
-      pick(rows.filter((p) => p.bucket === '行动').map((p) => p.id))
+      for (let i = 0; active.current && i < remaining.length; i += batchSize) {
+        const batch = remaining.slice(i, i + batchSize)
+        update(
+          remaining.length > batchSize
+            ? i / batchSize + 1 + ' / ' + Math.ceil(remaining.length / batchSize)
+            : '整理中',
+        )
+        const rows: Proposal[] = await run('organize', {
+          ids: batch.map((t) => t.id),
+          append: i > 0 || ready.length > 0,
+        })
+        if (!active.current) return
+        show((prior) => [...prior, ...rows])
+        pick((prior) => [...prior, ...rows.filter((p) => p.bucket === '行动').map((p) => p.id)])
+      }
     } catch (e) {
       tell(errorText(e))
     } finally {
-      wait(false)
+      active.current = false
+      update('')
     }
   }
   const apply = async () => {
     try {
-      await run('applyAI', selected, '已应用 ' + selected.length + ' 条建议', true)
+      await run('applyAI', chosen, '已应用 ' + chosen.length + ' 条建议', true)
       onClose()
     } catch {}
   }
@@ -71,71 +90,86 @@ export function Organize({ ids, onClose }: { ids: string[]; onClose: () => void 
       </header>
       {plan ? (
         <PlanChoices key={section} tasks={tasks} review={section === '考前复习'} />
-      ) : busy ? (
-        <Empty icon={<Spinner />}>正在整理 {candidates.length} 项</Empty>
       ) : (
         <>
           <section className="main-scroll">
-            {items.length
-              ? items.map((p) => (
-                  <label className="proposal" key={p.id}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(p.id)}
-                      onChange={(e) =>
-                        pick(
-                          e.target.checked
-                            ? [...selected, p.id]
-                            : selected.filter((id) => id !== p.id),
-                        )
-                      }
-                    />
-                    <div>
-                      <small>{byId.get(p.id)?.title}</small>
-                      <strong>{p.title}</strong>
-                      <small>
-                        {p.bucket} · {p.reason}
-                        {p.minutes ? ' · ' + duration(p.minutes) : ''}
-                      </small>
-                    </div>
-                  </label>
-                ))
-              : candidates.map((t) => (
-                  <div key={t.id} className="proposal">
-                    <Clock3 size={15} />
-                    <div>
-                      <strong>{t.title}</strong>
-                      <small>
-                        {[t.course, t.due?.replace('T', ' '), s.plan?.[t.id]?.reason]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </small>
-                    </div>
-                  </div>
-                ))}
+            {ready.map((p) => (
+              <label className="proposal" key={p.id}>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(p.id)}
+                  onChange={(e) =>
+                    pick(
+                      e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id),
+                    )
+                  }
+                />
+                <div>
+                  {byId.get(p.id)?.title !== p.title && <small>{byId.get(p.id)?.title}</small>}
+                  <strong>{p.title}</strong>
+                  <small>
+                    {[p.bucket, p.reason, p.minutes ? duration(p.minutes) : '']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </div>
+              </label>
+            ))}
+            {remaining.map((t) => (
+              <div key={t.id} className="proposal">
+                <div>
+                  <strong>{t.title}</strong>
+                  <small>
+                    {[
+                      !t.title.includes(t.course) && t.course,
+                      t.due?.replace('T', ' '),
+                      s.plan?.[t.id]?.reason,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </div>
+              </div>
+            ))}
             {!tasks.length && <Empty>暂无可整理的待办</Empty>}
           </section>
-          {!items.length && (error || s.assistant.problem) && (
-            <p className="warning">{error || s.assistant.problem}</p>
+          {!progress && (error || (!ready.length && s.assistant.problem)) && (
+            <p role="status" className="warning">
+              {error || s.assistant.problem}
+            </p>
           )}
           <footer className="dialog-foot">
             <div className="grow minor">
-              {s.assistant.model || '本机分析'}
-              {!items.length && s.assistant.model && <small>仅发送标题、课程和日期</small>}
+              <span title={s.assistant.model}>{s.assistant.model || '本机分析'}</span>
+              {!ready.length && s.assistant.model && <small>发送标题、课程、日期和类型</small>}
             </div>
-            {items.length ? (
-              <button className="primary" disabled={!selected.length} onClick={apply}>
-                应用 {selected.length} 项
+            {progress ? (
+              <button className="primary" aria-live="polite" disabled>
+                <Spinner />
+                {progress}
               </button>
-            ) : s.assistant.model ? (
-              <button className="primary" disabled={!tasks.length} onClick={request}>
-                生成建议
-                <ArrowRight />
-              </button>
-            ) : (
+            ) : !s.assistant.model ? (
               <button className="primary" onClick={() => settings('智能整理')}>
                 选择模型
               </button>
+            ) : (
+              <>
+                {remaining.length > 0 && (
+                  <button
+                    className={ready.length ? 'plain' : 'primary'}
+                    disabled={s.assistant.busy}
+                    onClick={request}
+                  >
+                    {ready.length ? '重试' : '整理'} {remaining.length} 项
+                    {!ready.length && <ArrowRight />}
+                  </button>
+                )}
+                {ready.length > 0 && (
+                  <button className="primary" disabled={!chosen.length} onClick={apply}>
+                    应用 {chosen.length} 项
+                  </button>
+                )}
+              </>
             )}
           </footer>
         </>

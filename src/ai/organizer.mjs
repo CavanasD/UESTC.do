@@ -1,5 +1,7 @@
 import { complete, discover, endpoint, magpie, modelName, protocols } from './provider.mjs'
 import { digest } from '../keys.mjs'
+import { batchSize, canOrganize, InboxQueue, needsSuggestion } from './batches.mjs'
+import { proposals, sameProposal, suggestionStamp } from './proposals.mjs'
 
 const defaults = { base: magpie, protocol: 'auto', model: '', automatic: false, checked: 0 }
 const prompt = [
@@ -12,56 +14,14 @@ function redact(text) {
     .replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+|\d{7,}|[a-z0-9_-]{24,}/gi, '…')
     .slice(0, 96)
 }
-const stamp = (task) =>
-  digest(JSON.stringify([task.title, task.course, task.kind, task.due, task.state, task.minutes]))
-function checkedText(value, max) {
-  if (typeof value !== 'string' || /[\p{Cc}<>{}\[\]]|https?:|@\S+|\d{7,}/iu.test(value)) return ''
-  return value.trim().slice(0, max)
-}
-export function proposals(input, text) {
-  const answer = text
-    .trim()
-    .replace(/^\x60{3}(?:json)?\s*/i, '')
-    .replace(/\s*\x60{3}$/, '')
-  let data
-  try {
-    data = JSON.parse(answer)
-  } catch {
-    throw Error('模型格式不匹配，请重试')
-  }
-  if (!Array.isArray(data)) throw Error('模型未返回清单')
-  const result = new Map()
-  for (const row of data) {
-    if (!Number.isInteger(row?.index) || !input[row.index] || result.has(row.index)) continue
-    const task = input[row.index]
-    const title = checkedText(row.title, 48)
-    if (!title) continue
-    const bucket =
-      task.change || task.decision?.ambiguous
-        ? '核对'
-        : ['行动', '参考', '核对'].includes(row.bucket)
-          ? row.bucket
-          : '核对'
-    const minutes = Number.isInteger(row.minutes)
-      ? Math.max(15, Math.min(240, 5 * Math.round(row.minutes / 5)))
-      : 0
-    result.set(row.index, {
-      id: task.id,
-      title,
-      reason: checkedText(row.reason, 24),
-      minutes,
-      bucket,
-      stamp: stamp(task),
-    })
-  }
-  if (!result.size) throw Error('模型未返回可用建议')
-  return [...result.values()]
-}
-
 export class Organizer {
   constructor(db, vault, active, changed) {
     Object.assign(this, { db, vault, active, changed })
-    this.pending = new Map()
+    this.previews = new Map()
+    this.inbox = new InboxQueue(
+      () => this.busy || !this.active() || !this.state().automatic,
+      (ids) => this.suggest(ids, { automatic: true }),
+    )
     this.controller = new AbortController()
     this.revision = 0
   }
@@ -152,7 +112,8 @@ export class Organizer {
     this.check()
     const { detected, elapsed, problem } = verification
     this.revision++
-    this.pending.clear()
+    this.previews.clear()
+    this.inbox.clear()
     this.db.set('assistant', {
       ...cfg,
       sealed,
@@ -167,21 +128,24 @@ export class Organizer {
   }
   reset() {
     this.revision++
-    this.pending.clear()
-    clearTimeout(this.timer)
+    this.previews.clear()
+    this.inbox.clear()
     this.db.set('assistant', {})
   }
-  async suggest(ids, automatic = false) {
+  async suggest(ids, { automatic = false, append = false } = {}) {
+    this.check()
     if (this.busy) throw Error('正在整理')
     const cfg = this.state()
     if (!cfg.model) throw Error('请先选择模型')
-    if (!Array.isArray(ids) || !ids.length || ids.length > 18) throw Error('每次可整理 1 至 18 项')
+    if (!Array.isArray(ids) || !ids.length || ids.length > batchSize)
+      throw Error('每批可整理 1 至 ' + batchSize + ' 项')
     const tasks = [...new Set(ids)]
+      .filter((id) => this.db.snapshot(id))
       .map((id) => this.db.one(id))
-      .filter(
-        (t) => ['inbox', 'open', 'late'].includes(t.state) && !['课程', '日程'].includes(t.kind),
-      )
+      .filter(automatic ? needsSuggestion : canOrganize)
+    if (!tasks.length && automatic) return []
     if (!tasks.length) throw Error('没有需要整理的事项')
+    if (!automatic && !append) this.previews.clear()
     const input = tasks.map((t, index) => ({
       index,
       title: redact(t.title),
@@ -206,16 +170,17 @@ export class Organizer {
       this.check()
       if (revision !== this.revision) throw Error('配置已更改')
       const suggestions = proposals(tasks, reply.text)
-      this.pending.clear()
-      for (const item of suggestions) this.pending.set(item.id, item)
       if (automatic) {
         this.db.transaction(() => {
           for (const s of suggestions) {
             if (!this.db.snapshot(s.id)) continue
             const t = this.db.one(s.id)
-            if (stamp(t) === s.stamp && t.state === 'inbox') this.db.put({ ...t, suggestion: s })
+            if (needsSuggestion(t) && suggestionStamp(t) === s.stamp)
+              this.db.put({ ...t, suggestion: s })
           }
         })
+      } else {
+        for (const item of suggestions) this.previews.set(item.id, item)
       }
       this.db.set('assistant', {
         ...this.db.get('assistant'),
@@ -235,16 +200,19 @@ export class Organizer {
       throw e
     } finally {
       this.busy = false
+      this.inbox.resume()
       this.changed()
     }
   }
-  apply(ids) {
-    if (!Array.isArray(ids) || !ids.length) throw Error('请选择要应用的建议')
+  apply(selected) {
+    if (!Array.isArray(selected) || !selected.length) throw Error('请选择要应用的建议')
+    // Only apply the exact suggestion the user saw, even when a background
+    // pass has produced a different title for the same task in the meantime.
     return this.db.edit(() => {
-      for (const id of new Set(ids)) {
-        const t = this.db.one(id)
-        const item = this.pending.get(id) || t.suggestion
-        if (!item || stamp(t) !== item.stamp) throw Error('事项已更新，请重新整理')
+      for (const preview of selected) {
+        const t = this.db.one(preview.id)
+        const item = [this.previews.get(t.id), t.suggestion].find((p) => sameProposal(p, preview))
+        if (!item || suggestionStamp(t) !== item.stamp) throw Error('事项已更新，请重新整理')
         const updated = this.db.save({
           ...t,
           title: item.title,
@@ -257,27 +225,12 @@ export class Organizer {
     })
   }
   schedule() {
-    if (!this.active() || !this.state().automatic) return
-    clearTimeout(this.timer)
-    this.timer = setTimeout(async () => {
-      if (!this.active() || !this.state().automatic || this.busy) return
-      const ids = this.db
-        .all()
-        .filter(
-          (t) =>
-            t.state === 'inbox' &&
-            !t.suggestion &&
-            !t.organized &&
-            !['课程', '日程'].includes(t.kind),
-        )
-        .slice(0, 18)
-        .map((t) => t.id)
-      if (ids.length) await this.suggest(ids, true).catch(() => {})
-    }, 3500)
+    if (this.active() && this.state().automatic) this.inbox.add(this.db.all())
   }
   close() {
     this.revision++
     this.controller.abort()
-    clearTimeout(this.timer)
+    this.inbox.clear()
+    this.previews.clear()
   }
 }
