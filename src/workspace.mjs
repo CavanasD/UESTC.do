@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { existsSync, statSync, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { Store } from './store.mjs'
+import { deviceUnlock, unlockBinary } from './vault/device.mjs'
 import { Vault } from './vault/index.mjs'
 import { School } from './school.mjs'
 import { ElectronSchool } from './school-electron.mjs'
@@ -27,6 +28,7 @@ import { date } from './dates.mjs'
 import { deadlineLabel } from './attention.mjs'
 
 const mac = process.platform === 'darwin'
+const continuousCorners = mac && parseInt(process.getSystemVersion(), 10) >= 26
 const binary = (name) => join(app.isPackaged ? process.resourcesPath : __dirname, name)
 const temporary = !app.isPackaged && !!process.env.UESTC_TEST_DATA
 const helper = binary('CampusSchool')
@@ -57,10 +59,16 @@ export class Workspace {
       this.engine,
     ))
     if (demo) seedDemo(db)
-    this.vault = new Vault(db, id, () => {
-      if (this.active() && !window.isDestroyed())
-        window.webContents.send('vault-locked', this.epoch)
-    })
+    const device = !demo && unlockBinary ? deviceUnlock(binary(unlockBinary), window) : null
+    this.vault = new Vault(
+      db,
+      id,
+      () => {
+        if (this.active() && !window.isDestroyed())
+          window.webContents.send('vault-locked', this.epoch)
+      },
+      device,
+    )
     upgradeAssignments(db)
     this.organizer = new Organizer(db, safeStorage, this.active, this.changed)
     this.study = new Portals(db, this.changed, id)
@@ -97,13 +105,32 @@ export class Workspace {
     this.weq.onIdentity = (account, identity) => {
       if (!this.active()) return
       profiles.bind(id, account, identity)
-      void this.updateAvatar(identity)
+      // Pair validates the identity before it commits the new WeQ connection.
+      queueMicrotask(() => void this.updateAvatar(identity))
     }
   }
   async updateAvatar(identity, force = false) {
     if (!this.active() || this.demo) return false
     try {
+      // Keep online dress requests off the group polling path. Fetch once
+      // per account and periodically thereafter, or on explicit refresh.
+      const { mode, groups } = this.weq.state()
+      const owner =
+        identity?.qq || (!groups.length && this.profiles.all().find((p) => p.id === this.id)?.qq)
+      const due = owner && (owner !== this.frameOwner || Date.now() >= this.nextFrame)
+      if (mode === 'desktop' && (force || due)) {
+        this.frameOwner = owner || this.frameOwner
+        this.nextFrame = Date.now() + 600_000
+        const art = await this.weq.portrait().catch(() => null)
+        if (!this.active()) return false
+        if (art?.qq && (!identity || art.qq === identity.qq)) {
+          identity = art
+          this.frameOwner = art.qq
+          if (art.widget === null) this.nextFrame = Date.now() + 6 * 3600_000
+        }
+      }
       const changed = await this.profiles.avatars.refresh(this.id, identity, force)
+      if (identity?.widget && changed) this.nextFrame = Date.now() + 6 * 3600_000
       if (changed) this.changed()
       return changed
     } catch {
@@ -140,6 +167,7 @@ export class Workspace {
       profiles: this.profiles.all(),
       preferences: this.preferences(),
       platform: process.platform,
+      continuousCorners,
       demo: this.demo,
       version: app.getVersion(),
       tasks,

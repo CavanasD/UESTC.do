@@ -91,6 +91,31 @@ class LocalSession {
     if (!ok?.ok || ok.configId !== configId) throw Error('无法确认 WeQ 账号')
     return account
   }
+  async portrait() {
+    const identity = this.identity
+    if (!identity?.qq) return identity
+    // WeQ lists accounts separately from the current user's dress. Keep only
+    // the matching avatar widget. A missing reply must preserve the cache.
+    const dress = await this.request('tools/call', { name: 'get_self_dress', arguments: {} })
+    if (!dress?.ok || String(dress.uin) !== identity.qq || !Array.isArray(dress.items))
+      return identity
+    const widget = dress.items.find(
+      (item) =>
+        Number(item?.appId) === 4 ||
+        /^(?:QQ)?(?:头像挂件|头像挂饰|头像框|挂件|widget|faceAddon|pendant)$/i.test(
+          String(item?.kind || '').trim(),
+        ) ||
+        /\/faceAddon\/item\/[1-9]\d*\//i.test(item?.hdUrl),
+    )
+    if (!widget) return { ...identity, widget: null }
+    const id = String(widget.itemId)
+    if (!/^[1-9]\d{0,14}$/.test(id)) return identity
+    return {
+      ...identity,
+      widget: id,
+      pendant: widget.hdUrl || widget.previewUrl || identity.pendant,
+    }
+  }
   async groups() {
     const list = new Map()
     for (let offset = 0; offset < 10000; offset += 100) {

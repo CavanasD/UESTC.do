@@ -828,7 +828,8 @@
   grid-template-columns: clamp(90px, 10vw, 130px) minmax(0, 1fr);
   gap: 14px;
   padding: 13px 0;
-  border-radius: 16px;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
   padding-inline: 14px;
   margin: 0 0 10px;
   background: var(--wash);
@@ -1007,7 +1008,8 @@
     0 14px 46px #11213b20,
     0 3px 8px #08142710;
   border: 1px solid var(--outline);
-  border-radius: 14px;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
   animation: pop 0.16s var(--ease);
   overflow-wrap: anywhere;
 }

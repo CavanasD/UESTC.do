@@ -3,7 +3,8 @@
   color: var(--fg);
   background: var(--paper);
   border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
-  border-radius: 20px;
+  border-radius: var(--sheet-radius);
+  corner-shape: var(--curve, round);
   box-shadow:
     0 22px 78px #0a16202a,
     0 6px 13px #0a162016;
@@ -295,7 +296,8 @@
   align-items: center;
   padding: 0 14px;
   margin: 7px;
-  border-radius: 14px;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
   background: var(--wash);
   height: 58px;
   flex: none;
@@ -413,8 +415,9 @@
   background: var(--rail);
   gap: 2px;
   padding: 12px 9px 13px;
-  margin: 7px 0 7px 7px;
-  border-radius: 15px;
+  margin: var(--gap-pane) 0 var(--gap-pane) var(--gap-pane);
+  border-radius: calc(var(--sheet-radius) - var(--gap-pane) - 1px);
+  corner-shape: var(--curve, round);
   overflow-y: auto;
 }
 .setting-nav h2 {
@@ -488,7 +491,8 @@
 .setting-pane section {
   padding: 12px 16px;
   background: var(--wash);
-  border-radius: 15px;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
   margin-bottom: 8px;
 }
 .setting-pane section h3 {

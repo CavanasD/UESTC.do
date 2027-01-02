@@ -100,7 +100,8 @@
   align-items: center;
   gap: 4px;
   padding: 8px 9px 8px 10px;
-  border-radius: 18px;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
   border: 1px solid color-mix(in srgb, var(--alert) 23%, var(--line));
   background: color-mix(in srgb, var(--paper) 91%, transparent);
   box-shadow:
