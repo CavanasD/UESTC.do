@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { existsSync, statSync, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { Store } from './store.mjs'
+import { deviceUnlock, unlockBinary } from './vault/device.mjs'
 import { Vault } from './vault/index.mjs'
 import { School } from './school.mjs'
 import { ElectronSchool } from './school-electron.mjs'
@@ -58,10 +59,16 @@ export class Workspace {
       this.engine,
     ))
     if (demo) seedDemo(db)
-    this.vault = new Vault(db, id, () => {
-      if (this.active() && !window.isDestroyed())
-        window.webContents.send('vault-locked', this.epoch)
-    })
+    const device = !demo && unlockBinary ? deviceUnlock(binary(unlockBinary), window) : null
+    this.vault = new Vault(
+      db,
+      id,
+      () => {
+        if (this.active() && !window.isDestroyed())
+          window.webContents.send('vault-locked', this.epoch)
+      },
+      device,
+    )
     upgradeAssignments(db)
     this.organizer = new Organizer(db, safeStorage, this.active, this.changed)
     this.study = new Portals(db, this.changed, id)

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowUpRight,
   ChevronLeft,
+  Fingerprint,
+  ScanFace,
   KeyRound,
   LockKeyhole,
   Pencil,
@@ -45,27 +47,37 @@ function Strength({ level, message }: Rating) {
   )
 }
 
+function DeviceIcon({ label }: { label: string }) {
+  return label === 'Touch ID' ? <Fingerprint /> : <ScanFace />
+}
+
 function Master({
   mode,
+  device,
   submit,
   cancel,
   busy,
 }: {
   mode: 'change' | 'create' | 'unlock'
+  device?: VaultState['device']
   submit: Change
   cancel: () => void
   busy: boolean
 }) {
   const repeat = mode !== 'unlock'
+  const quick = !repeat && device?.ready
   const [filled, setFilled] = useState(false)
   const [rating, rate] = useState<Rating | null>(null)
+  const [checking, check] = useState(false)
   const revision = useRef(0)
   const [issue, tell] = useState('')
-  const ready = filled && (!repeat || rating?.level >= 2)
+  const useDevice = quick && !filled
+  const ready = useDevice || (filled && (!repeat || (!checking && (rating?.level ?? 0) >= 2)))
   const review = (value: string) => {
     const current = ++revision.current
     setFilled(!!value)
     tell('')
+    check(repeat && !!value)
     if (!repeat || !value) return rate(null)
     void rateMaster(value)
       .then((next) => {
@@ -74,10 +86,14 @@ function Master({
       .catch(() => {
         if (current === revision.current) rate({ level: 1, message: '强度检查暂不可用' })
       })
+      .finally(() => {
+        if (current === revision.current) check(false)
+      })
   }
   const handle = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!ready || busy) return
+    if (useDevice) return void submit('unlockDevice')
     const form = e.currentTarget
     const data = new FormData(form)
     const master = String(data.get('master'))
@@ -92,9 +108,7 @@ function Master({
   return (
     <section className="master-panel">
       <div className="vault-intro">
-        <span>
-          <KeyRound size={20} />
-        </span>
+        <span>{quick ? <DeviceIcon label={device.label} /> : <KeyRound size={20} />}</span>
         <div>
           <strong>
             {mode === 'create'
@@ -103,7 +117,13 @@ function Master({
                 ? '更改主密码'
                 : '密码库已锁定'}
           </strong>
-          <small>{repeat ? `至少 ${minimumLength} 个字符` : '解锁后可使用自动填充'}</small>
+          <small>
+            {repeat
+              ? `至少 ${minimumLength} 个字符`
+              : quick
+                ? `使用 ${device.label} 或主密码解锁`
+                : '解锁后可使用自动填充'}
+          </small>
         </div>
       </div>
       <form className="form-area" autoComplete="off" onSubmit={handle}>
@@ -156,14 +176,28 @@ function Master({
           </small>
         )}
         <div className="row end">
+          {mode === 'change' && device?.enabled && (
+            <small className="grow">改密后需重新开启 {device.label}</small>
+          )}
           {mode === 'change' && (
             <button type="button" className="quiet" onClick={cancel}>
               取消
             </button>
           )}
-          <button className="primary" type="submit" disabled={busy || !ready}>
-            {busy && <Spinner />}
-            {mode === 'unlock' ? '解锁' : mode === 'change' ? '更改主密码' : '创建密码库'}
+          <button
+            className="primary"
+            type="submit"
+            formNoValidate={useDevice}
+            disabled={busy || !ready}
+          >
+            {busy ? <Spinner /> : useDevice && <DeviceIcon label={device.label} />}
+            {useDevice
+              ? device.label + ' 解锁'
+              : mode === 'unlock'
+                ? '解锁'
+                : mode === 'change'
+                  ? '更改主密码'
+                  : '创建密码库'}
           </button>
         </div>
       </form>
@@ -285,7 +319,7 @@ export function Vault() {
   }
   const submit: Change = async (op, input) => {
     const request = ++number.current
-    pending.current = ['unlock', 'change', 'create'].includes(op)
+    pending.current = ['unlock', 'unlockDevice', 'enableDevice', 'change', 'create'].includes(op)
     wait(true)
     tell('')
     try {
@@ -307,15 +341,23 @@ export function Vault() {
     }
   }
   useEffect(() => {
+    let mounted = true
     const off = window.campus.onLock(() => {
-      number.current++
-      pending.current = false
-      wait(false)
       reset()
       update((s) => s && { ...s, unlocked: false, sites: [] })
+      void submit('status')
     })
-    void submit('status')
+    // Hardware discovery can take longer than opening the settings sheet.
+    // Never replace a newer lock state when it finishes.
+    void submit('status').then(async () => {
+      if (!mounted) return
+      const reply = await window.campus.vault('deviceStatus').catch(() => null)
+      if (mounted && reply?.status) {
+        update((s) => s && { ...s, device: reply.status.device })
+      }
+    })
     return () => {
+      mounted = false
       number.current++
       off()
       if (pending.current) void window.campus.vault('lock')
@@ -342,6 +384,7 @@ export function Vault() {
       ) : !state.unlocked || page === 'change' ? (
         <Master
           key={version}
+          device={state.device}
           mode={!state.created ? 'create' : state.unlocked ? 'change' : 'unlock'}
           busy={busy}
           submit={submit}
@@ -357,6 +400,29 @@ export function Vault() {
         />
       ) : (
         <>
+          {state.device && (state.device.available || state.device.enabled) && (
+            <section className="device-setting">
+              <div className="setting-row">
+                <div className="row">
+                  <DeviceIcon label={state.device.label} />
+                  <div>
+                    <strong>使用 {state.device.label} 解锁</strong>
+                    {!state.device.available ? (
+                      <small>设备验证暂不可用</small>
+                    ) : (
+                      state.device.sessionOnly && <small>重启应用后首次解锁需用主密码</small>
+                    )}
+                  </div>
+                </div>
+                <Switch
+                  label={state.device.label}
+                  value={state.device.enabled}
+                  disabled={busy}
+                  onChange={(on) => submit(on ? 'enableDevice' : 'disableDevice')}
+                />
+              </div>
+            </section>
+          )}
           <section className="vault-list">
             <h3>自动填充</h3>
             {vaultSites.map((site) => {
@@ -382,7 +448,11 @@ export function Vault() {
                       </Button>
                     </>
                   )}
-                  <Button label={(entry ? '编辑' : '添加') + site} onClick={() => go(site)}>
+                  <Button
+                    disabled={busy}
+                    label={(entry ? '编辑' : '添加') + site}
+                    onClick={() => go(site)}
+                  >
                     {entry ? <Pencil /> : <Plus />}
                   </Button>
                 </div>
@@ -392,7 +462,7 @@ export function Vault() {
           <div className="vault-bottom row">
             <small>10 分钟后自动锁定</small>
             <div className="grow" />
-            <button className="link" onClick={() => go('change')}>
+            <button className="link" disabled={busy} onClick={() => go('change')}>
               更改主密码
             </button>
           </div>

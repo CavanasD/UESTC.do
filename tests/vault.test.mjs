@@ -51,3 +51,48 @@ test('密码库只在当前用户解锁并启用相应平台时填充', async ()
   record.tag = randomBytes(16).toString('base64')
   await assert.rejects(vault.command('unlock', { master }))
 })
+
+test('快捷解锁按用户生效，编辑账号保留授权，改密和锁定中断旧请求', async () => {
+  let record, key, pending
+  const db = {
+    get: () => record,
+    set: (_, value) => {
+      record = value
+    },
+  }
+  const device = {
+    kind: 'test',
+    available: async () => true,
+    async perform(op, profile, saved, bytes, signal) {
+      assert.equal(profile, 'first')
+      if (op === 'enable') {
+        key = Buffer.from(bytes)
+        return randomBytes(64)
+      }
+      assert.equal(op, 'unlock')
+      if (pending) await pending(signal)
+      return Buffer.from(key)
+    },
+  }
+  const vault = new Vault(db, 'first', undefined, device)
+  const master = randomBytes(24).toString('base64url')
+  await vault.command('create', { master })
+  await vault.command('enableDevice')
+  await vault.command('save', { site: '学习通', username: 'test', password: 'example' })
+  vault.lock()
+  const status = await vault.command('status')
+  assert(status.device.ready)
+  assert(!JSON.stringify(status).includes(record.device.blob))
+  assert(!JSON.stringify(record).includes(key.toString('base64')))
+  pending = (signal) => new Promise((resolve) => signal.addEventListener('abort', resolve))
+  const attempt = vault.command('unlockDevice')
+  vault.lock()
+  await assert.rejects(attempt)
+  assert(!(await vault.command('status')).unlocked)
+  pending = null
+  assert.equal((await vault.command('unlockDevice')).sites.length, 1)
+  await vault.command('change', { previous: master, master: randomBytes(24).toString('hex') })
+  vault.lock()
+  await assert.rejects(vault.command('unlockDevice'))
+  assert(!record.device)
+})
