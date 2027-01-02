@@ -6,6 +6,11 @@ export function gradeDetails(root) {
   const clean = (s) => s.normalize('NFKC').replace(/\s+/g, ' ').trim()
   const text = (el) => clean(el.textContent)
   const numeric = (s) => /^\d{1,3}(?:\.\d{1,4})?$/.test(s) && Number(s) <= 100
+  // Some courses publish a letter or a rating for each assignment. Keep
+  // these as display values, independent of the numeric overall mark.
+  const published = (s) =>
+    numeric(s) ||
+    /^(?:[a-z][+−-]?|优(?:秀)?|良(?:好)?|中(?:等)?|差|不?(?:及格|合格|通过)|免考|缺考)$/i.test(s)
   function pct(s) {
     const match = s?.match(/^(\d{1,3}(?:\.\d{1,4})?)\s*(%)?$/)
     if (!match || !numeric(match[1])) return
@@ -13,7 +18,7 @@ export function gradeDetails(root) {
     return Number((!match[2] && n <= 1 ? n * 100 : n).toFixed(3))
   }
   function add(label, raw, weight) {
-    if (!label || !numeric(raw) || items.length >= 40) return
+    if (!label || !published(raw) || items.length >= 40) return
     const part = label.match(/^(.+?)\s*[\[(](?:占比?|权重|比例)?[: ]*(\d+(?:\.\d+)?\s*%)[)\]]$/)
     const name = part ? part[1].trim() : label
     if (

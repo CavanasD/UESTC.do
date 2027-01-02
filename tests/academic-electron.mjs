@@ -100,7 +100,8 @@ async function coursework(school) {
         <td><a href="/eams/teach/grade/usual/usual-grade-std!usualInfo.action?lessonId=7">详情</a></td></tr></table>`)
     if (request.url === root + '!usualInfo.action?lessonId=7')
       return page(`<table><tr><th>次数</th><th>成绩类型</th><th>成绩</th></tr>
-        <tr><td>1</td><td>${column('课堂练习', '报告', '测验')}</td><td>${column('0', '', '76')}</td></tr></table>`)
+        <tr><td>1</td><td>${column('课堂练习', '报告', '测验', '展示', '实验')}</td>
+        <td>${column('0', '', '76', 'B+', '优秀')}</td></tr></table>`)
     return new Response(null, { status: 404 })
   })
   assert.equal(await school.send('home'), 'ready')
@@ -111,6 +112,8 @@ async function coursework(school) {
   assert.deepEqual(detail.items, [
     { name: '课堂练习', score: '0' },
     { name: '测验', score: '76' },
+    { name: '展示', score: 'B+' },
+    { name: '实验', score: '优秀' },
   ])
   await school.send('stop')
   rendered = true
