@@ -290,8 +290,8 @@ export function Grades({ term, scope, refresh, onBusy, retry }: Props) {
   const [answer, show] = useState<{ key: string; data: Sheet | null; error?: string }>()
   const [loading, wait] = useState(false)
   const lastRequest = useRef(refresh)
-  const { enabled, expired, last, busy } = s.academic
-  const login = !s.demo && (!enabled || expired)
+  const { enabled, expired, verification, last, busy } = s.academic
+  const login = !s.demo && (!enabled || expired || verification)
   const key = term + '/' + scope
   const current = answer?.key === key ? answer : undefined
   useEffect(() => {
@@ -317,7 +317,7 @@ export function Grades({ term, scope, refresh, onBusy, retry }: Props) {
       active = false
       onBusy(false)
     }
-  }, [key, enabled, expired, last, run, refresh])
+  }, [key, enabled, expired, verification, last, run, refresh])
   return (
     <div className="grade-panel">
       {current?.data ? (
@@ -327,7 +327,7 @@ export function Grades({ term, scope, refresh, onBusy, retry }: Props) {
               {loading ? <Spinner /> : <CloudOff size={16} />}
               {current.error}
               <button className="link" onClick={retry} disabled={loading || busy}>
-                {login ? '登录教务' : '重新同步'}
+                {verification ? '继续验证' : login ? '登录教务' : '重新同步'}
               </button>
             </div>
           )}
@@ -348,7 +348,7 @@ export function Grades({ term, scope, refresh, onBusy, retry }: Props) {
           action={
             !s.demo && (
               <button className="primary" onClick={retry}>
-                {login ? '登录教务' : '重新同步'}
+                {verification ? '继续验证' : login ? '登录教务' : '重新同步'}
               </button>
             )
           }

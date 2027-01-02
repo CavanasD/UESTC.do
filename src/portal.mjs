@@ -15,6 +15,7 @@ import {
 import { campusScript } from './learning/campus-reader.mjs'
 import { CampusSync } from './learning/campus-sync.mjs'
 import { openCampusView } from './learning/campus-view.mjs'
+import { CampusWindow, webKitPages } from './learning/campus-webkit.mjs'
 import { readCourse } from './learning/course-view.mjs'
 import { courseCard, courseList } from './learning/links.mjs'
 import { syncLearning, loginRequired } from './learning/sync.mjs'
@@ -50,6 +51,14 @@ export class Portals {
     this.db = db
     this.changed = changed
     this.profile = profile
+    const campus = new CampusSync(
+      db,
+      (signal) =>
+        identity.webKit ? webKitPages(identity.webKit, signal) : openCampusView(identity, signal),
+      changed,
+      notify,
+    )
+    if (identity.webKit) this.campus = new CampusWindow(identity.webKit, campus, changed)
     this.follows = new Map([
       [
         mooc,
@@ -60,10 +69,7 @@ export class Portals {
           notify,
         ),
       ],
-      [
-        campusMooc,
-        new CampusSync(db, (signal) => openCampusView(identity, signal), changed, notify),
-      ],
+      [campusMooc, campus],
     ])
   }
   refresh(reconnect = false) {
@@ -78,7 +84,7 @@ export class Portals {
   }
   partition(name) {
     if (!Object.hasOwn(portals, name)) throw Error('来源无效')
-    if (name === campusMooc || name === '成电教务') return this.identity.name
+    if (name === campusMooc && !this.identity.webKit) return this.identity.name
     return (
       'persist:campus' +
       Object.keys(portals).indexOf(name) +
@@ -87,6 +93,7 @@ export class Portals {
   }
   close(name) {
     if (!name) this.closing = true
+    if (!name || name === campusMooc) this.campus?.close()
     if (name) this.follows.get(name)?.clear()
     else for (const follow of this.follows.values()) follow.stop()
     for (const entry of active.values())
@@ -95,7 +102,9 @@ export class Portals {
   async clear(name) {
     this.close(name)
     // The workspace clears IDAS and the two school services together.
-    if (name !== campusMooc) await session.fromPartition(this.partition(name)).clearData()
+    // Clear the previous Electron partition too when signing out after a Mac upgrade.
+    if (name !== campusMooc || this.identity.webKit)
+      await session.fromPartition(this.partition(name)).clearData()
     if (this.closing) return
     const info = this.db.get('learning:' + name, {})
     this.db.set('learning:' + name, { ...info, connected: false, appLogin: false })
@@ -106,6 +115,7 @@ export class Portals {
     const list = courseList(name, href)
     const campus = name === campusMooc
     if (campus && this.identity.focus()) return
+    if (campus && this.campus) return this.campus.open(list)
     const follow = this.follows.get(name)
     const found = Array.from(active.values()).find((a) => a.name === name && a.owner === this)
     if (found) {

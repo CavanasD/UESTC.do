@@ -181,7 +181,10 @@ export function Header({
     wait(true)
     try {
       const result = await run('refresh')
-      if (result?.logins?.length) result.logins.forEach((site: string) => promptLogin(site))
+      if (result?.logins?.length)
+        result.logins.forEach((site: string) =>
+          promptLogin(site, false, site === '成电教务' && result.verification),
+        )
       else notify('已检查更新')
     } catch {
     } finally {

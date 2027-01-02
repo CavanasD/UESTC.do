@@ -16,7 +16,7 @@ export async function readGradeHistory(school, active, onGradePage = false) {
   if (!onGradePage) {
     const home = await school.send('home')
     if (!active()) return []
-    if (home === 'expired') return 'expired'
+    if (home === 'expired' || home === 'verification') return home
     if (home !== 'ready') throw Error('教务暂时无法访问')
   }
   if (!active()) return []

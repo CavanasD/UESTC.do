@@ -1,6 +1,10 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { webKitLogin } from './vault/device.mjs'
+import { SchoolAccess } from './school-access.mjs'
+import { campusMooc } from './learning/campus-links.mjs'
+
+const eams = '成电教务'
 
 export class School {
   constructor(path, temporary = false, profile = 'local') {
@@ -9,26 +13,40 @@ export class School {
     this.temporary = temporary
     this.next = 0
     this.pending = new Map()
+    this.identity = new SchoolAccess()
+    this.identity.webKit = this
+    this.generation = 0
   }
   #fill
   #cancelFill() {
     this.#fill?.controller.abort()
     this.#fill = null
   }
-  async #fillLogin(child, request) {
+  async #fillLogin(child, { request, site, action }) {
+    if (![eams, campusMooc].includes(site)) return
     this.#cancelFill()
     const controller = new AbortController()
     this.#fill = { request, controller }
     let data
     try {
-      data = await this.vault?.requestFill('成电教务', {
-        owner: webKitLogin,
-        signal: controller.signal,
-      })
+      if (action === 'offer') {
+        data = this.identity.owns(site) && !!this.vault?.canSignIn()
+      } else if (action === 'manual' || (action === 'automatic' && this.identity.owns(site))) {
+        data = await this.vault?.requestFill(site, {
+          owner: webKitLogin,
+          automatic: action === 'automatic',
+          signal: controller.signal,
+        })
+      }
     } catch {}
     if (controller.signal.aborted || child !== this.child || !child.stdin.writable) return
     this.#fill = null
     await this.send('fillLogin', { request, data }).catch(() => {})
+  }
+  #begin(site) {
+    this.identity.begin(site, site, () => {
+      void this.send('focus', { site }).catch(() => {})
+    })
   }
   open() {
     if (this.child) return
@@ -47,6 +65,10 @@ export class School {
       this.child = null
       for (const p of this.pending.values()) p.reject(Error('教务窗口已退出，请重新打开'))
       this.pending.clear()
+      const site = this.identity.owner
+      if (site) this.identity.finish(site)
+      if (site === eams) this.onEvent?.('unavailable')
+      this.onCampus?.({ event: 'closed' })
     }
     child.once('error', closed)
     child.once('exit', closed)
@@ -60,7 +82,7 @@ export class School {
         return
       }
       if (msg.event === 'fillLogin') {
-        if (Number.isSafeInteger(msg.request)) void this.#fillLogin(child, msg.request)
+        if (Number.isSafeInteger(msg.request)) void this.#fillLogin(child, msg)
         return
       }
       if (msg.event === 'cancelFill') {
@@ -68,6 +90,12 @@ export class School {
         return
       }
       if (msg.event) {
+        const campus = msg.site === campusMooc
+        const site = campus ? campusMooc : eams
+        if (msg.event === 'authentication') this.#begin(site)
+        if (['authorized', 'closed', 'unavailable', 'verification', 'viewing'].includes(msg.event))
+          this.identity.finish(site, msg.event === 'authorized')
+        if (campus) return this.onCampus?.(msg)
         if (msg.event === 'authorized') this.onAuthorized?.()
         this.onEvent?.(msg.event)
         return
@@ -77,6 +105,28 @@ export class School {
     })
   }
   async send(op, params = {}) {
+    if (!this.child && ['stop', 'campusStop', 'close', 'campusClose'].includes(op)) return
+    if (op === 'login' || op === 'campusOpen') {
+      if (this.identity.focus()) return
+      const site = op === 'login' ? eams : campusMooc
+      this.#begin(site)
+      try {
+        return await this.#command(op, params)
+      } catch (error) {
+        this.identity.finish(site)
+        throw error
+      }
+    }
+    if (op === 'stop' || op === 'clear') this.generation++
+    if (op === 'home') {
+      const generation = this.generation
+      return this.identity.navigate(
+        () => generation === this.generation && this.#command(op, params),
+      )
+    }
+    return this.#command(op, params)
+  }
+  async #command(op, params) {
     this.open()
     const id = ++this.next
     let timer
@@ -92,7 +142,10 @@ export class School {
     }
   }
   close() {
+    this.generation++
     this.#cancelFill()
+    this.identity.dispose()
+    this.onCampus = null
     this.child?.stdin.end()
   }
 }
