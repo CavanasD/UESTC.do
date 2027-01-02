@@ -12,10 +12,13 @@ export function campusPages(identity, signal, source) {
     source.close()
   }
   signal.addEventListener('abort', close, { once: true })
-  const snapshot = async (before, ms) => {
+  const snapshot = async (url, before, ms) => {
     const end = Date.now() + ms
     let last = '',
-      loginSince = 0
+      loginSince = 0,
+      stable = 0,
+      issue = 'loading',
+      partial
     while (!closed && Date.now() < end) {
       await wait(340, undefined, { signal })
       const page = await source.capture()
@@ -26,20 +29,31 @@ export function campusPages(identity, signal, source) {
       }
       loginSince = 0
       if (page === 'pending') continue
-      if (!page) return null
+      if (!page) return { issue: 'unavailable' }
       if (page.login) return page
-      if (!page.ready) continue
+      if (page.route && page.route !== url) return { issue: 'route' }
+      if (!page.ready) {
+        issue = page.issue || 'loading'
+        partial = page.rows?.length ? page : null
+        last = ''
+        continue
+      }
       const signature = JSON.stringify(page)
-      if (last === signature && before !== signature) return { page, signature }
+      // A placeholder can briefly show “暂无作业” before the response arrives.
+      // Also avoid treating a stale page as the next page of the list.
+      stable = last === signature ? stable + 1 : 1
       last = signature
+      const empty = !page.rows.length && !page.courses.length
+      if (stable >= (empty ? 4 : 2) && before !== signature) return { page, signature }
     }
-    return null
+    if (partial && !last) return { ...partial, ready: true, partial: true }
+    return { issue }
   }
   const read = async (url) => {
     if (closed || signal.aborted || !url || campusPageURL(url) !== url) return null
     if (!(await source.load(url)) || signal.aborted) return null
-    let value = await snapshot('', 18000)
-    if (!value || value.login) return value
+    let value = await snapshot(url, '', 18000)
+    if (!value.page) return value
     const out = { ...value.page, rows: [...value.page.rows], courses: [...value.page.courses] }
     if (url === campusHome) return out
     const seen = new Set([value.signature])
@@ -48,9 +62,9 @@ export function campusPages(identity, signal, source) {
         out.partial = true
         break
       }
-      value = await snapshot(value.signature, 6500)
+      value = await snapshot(url, value.signature, 6500)
       if (value?.login) return value
-      if (!value || seen.has(value.signature) || value.page.term !== out.term) {
+      if (!value.page || seen.has(value.signature) || value.page.term !== out.term) {
         out.partial = true
         break
       }

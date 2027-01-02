@@ -99,6 +99,11 @@ export class Vault {
       created: !!record,
       unlocked,
       sites,
+      // Only surface whether the sign-in button can use the vault. The
+      // selected site and account stay private until the vault is unlocked.
+      idasReady: unlocked
+        ? !!schoolAccount(entries)
+        : enabled && this.#prompts(record).includes('IDAS'),
       retryAt: this.#retry,
       device: device && {
         label: device.label,

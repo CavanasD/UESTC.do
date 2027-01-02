@@ -108,9 +108,12 @@ test('快捷解锁按用户生效，编辑账号保留授权，改密和锁定�
   const school = { site: '成电教务', username: 'student', password: 'fixture', auto: true }
   await vault.command('save', school)
   assert.equal(vault.canSignIn(), false)
+  assert.equal((await vault.command('status')).idasReady, false)
   await vault.command('idas', { site: school.site, enabled: true })
   vault.lock()
   assert(vault.canSignIn())
+  const locked = await vault.command('status')
+  assert(locked.idasReady && !locked.sites.length)
   const request = { owner: {}, signal: new AbortController().signal, automatic: true }
   assert.equal((await vault.requestFill('成电慕课', request)).username, school.username)
   assert.equal(await vault.requestFill('学习通', request), null)

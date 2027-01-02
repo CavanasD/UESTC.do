@@ -22,13 +22,27 @@ export function Platforms({ browser }: { browser: () => void }) {
         )
         const done = list.filter((t) => t.state === 'done').length
         const appLogin = follow?.login || info.appLogin
+        const progress =
+          follow?.busy && follow.scanned !== undefined && follow.count
+            ? '同步中 ' + follow.scanned + '/' + follow.count
+            : '同步中'
+        const issues = Object.keys(follow?.issues ?? {})
+        const syncIssue = follow?.mismatch
+          ? '平台学期与当前学期不符'
+          : issues.some((s) => s.startsWith('catalog.'))
+            ? '课程列表未同步'
+            : follow?.missed?.length
+              ? '已同步 ' + follow.loaded + '/' + follow.count + ' 门课'
+              : issues.some((s) => s.startsWith('home.'))
+                ? '首页通知未同步'
+                : '部分列表未同步'
         const sync = async () => {
           try {
             const result = await run('moocSync', { site })
             if (!result) return
             if (result.login) promptLogin(site)
             else if (result.mismatch) notify('慕课学期与当前学期不符', 'error')
-            else if (result.failed) notify(site + ' · 部分列表未同步', 'error')
+            else if (result.failed) notify(site + ' · 同步未完成', 'error')
             else notify(site + '已同步')
           } catch {}
         }
@@ -47,7 +61,7 @@ export function Platforms({ browser }: { browser: () => void }) {
                             ? termLabel(term).replace(' 学年 · ', ' ')
                             : '',
                           follow?.busy
-                            ? '同步中'
+                            ? progress
                             : info.last
                               ? syncTime(info.last)
                               : info.connected
@@ -91,7 +105,9 @@ export function Platforms({ browser }: { browser: () => void }) {
                 {courses.map((c) => (
                   <div className="course-progress" key={c.term + (c.list || c.name)}>
                     <span>{c.name}</span>
-                    {c.total ? (
+                    {c.list && !follow?.busy && follow?.missed?.includes(c.list) ? (
+                      <small className="alert">未同步</small>
+                    ) : c.total ? (
                       <>
                         <progress value={c.done} max={c.total} />
                         <small>
@@ -111,10 +127,8 @@ export function Platforms({ browser }: { browser: () => void }) {
                   <strong>
                     每小时同步{!term && follow.count > 0 ? ' · ' + follow.count + ' 门课' : ''}
                   </strong>
-                  {!!follow.failed && !follow.login && (
-                    <small className="alert">
-                      {follow.mismatch ? '平台学期与当前学期不符' : '部分列表未同步'}
-                    </small>
+                  {!!follow.failed && !follow.login && !follow.busy && (
+                    <small className="alert">{syncIssue}</small>
                   )}
                 </div>
                 <Switch

@@ -18,9 +18,11 @@ export async function schoolSignIn({ site, identify, request, find, locate, popu
     document.hasFocus() &&
     document.visibilityState === 'visible'
   const ready = async (read) => {
-    for (let i = 0; i < 32 && !signal.aborted && location.href === start; i++) {
+    for (let i = 0; i < 120 && !signal.aborted && location.href === start; i++) {
       await new Promise((resolve) => setTimeout(resolve, 125))
-      if (document.readyState === 'loading' || !active()) continue
+      // Wait for the official login page to finish initializing its handlers.
+      // WebKit also rejects an offer while the document is still loading.
+      if (document.readyState !== 'complete' || !active()) continue
       const result = read()
       if (result) return result
     }
@@ -59,9 +61,17 @@ export async function schoolSignIn({ site, identify, request, find, locate, popu
       (el) => !['username', 'password', 'rememberMe'].includes(el.id) && el.getClientRects().length,
     ) || !!find('#captchaDiv, .slider-captcha, [role=dialog]')
   try {
-    const tab = await ready(() => control('a#userNameLogin_a.c_way_item', '账号登录'))
-    if (!tab || !(await request('offer')) || !active() || !tab.isConnected) return
-    if (!tab.classList.contains('active')) tab.click()
+    const entry = await ready(() => {
+      const login = button()
+      if (login && locate(null)) return { login }
+      const tab = control('a#userNameLogin_a.c_way_item', '账号登录')
+      if (tab) return { tab }
+    })
+    if (!entry || !(await request('offer')) || !active()) return
+    if (entry.tab) {
+      if (entry.tab !== control('a#userNameLogin_a.c_way_item', '账号登录')) return
+      if (!entry.tab.classList.contains('active')) entry.tab.click()
+    } else if (entry.login !== button()) return
     const fields = await ready(() => locate(null))
     if (!fields || !active()) return
     const form = fields[1].form

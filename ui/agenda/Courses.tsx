@@ -200,7 +200,9 @@ export function Courses() {
   const [busy, load] = useState(false)
   const [problem, tell] = useState('')
   const [range, setRange] = useState('')
-  const gradeKey = range || term
+  const [assessment, setAssessment] = useState<string | null>(null)
+  const evaluating = assessment !== null
+  const gradeKey = assessment ?? (range || term)
   const [gradeRefresh, refreshGrades] = useState(0)
   const [readingGrades, gradeBusy] = useState(false)
   const [menu, open] = useState<HTMLElement>(null)
@@ -315,7 +317,11 @@ export function Courses() {
         }
       >
         {tab === '成绩' ? (
-          <GradeRange value={gradeKey} options={options} onChange={setRange} />
+          <GradeRange
+            value={gradeKey}
+            options={options}
+            onChange={evaluating ? setAssessment : setRange}
+          />
         ) : (
           <Select
             label="选择学期"
@@ -328,7 +334,10 @@ export function Courses() {
         <Tabs
           label="课表视图"
           value={tab}
-          onChange={select}
+          onChange={(next) => {
+            if (next !== '成绩') setAssessment(null)
+            select(next)
+          }}
           items={['课程', '考试', '选课', '成绩']}
         />
         {shown && !s.demo && (
@@ -366,6 +375,8 @@ export function Courses() {
         )}
         {tab === '成绩' ? (
           <Grades
+            evaluate={evaluating}
+            toggle={() => setAssessment(evaluating ? null : 'all')}
             term={
               gradeKey === 'all'
                 ? term
