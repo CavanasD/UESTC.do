@@ -193,3 +193,30 @@ export const campusScript =
   ',' +
   campusTerm.toString() +
   ')'
+
+// This action runs only on the hidden enrolled-course or homework list.
+// Navigation stays on the same list, including during client-side pagination.
+function nextPage(pageOf) {
+  if (
+    !pageOf(location.href) ||
+    !/^\/(?:user\/courses|course\/\d+\/homework)\/?$/.test(location.pathname) ||
+    document.querySelector('input[type=password]')
+  )
+    return false
+  const next = Array.from(
+    document.querySelectorAll('.list-pager .next-page-button a.pager-button'),
+  ).filter(
+    (el) =>
+      el.getClientRects().length && !el.closest('form,.disabled,[disabled],[aria-disabled="true"]'),
+  )
+  if (next.length !== 1) return false
+  const link = next[0].getAttribute('href')
+  if (
+    link &&
+    !['#', '#/', 'javascript:void(0)', 'javascript:void(0);', 'javascript:;'].includes(link)
+  )
+    return false
+  next[0].click()
+  return true
+}
+export const nextCode = '(' + nextPage.toString() + ')(' + campusPageURL.toString() + ')'
