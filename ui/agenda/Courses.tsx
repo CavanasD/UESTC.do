@@ -329,132 +329,134 @@ export function Courses() {
           </Button>
         )}
       </Header>
-      {menu && (
-        <Popup anchor={menu} width={244} align="right" onClose={() => open(null)}>
-          <div className="term-options">
-            <label>
-              首周周一
-              <input
-                aria-label="首周周一"
-                type="date"
-                value={custom}
-                step={7}
-                min={shift(estimatedStart(term), -70)}
-                max={shift(estimatedStart(term), 70)}
-                onChange={(e) => adjust(e.target.value)}
-              />
-            </label>
-            <button
-              className="primary"
-              disabled={!validMonday(term, custom)}
-              onClick={confirmFirst}
-            >
-              确认首周
-            </button>
-            <CourseAlerts term={term} />
-          </div>
-        </Popup>
-      )}
-      {tab === '成绩' ? (
-        <Grades
-          term={
-            gradeKey === 'all'
-              ? term
-              : gradeKey.startsWith('year:')
-                ? gradeKey.slice(5) + '-1'
-                : gradeKey
-          }
-          scope={gradeKey === 'all' ? 'all' : gradeKey.startsWith('year:') ? 'year' : 'term'}
-          refresh={gradeRefresh}
-          retry={update}
-          onBusy={gradeBusy}
-        />
-      ) : tab === '考试' ? (
-        <Exams term={term} />
-      ) : tab === '选课' ? (
-        <div className="main-scroll course-log">
-          <div className="subhead">
-            <h3>选课动态</h3>
-            {!s.demo && (
-              <button className="link" onClick={() => run('portal', '成电教务')}>
-                进入教务 <ArrowUpRight size={14} />
-              </button>
-            )}
-          </div>
-          {elections.map((t) => (
-            <button className="log-item" onClick={() => edit(t)} key={t.id}>
-              {t.title}
-              <time>{t.due?.replace('T', ' ')}</time>
-            </button>
-          ))}
-          {!elections.length && (
-            <Empty icon={<BookOpen />}>
-              {term === tm.current && s.academic.selectionClosed
-                ? '当前轮次已关闭'
-                : '暂无选课安排'}
-            </Empty>
-          )}
-        </div>
-      ) : busy && !table ? (
-        <Empty icon={<Spinner />}>正在读取课表</Empty>
-      ) : !table ? (
-        <Empty
-          icon={<GraduationCap />}
-          action={
-            <button className="primary" onClick={update}>
-              {college ? '读取该学期' : '连接成电教务'}
-            </button>
-          }
-        >
-          {problem || '暂无本学期课表'}
-        </Empty>
-      ) : (
-        <>
-          <div className="week-pager">
-            <Select
-              label="选择周次"
-              value={String(index)}
-              onChange={(v) => set(Number(v))}
-              options={Array.from(
-                { length: max },
-                (_, i) => [String(i + 1), '第 ' + (i + 1) + ' 周'] as [string, string],
-              )}
-            />
-            <Arrows label="周" move={(n) => set(Math.max(1, Math.min(max, index + n)))} />
-            <span>
-              {monthDay(week)} – {monthDay(shift(week, 6))}
-            </span>
-            {currentWeek >= 1 && currentWeek <= max && index !== currentWeek && (
-              <button className="link" onClick={() => set(currentWeek)}>
-                本周
-              </button>
-            )}
-            <div className="grow" />
-            {table.estimated && (
-              <button className="alert" onClick={(e) => open(e.currentTarget)}>
+      <main className="page">
+        {menu && (
+          <Popup anchor={menu} width={244} align="right" onClose={() => open(null)}>
+            <div className="term-options">
+              <label>
+                首周周一
+                <input
+                  aria-label="首周周一"
+                  type="date"
+                  value={custom}
+                  step={7}
+                  min={shift(estimatedStart(term), -70)}
+                  max={shift(estimatedStart(term), 70)}
+                  onChange={(e) => adjust(e.target.value)}
+                />
+              </label>
+              <button
+                className="primary"
+                disabled={!validMonday(term, custom)}
+                onClick={confirmFirst}
+              >
                 确认首周
               </button>
-            )}
-            <span>
-              {new Set(lessons.map((l) => l.course)).size} 门 · 本周 {rows.length} 次课
-            </span>
-            <Button label="在日历中查看" onClick={() => goto('日历', week)}>
-              <CalendarDays />
-            </Button>
-          </div>
-          <Grid
-            first={first}
-            index={index}
-            rows={rows}
-            select={(lesson) =>
-              edit(
-                s.tasks.find((t) => t.kind === '课程' && sameSlot(t) === sameSlot(lesson)) ||
-                  asClass(lesson, term),
-              )
+              <CourseAlerts term={term} />
+            </div>
+          </Popup>
+        )}
+        {tab === '成绩' ? (
+          <Grades
+            term={
+              gradeKey === 'all'
+                ? term
+                : gradeKey.startsWith('year:')
+                  ? gradeKey.slice(5) + '-1'
+                  : gradeKey
             }
+            scope={gradeKey === 'all' ? 'all' : gradeKey.startsWith('year:') ? 'year' : 'term'}
+            refresh={gradeRefresh}
+            retry={update}
+            onBusy={gradeBusy}
           />
-        </>
-      )}
+        ) : tab === '考试' ? (
+          <Exams term={term} />
+        ) : tab === '选课' ? (
+          <div className="main-scroll course-log">
+            <div className="subhead">
+              <h3>选课动态</h3>
+              {!s.demo && (
+                <button className="link" onClick={() => run('portal', '成电教务')}>
+                  进入教务 <ArrowUpRight size={14} />
+                </button>
+              )}
+            </div>
+            {elections.map((t) => (
+              <button className="log-item" onClick={() => edit(t)} key={t.id}>
+                {t.title}
+                <time>{t.due?.replace('T', ' ')}</time>
+              </button>
+            ))}
+            {!elections.length && (
+              <Empty icon={<BookOpen />}>
+                {term === tm.current && s.academic.selectionClosed
+                  ? '当前轮次已关闭'
+                  : '暂无选课安排'}
+              </Empty>
+            )}
+          </div>
+        ) : busy && !table ? (
+          <Empty icon={<Spinner />}>正在读取课表</Empty>
+        ) : !table ? (
+          <Empty
+            icon={<GraduationCap />}
+            action={
+              <button className="primary" onClick={update}>
+                {college ? '读取该学期' : '连接成电教务'}
+              </button>
+            }
+          >
+            {problem || '暂无本学期课表'}
+          </Empty>
+        ) : (
+          <>
+            <div className="week-pager">
+              <Select
+                label="选择周次"
+                value={String(index)}
+                onChange={(v) => set(Number(v))}
+                options={Array.from(
+                  { length: max },
+                  (_, i) => [String(i + 1), '第 ' + (i + 1) + ' 周'] as [string, string],
+                )}
+              />
+              <Arrows label="周" move={(n) => set(Math.max(1, Math.min(max, index + n)))} />
+              <span>
+                {monthDay(week)} – {monthDay(shift(week, 6))}
+              </span>
+              {currentWeek >= 1 && currentWeek <= max && index !== currentWeek && (
+                <button className="link" onClick={() => set(currentWeek)}>
+                  本周
+                </button>
+              )}
+              <div className="grow" />
+              {table.estimated && (
+                <button className="alert" onClick={(e) => open(e.currentTarget)}>
+                  确认首周
+                </button>
+              )}
+              <span>
+                {new Set(lessons.map((l) => l.course)).size} 门 · 本周 {rows.length} 次课
+              </span>
+              <Button label="在日历中查看" onClick={() => goto('日历', week)}>
+                <CalendarDays />
+              </Button>
+            </div>
+            <Grid
+              first={first}
+              index={index}
+              rows={rows}
+              select={(lesson) =>
+                edit(
+                  s.tasks.find((t) => t.kind === '课程' && sameSlot(t) === sameSlot(lesson)) ||
+                    asClass(lesson, term),
+                )
+              }
+            />
+          </>
+        )}
+      </main>
     </>
   )
 }

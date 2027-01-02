@@ -487,9 +487,7 @@ function App() {
     >
       <div className="shell" key={s.epoch}>
         <Rail addUser={() => show({ kind: 'settings', tab: '账户', create: true })} />
-        <main className="page" key={view}>
-          <Page />
-        </main>
+        <Page key={view} />
       </div>
       {!overlay && <DeadlineIsland open={(ids) => show({ kind: 'reminders', ids })} />}
       {overlay?.kind === 'reminders' && <Reminders ids={overlay.ids} onClose={close} />}

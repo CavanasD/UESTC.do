@@ -170,7 +170,7 @@ export function Today() {
           <PanelRight />
         </Button>
       </Header>
-      <section className={'today-layout' + (side ? '' : ' full')}>
+      <main className={'page today-layout' + (side ? '' : ' full')}>
         <div className="main-scroll">
           <div className="page-content">
             {!empty && (
@@ -247,7 +247,7 @@ export function Today() {
           </div>
         </div>
         {side && <TodaySide />}
-      </section>
+      </main>
     </>
   )
 }

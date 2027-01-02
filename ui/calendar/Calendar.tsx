@@ -296,7 +296,7 @@ export function Calendar() {
     return () => window.removeEventListener('keydown', key)
   })
   return (
-    <div className="cal-page">
+    <>
       <Header
         title={
           <button
@@ -392,41 +392,49 @@ export function Calendar() {
           )}
         </Popup>
       )}
-      <EventInspector>
-        <div className="calendar-body" key={mode} ref={page}>
-          {mode === '月' ? (
-            <Month tasks={physical} zoom={open} />
-          ) : mode === '时间线' ? (
-            <Agenda
-              key={jump}
-              tasks={physical}
-              start={start}
-              follow={follow}
-              navigate={navigate}
-              zoom={open}
-            />
-          ) : (
-            <>
-              <Timeline dates={range} tasks={tasks} selectDate={open} jump={jump} target={target} />
-              {mode === '日' && (
-                <aside className="today-side day-tools">
-                  <Mini value={day} onPick={pick} events={physical} />
-                  <div className="day-summary">
-                    <h3>{monthDay(day)}</h3>
-                    {physical
-                      .filter((t) => t.due.startsWith(day))
-                      .map((t) => (
-                        <DayPill key={t.id} task={t} />
-                      ))}
-                    {!physical.some((t) => t.due.startsWith(day)) && <span>暂无安排</span>}
-                  </div>
-                </aside>
-              )}
-            </>
-          )}
-        </div>
-      </EventInspector>
-    </div>
+      <main className="page cal-page">
+        <EventInspector>
+          <div className="calendar-body" key={mode} ref={page}>
+            {mode === '月' ? (
+              <Month tasks={physical} zoom={open} />
+            ) : mode === '时间线' ? (
+              <Agenda
+                key={jump}
+                tasks={physical}
+                start={start}
+                follow={follow}
+                navigate={navigate}
+                zoom={open}
+              />
+            ) : (
+              <>
+                <Timeline
+                  dates={range}
+                  tasks={tasks}
+                  selectDate={open}
+                  jump={jump}
+                  target={target}
+                />
+                {mode === '日' && (
+                  <aside className="today-side day-tools">
+                    <Mini value={day} onPick={pick} events={physical} />
+                    <div className="day-summary">
+                      <h3>{monthDay(day)}</h3>
+                      {physical
+                        .filter((t) => t.due.startsWith(day))
+                        .map((t) => (
+                          <DayPill key={t.id} task={t} />
+                        ))}
+                      {!physical.some((t) => t.due.startsWith(day)) && <span>暂无安排</span>}
+                    </div>
+                  </aside>
+                )}
+              </>
+            )}
+          </div>
+        </EventInspector>
+      </main>
+    </>
   )
 }
 function DayPill({ task: t }: { task: Task }) {

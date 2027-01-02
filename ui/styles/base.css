@@ -33,7 +33,7 @@
   --ease: cubic-bezier(0.2, 0.78, 0.24, 1);
   --spring: cubic-bezier(0.22, 1.45, 0.45, 1);
   --rail-w: 56px;
-  --header: 60px;
+  --header: 50px;
   --pad: clamp(20px, 2.65vw, 46px);
   --panel: clamp(264px, 26vw, 322px);
   font:
@@ -547,11 +547,19 @@ hr {
 .shell {
   display: grid;
   height: 100%;
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  gap: var(--gap-pane);
-  padding: var(--gap-pane);
+  grid-template:
+    'bar bar' var(--header)
+    'rail page' minmax(0, 1fr)
+    / var(--rail-w) minmax(0, 1fr);
+  column-gap: var(--gap-pane);
+  padding: 0 var(--gap-pane) var(--gap-pane);
   -webkit-app-region: drag;
+}
+[data-platform='darwin'] .shell {
+  /* The native traffic lights occupy the first cell, centered at y = 25. */
+  grid-template-areas:
+    '. bar'
+    'rail page';
 }
 .shell > .rail,
 .shell > .page {
@@ -560,6 +568,7 @@ hr {
   box-shadow: 0 2px 8px #19203406;
 }
 .rail {
+  grid-area: rail;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -569,8 +578,6 @@ hr {
   -webkit-app-region: drag;
 }
 [data-platform='darwin'] .rail {
-  /* Keep the native traffic lights on the draggable canvas above the rail. */
-  margin-top: 43px;
   padding-top: 13px;
 }
 .account {
@@ -698,17 +705,17 @@ hr {
   background: var(--bg);
 }
 .page {
+  grid-area: page;
   -webkit-app-region: no-drag;
   animation: page-in 0.22s var(--ease);
 }
 .bar {
-  height: var(--header);
-  min-height: var(--header);
+  grid-area: bar;
+  min-width: 0;
   display: flex;
   align-items: center;
-  padding: 0 21px 0 var(--pad);
+  padding: 0 12px 0 var(--pad);
   gap: 12px;
-  background: var(--bg);
   -webkit-app-region: drag;
   z-index: 3;
 }
