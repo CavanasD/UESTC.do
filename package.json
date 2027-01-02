@@ -1,7 +1,7 @@
 {
   "name": "uestc-do",
   "productName": "UESTC.do",
-  "version": "0.3.0-dev.25",
+  "version": "0.3.0-dev.26",
   "description": "成电个人日程、待办与本地群提醒",
   "private": true,
   "type": "module",
