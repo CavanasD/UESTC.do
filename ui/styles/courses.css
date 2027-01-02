@@ -69,6 +69,7 @@
 .course-day,
 .course-times {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 44px repeat(11, var(--row));
   position: relative;
 }
@@ -112,12 +113,13 @@
   font-size: 10px;
   color: var(--quiet);
 }
-.course-day > span,
-.course-times > div {
+.course-day > span:nth-child(odd),
+.course-times > div:nth-child(odd) {
   border-bottom: 1px solid var(--wash);
+  margin-inline: 4px;
 }
-.course-board .break {
-  border-top: 1px solid var(--guide);
+.course-times .break strong {
+  color: var(--body);
 }
 .lesson {
   align-self: stretch;
