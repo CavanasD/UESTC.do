@@ -304,16 +304,14 @@ function Site({
 }
 
 export function Vault() {
-  const { run } = useCampus()
+  const { run, notify } = useCampus()
   const [state, update] = useState<VaultState>()
   const [busy, wait] = useState(false)
-  const [error, tell] = useState('')
   const [page, go] = useState('')
   const [version, refresh] = useState(0)
   const number = useRef(0)
   const pending = useRef(false)
   const reset = () => {
-    tell('')
     go('')
     refresh((n) => n + 1)
   }
@@ -321,18 +319,17 @@ export function Vault() {
     const request = ++number.current
     pending.current = ['unlock', 'unlockDevice', 'enableDevice', 'change', 'create'].includes(op)
     wait(true)
-    tell('')
     try {
       const reply = await window.campus.vault(op, input)
       if (number.current !== request) return
       if (reply.error) {
-        tell(reply.error)
+        if (reply.error !== '已取消验证') notify(reply.error, 'error')
         return
       }
       update(reply.status)
       reset()
     } catch {
-      if (number.current === request) tell('密码库暂时不可用')
+      if (number.current === request) notify('密码库暂时不可用', 'error')
     } finally {
       if (number.current === request) {
         pending.current = false
@@ -374,11 +371,6 @@ export function Vault() {
           </button>
         )}
       </div>
-      {error && (
-        <div className="vault-error alert" role="alert">
-          {error}
-        </div>
-      )}
       {!state ? (
         busy && <Spinner />
       ) : !state.unlocked || page === 'change' ? (
