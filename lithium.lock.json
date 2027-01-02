@@ -1,6 +1,6 @@
 {
-  "version": "0.1.0",
-  "sha256": "517ca9c28a1693eb2adbd8b6a5ceb942d7b6824e4426e35682781962f993fcb8",
+  "version": "0.1.1",
+  "sha256": "0bb4ddbbf20c1f7b7e62850572636c86510b8d154a0ffc0c4a63c360e89722f3",
   "publicKey": {
     "kty": "OKP",
     "crv": "Ed25519",
