@@ -44,6 +44,7 @@ fn process() -> Result<u8> {
     let (recover, reason) = match op.as_str() {
         "enable" => (false, "为 UESTC.do 密码库开启 Windows Hello"),
         "unlock" => (true, "解锁 UESTC.do 密码库"),
+        "fill" => (true, "在 UESTC.do 中填充本次登录信息"),
         // Only protects a fresh key after the user entered their master password.
         "prepare" => (false, ""),
         _ => return Err("operation".into()),

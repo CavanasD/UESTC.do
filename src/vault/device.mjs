@@ -2,6 +2,10 @@ import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 
 const windows = process.platform === 'win32'
+// Only School's private pipe can supply this identity. The native host checks
+// key-window status on both sides of the system prompt.
+export const webKitLogin = Symbol('CampusSchool')
+const recoversKey = (op) => op === 'unlock' || op === 'fill'
 export const unlockBinary = windows
   ? 'campus-unlock.exe'
   : process.platform === 'darwin'
@@ -39,7 +43,7 @@ function invoke(file, op, args, input, signal) {
       } else parts.push(chunk)
     })
     child.on('close', (code) => {
-      const valid = op === 'check' ? size === 0 : op === 'unlock' ? size === 32 : size > 32
+      const valid = op === 'check' ? size === 0 : recoversKey(op) ? size === 32 : size > 32
       if (!failed && code === 0 && valid && !signal?.aborted) resolve(Buffer.concat(parts, size))
       else reject(new Error(code === 2 ? 'cancelled' : 'unavailable'))
       for (const bytes of parts) bytes.fill(0)
@@ -63,12 +67,19 @@ export function deviceUnlock(file, window) {
         () => false,
       ),
     dispose: () => nonce.fill(0),
-    async perform(op, profile, record, bytes, signal) {
-      if (signal.aborted || window.isDestroyed() || !window.isFocused() || !window.isVisible())
+    async perform(op, profile, record, bytes, signal, login) {
+      const owner = op === 'fill' ? login : window
+      const native = process.platform === 'darwin' && owner === webKitLogin
+      if (
+        signal.aborted ||
+        window.isDestroyed() ||
+        !owner ||
+        (!native && (owner.isDestroyed() || !owner.isFocused() || !owner.isVisible()))
+      )
         throw Error('inactive')
       if (!Buffer.isBuffer(bytes) || bytes.length < 32 || bytes.length > limit) throw Error('size')
       const args = windows
-        ? [window.getNativeWindowHandle().readBigUInt64LE().toString(16), String(process.pid)]
+        ? [owner.getNativeWindowHandle().readBigUInt64LE().toString(16), String(process.pid)]
         : []
       const scope = createHash('sha256')
         .update(JSON.stringify(['UESTC.do', kind, profile, record.version, record.salt]))
