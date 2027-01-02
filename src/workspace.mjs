@@ -37,8 +37,8 @@ const helper = binary('CampusSchool')
 const webkit = mac && existsSync(helper) && (app.isPackaged || process.env.UESTC_PORTABLE !== '1')
 
 export class Workspace {
-  constructor({ profiles, window, bridge, demo, send, alert }) {
-    Object.assign(this, { profiles, window, bridge, demo })
+  constructor({ profiles, window, bridge, demo, send, alert, updates }) {
+    Object.assign(this, { profiles, window, bridge, demo, updates })
     const id = profiles.id
     this.id = id
     this.epoch = randomUUID()
@@ -60,7 +60,7 @@ export class Workspace {
     }
     this.timers = []
     this.schoolEvent = ''
-    const engineFile = () => binary(binaryName)
+    const engineFile = updates.worker(binary(binaryName))
     this.engine = new Engine(engineFile)
     const db = (this.db = new Store(
       demo ? ':memory:' : join(profiles.dir(), 'campus.sqlite'),
@@ -220,6 +220,7 @@ export class Workspace {
       continuousCorners,
       demo: this.demo,
       version: app.getVersion(),
+      updates: this.updates.status(),
       tasks,
       deadlines: db.deadlines(Date.now(), 'read').map(({ alert }) => alert),
       lessons,

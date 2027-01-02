@@ -9,6 +9,8 @@ import {
   Notification,
   dialog,
   powerMonitor,
+  protocol,
+  net,
 } from 'electron'
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
@@ -19,9 +21,19 @@ import { Workspace } from './workspace.mjs'
 import { portalCommand } from './portal.mjs'
 import { campusMooc } from './learning/campus-links.mjs'
 import { mooc } from './learning/course-sync.mjs'
+import { Updates } from './updates/runtime.mjs'
+import { Interface } from './updates/interface.mjs'
+import { stable } from './updates/artifacts.mjs'
 
 const mac = process.platform === 'darwin'
 const demo = process.argv.includes('--demo')
+if (app.isPackaged && !demo && stable(app.getVersion()))
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: 'uestc',
+      privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+    },
+  ])
 if (process.platform === 'win32') app.setAppUserModelId('campus.uestcdo.desktop')
 else process.umask(0o077)
 app.setName('UESTC.do')
@@ -90,7 +102,17 @@ async function main() {
     n.show()
     return true
   }
-  const options = { profiles, window, bridge, demo, send, alert }
+  const updates = new Updates({
+    root: join(root, 'updates'),
+    host: app.getVersion(),
+    packaged: app.isPackaged,
+    demo,
+    request: (url, options) => net.fetch(url, options),
+    changed: send,
+  })
+  const renderer = new Interface(updates, window, join(__dirname, 'index.html'), protocol)
+  await updates.restore()
+  const options = { profiles, window, bridge, demo, send, alert, updates }
   let current = new Workspace(options),
     exiting = false
   nativeTheme.themeSource = current.preferences().theme
@@ -131,6 +153,15 @@ async function main() {
     if (e.sender !== window.webContents || e.senderFrame !== window.webContents.mainFrame)
       throw Error('请求无效')
     if (name !== 'state' && epoch !== current.epoch) throw Error('用户已切换')
+    if (name === 'interfaceReady') return renderer.ready(e.senderFrame.url, x)
+    if (name === 'checkUpdates') return updates.check()
+    if (name === 'applyUpdate') {
+      if (!updates.enabled || !updates.ui.state.pending || updates.ui.state.trying || updates.job)
+        throw Error('暂无可载入的更新')
+      current.vault.lock()
+      setImmediate(() => void renderer.load().catch(() => send(null, 'update')))
+      return
+    }
     if (!demo) {
       if (name === 'newProfile') return activate(profiles.create(x))
       if (name === 'switchProfile') return activate(x)
@@ -172,6 +203,7 @@ async function main() {
   tray?.on('double-click', show)
   app.on('before-quit', () => {
     exiting = true
+    updates.close()
     current.close()
   })
   app.on('will-quit', () => {
@@ -212,7 +244,8 @@ async function main() {
   window.on('hide', lock)
   window.webContents.on('render-process-gone', lock)
   window.once('ready-to-show', show)
-  await window.loadFile(join(__dirname, 'index.html'))
+  await renderer.load()
+  updates.start()
   powerMonitor.on('resume', () => void current.refresh())
   current.start()
   openSource(process.argv)

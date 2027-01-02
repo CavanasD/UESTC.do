@@ -158,6 +158,13 @@ function Routine() {
 }
 function Preferences() {
   const { s, run, notify } = useCampus()
+  const checkUpdates = async () => {
+    const result = await run('checkUpdates').catch(() => null)
+    if (!result) return
+    if (result.problem) notify(result.problem, 'error')
+    else if (result.pending) notify('界面更新已就绪', 'success')
+    else notify(result.engine !== s.updates.engine ? 'Lithium 已更新' : '已是最新版本', 'success')
+  }
   const prefs = s.preferences,
     theme = { system: '跟随系统', light: '浅色', dark: '深色' }
   const [url, edit] = useState(s.updateUrl),
@@ -233,6 +240,34 @@ function Preferences() {
               <CalendarArrowDown />
               导入 .ics
             </button>
+          </div>
+        </section>
+      )}
+      {s.updates && (
+        <section>
+          <div className="setting-row">
+            <div>
+              <strong>应用更新</strong>
+              <small>
+                {s.updates.pending
+                  ? '界面 ' + s.updates.pending + ' 已就绪'
+                  : '界面 ' + s.updates.ui + ' · Lithium ' + s.updates.engine}
+              </small>
+            </div>
+            <div className="grow" />
+            {s.updates.pending ? (
+              <button
+                className="primary"
+                disabled={s.updates.checking}
+                onClick={() => run('applyUpdate')}
+              >
+                重新载入
+              </button>
+            ) : (
+              <button className="plain" disabled={s.updates.checking} onClick={checkUpdates}>
+                {s.updates.checking ? <Spinner /> : <CloudDownload />}检查更新
+              </button>
+            )}
           </div>
         </section>
       )}

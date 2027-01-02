@@ -270,6 +270,10 @@ function App() {
   const { notify, clear, dismiss, canUndo } = messages
   const number = useRef(0),
     epoch = useRef('')
+  useEffect(() => {
+    if (s?.updates?.ui && location.protocol === 'uestc:')
+      void window.campus.invoke('interfaceReady', s.updates.ui).catch(() => {})
+  }, [s?.updates?.ui])
   const refresh = useCallback(async () => {
     const seq = ++number.current
     try {
@@ -311,6 +315,7 @@ function App() {
           ![
             'grades',
             'courseCatalog',
+            'applyUpdate',
             'gradeDetail',
             'gradeWeights',
             'models',

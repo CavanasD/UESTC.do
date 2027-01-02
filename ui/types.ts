@@ -210,6 +210,13 @@ export type AppState = {
   continuousCorners: boolean
   demo: boolean
   version: string
+  updates: {
+    engine: string
+    ui: string
+    pending?: string
+    checking: boolean
+    problem?: string
+  } | null
   profile: string
   profiles: Profile[]
   preferences: {
