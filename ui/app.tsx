@@ -60,6 +60,7 @@ import './styles/base.css'
 import './styles/agenda.css'
 import './styles/calendar.css'
 import './styles/courses.css'
+import './styles/grades.css'
 
 import './styles/forms.css'
 import './styles/attention.css'
@@ -269,6 +270,10 @@ function App() {
   const { notify, clear, dismiss, canUndo } = messages
   const number = useRef(0),
     epoch = useRef('')
+  useEffect(() => {
+    if (s?.updates?.ui && location.protocol === 'uestc:')
+      void window.campus.invoke('interfaceReady', s.updates.ui).catch(() => {})
+  }, [s?.updates?.ui])
   const refresh = useCallback(async () => {
     const seq = ++number.current
     try {
@@ -309,6 +314,9 @@ function App() {
         if (
           ![
             'grades',
+            'courseCatalog',
+            'applyUpdate',
+            'gradeDetail',
             'gradeWeights',
             'models',
             'testAI',

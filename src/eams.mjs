@@ -1,3 +1,4 @@
+import { gradeEntry, isGradeColumn } from './grade-fields.mjs'
 import { periods, bells, termOf } from './terms.mjs'
 export { periods } from './terms.mjs'
 import { normalizeExam, examStatus } from './exams.mjs'
@@ -39,9 +40,7 @@ export function readTables(tables, start = '', selectedExam = '') {
     )
     if (i < 0) continue
     const headers = rows[i].map((c) => c.replace(/\s/g, ''))
-    const isGrade = headers.some((c) =>
-      /^(?:总评成绩|最终成绩|成绩|总成绩|百分制成绩|最终|总评)$/.test(c),
-    )
+    const isGrade = headers.some(isGradeColumn)
     const isExam = headers.some((c) =>
       /^(?:考试日期|考试时间|考试地点|考试安排|考场|考试科目)/.test(c),
     )
@@ -89,17 +88,7 @@ export function readTables(tables, start = '', selectedExam = '') {
         continue
       }
       if (isGrade) {
-        grades.push([
-          course,
-          [get(/^(最终|最终成绩)$/), get(/^(总评成绩|总评|成绩|总成绩|百分制成绩)$/)].find(
-            (s) => s && !['-', '未录入', '暂无'].includes(s),
-          ) || '',
-          [semester, code, course].join('/'),
-          semester,
-          get(/^(?:学分|课程学分)$/),
-          get(/^(?:绩点|课程绩点)$/),
-          get(/^(?:课程类别|课程类型|课程性质|课程属性|课程标记)$/),
-        ])
+        grades.push(gradeEntry(headers, row, course, semester, code))
         continue
       }
       const place = [get(/^(考试校区|校区)$/), get(/^(考试地点|考场|上课地点|地点|教室)(名称)?$/)]

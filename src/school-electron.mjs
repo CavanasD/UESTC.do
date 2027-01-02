@@ -6,7 +6,8 @@ import { validTerm } from './terms.mjs'
 import { SchoolIdentity } from './school-identity.mjs'
 import { identityCode, statusCode } from './school-status.mjs'
 import { queries, scanScript } from './academic.mjs'
-import { transcriptCode } from './transcript.mjs'
+import { transcriptCode, semesterGradesCode, gradeDetailCode } from './transcript.mjs'
+import { catalogCode } from './course/scripts.mjs'
 
 const home = EAMS + '/home.action'
 const identity = new URL(SCHOOL_AUTH).origin
@@ -33,7 +34,10 @@ async function evaluate(view, code, timeoutMs = 3000) {
       return false
     const seq = view.seq
     const value = await Promise.race([
-      web.executeJavaScriptInIsolatedWorld(1001, [{ code }]),
+      // Only the catalog reader needs the lesson table published by EAMS in its page world.
+      code === catalogCode
+        ? web.executeJavaScript(catalogCode)
+        : web.executeJavaScriptInIsolatedWorld(1001, [{ code }]),
       new Promise((resolve) => {
         timeout = setTimeout(() => resolve(false), timeoutMs)
       }),
@@ -279,9 +283,24 @@ export class ElectronSchool {
         const generation = this.generation
         return this.identity.navigate(() => generation === this.generation && this.home())
       }
+      case 'semesterGrades':
+      case 'gradeDetail': {
+        if (!this.worker || !isEamsPage(this.worker.win.webContents.getURL())) return null
+        const detail = op === 'gradeDetail'
+        const { key } = params
+        if (detail ? !/^\d{1,15}$/.test(key) : !validTerm(key)) return null
+        return evaluate(
+          this.worker,
+          (detail ? gradeDetailCode : semesterGradesCode).replace('__GRADE_KEY__', key),
+          16000,
+        )
+      }
       case 'transcript':
         if (!this.worker || !isEamsPage(this.worker.win.webContents.getURL())) return null
-        return evaluate(this.worker, transcriptCode, 13000)
+        return evaluate(this.worker, transcriptCode, 16000)
+      case 'catalog':
+        if (!this.worker || !isEamsPage(this.worker.win.webContents.getURL())) return null
+        return evaluate(this.worker, catalogCode, 19000)
       case 'scan':
         if (!this.worker || !isEamsPage(this.worker.win.webContents.getURL())) return false
         if (params.view === 'selectTerm') {

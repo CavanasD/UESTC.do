@@ -21,14 +21,15 @@ export class Lithium {
     return result
   }
   start() {
-    const child = spawn(typeof this.file === 'function' ? this.file() : this.file, [this.mode], {
+    this.path = typeof this.file === 'function' ? this.file() : (this.file.open?.() ?? this.file)
+    const child = spawn(this.path, [this.mode], {
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'ignore'],
       env: process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot } : {},
     })
     this.child = child
     const stop = () => {
-      if (child === this.child) this.close()
+      if (child === this.child) this.close(true)
     }
     child.once('error', stop)
     child.once('exit', stop)
@@ -60,24 +61,29 @@ export class Lithium {
       child.stdin.unref?.()
     })
   }
-  call(line) {
+  call(line, retry = true) {
     clearTimeout(this.idle)
+    if (this.child && this.file.current && this.file.current() !== this.path) this.close()
     if (!this.child) this.start()
+    const file = this.path
     return new Promise((resolve, reject) => {
-      this.job = { resolve, reject, timer: setTimeout(() => this.close(), 12000) }
+      this.job = { resolve, reject, timer: setTimeout(() => this.close(true), 12000) }
       this.child.ref()
       this.child.stdout.ref?.()
       this.child.stdin.ref?.()
       this.child.stdin.write(line)
+    }).catch((error) => {
+      if (retry && error.workerStopped && this.file.retire?.(file)) return this.call(line, false)
+      throw error
     })
   }
-  close() {
+  close(workerStopped = false) {
     clearTimeout(this.idle)
     const child = this.child
     this.child = null
     if (this.job) {
       clearTimeout(this.job.timer)
-      this.job.reject(Error('本地分析暂不可用'))
+      this.job.reject(Object.assign(Error('本地分析暂不可用'), { workerStopped }))
       this.job = null
     }
     if (child) child.kill()

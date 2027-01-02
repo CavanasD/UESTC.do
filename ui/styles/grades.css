@@ -1,0 +1,459 @@
+.grade-panel {
+  --cell: clamp(9px, 1.2vw, 16px);
+  --radius: min(12px, var(--pane-radius));
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.grade-view {
+  padding: 0 0 32px;
+  scroll-padding-top: 140px;
+  scrollbar-gutter: auto;
+  font-variant-numeric: tabular-nums;
+}
+.grade-summary {
+  display: flex;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  gap: clamp(22px, 5vw, 72px);
+  padding: 22px var(--pad) 19px;
+  background:
+    radial-gradient(
+      ellipse 76% 112% at 0 0,
+      color-mix(in srgb, var(--accent) 9%, transparent),
+      transparent
+    ),
+    var(--bg);
+}
+.grade-summary.evaluating {
+  gap: clamp(16px, 4vw, 56px);
+}
+.grade-summary > div:not(.grow) {
+  display: grid;
+  gap: 3px;
+}
+.grade-summary small,
+.grade-detail-metrics small {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 470;
+  white-space: nowrap;
+}
+.grade-summary b,
+.grade-summary strong {
+  line-height: 34px;
+  font-size: 22px;
+  letter-spacing: -0.4px;
+  font-weight: 570;
+}
+.grade-summary b {
+  color: var(--accent);
+  font-size: 29px;
+  letter-spacing: -0.85px;
+  font-weight: 620;
+}
+.grade-summary em {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 480;
+  font-style: normal;
+}
+.grade-summary .grade-actions {
+  position: relative;
+  justify-items: end;
+  align-items: center;
+}
+.grade-actions button {
+  height: 32px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  color: var(--accent);
+  border-radius: 10px;
+  corner-shape: var(--curve, round);
+}
+.grade-actions button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+}
+.grade-actions button svg {
+  width: 15px;
+  height: 15px;
+}
+.grade-actions small {
+  font-size: 11px;
+}
+.grade-actions > .spin {
+  position: absolute;
+  right: calc(100% + 8px);
+}
+.grade-warning,
+.grade-tools {
+  color: var(--muted);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px var(--pad) 0;
+  animation: page-in 0.2s var(--ease);
+}
+.grade-warning {
+  padding: 4px var(--cell);
+  margin: 10px calc(var(--pad) - var(--cell)) 0;
+  border-radius: var(--radius);
+  corner-shape: var(--curve, round);
+  background: var(--wash);
+}
+.grade-warning .link {
+  margin-left: auto;
+  font-size: 12px;
+}
+.grade-view table {
+  margin: 10px calc(var(--pad) - var(--cell)) 0;
+  width: calc(100% - 2 * (var(--pad) - var(--cell)));
+  table-layout: fixed;
+  border-spacing: 0 2px;
+  border-collapse: separate;
+}
+.grade-view th,
+.grade-view td {
+  text-align: center;
+  color: var(--body);
+  padding: 12px 6px;
+  line-height: 20px;
+  font-weight: 460;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+  overflow-wrap: anywhere;
+}
+.grade-view th:first-child {
+  text-align: left;
+  padding-left: var(--cell);
+  border-radius: var(--radius) 0 0 var(--radius);
+  corner-shape: var(--curve, round);
+}
+.grade-view tr > :last-child {
+  text-align: right;
+  padding-right: var(--cell);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  corner-shape: var(--curve, round);
+}
+.grade-view thead th {
+  padding-block: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--wash);
+}
+.transcript-table thead th:nth-child(2),
+.transcript-table thead th:nth-child(5),
+.transcript-table thead th:nth-child(6) {
+  width: clamp(58px, 8vw, 118px);
+}
+.transcript-table thead th:is(:nth-child(3), :nth-child(4)) {
+  width: clamp(64px, 10vw, 150px);
+}
+.transcript-table.weighted thead th:is(:nth-child(3), :nth-child(4)) {
+  width: clamp(85px, 11vw, 155px);
+}
+.transcript-table thead th:last-child {
+  width: calc(20px + var(--cell));
+}
+.grade-view .grade-term th:first-child {
+  text-align: left;
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 520;
+  padding: 16px var(--cell) 6px;
+}
+.grade-term span {
+  margin-left: 10px;
+  font-size: 11px;
+  color: var(--quiet);
+}
+.grade-view tbody tr:not(.grade-term):is(:hover, :focus-within) > * {
+  background: var(--wash);
+}
+.grade-course {
+  cursor: pointer;
+}
+.grade-name {
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 13.5px;
+  font-weight: 525;
+  color: var(--fg);
+  border-radius: 6px;
+}
+.grade-course:hover .grade-name,
+.grade-course:focus-within .grade-name {
+  color: var(--accent);
+}
+.grade-view .grade-course td {
+  height: 53px;
+}
+.grade-course td:last-child svg {
+  display: block;
+  margin-left: auto;
+  color: var(--quiet);
+  opacity: 0.65;
+  transition:
+    transform 0.2s var(--ease),
+    opacity 0.15s;
+}
+.grade-course:is(:hover, :focus-within) td:last-child svg {
+  opacity: 1;
+  transform: translateX(2px);
+  color: var(--accent);
+}
+.grade-view .grade-course .grade-result {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.grade-result small {
+  color: var(--muted);
+  font-weight: 450;
+  font-size: 12px;
+}
+.grade-view td.no-mark,
+.no-mark {
+  color: var(--quiet);
+}
+.grade-part {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.weighted .grade-part {
+  display: inline-grid;
+  grid-template-columns: minmax(26px, auto) 38px;
+  justify-items: center;
+}
+.weighted .grade-part > :first-child {
+  white-space: nowrap;
+}
+.grade-part.usual,
+.grade-dialog {
+  --ratio: light-dark(#087259, #63dcba);
+}
+.grade-part.final {
+  --ratio: light-dark(#525cc1, #aab4ff);
+}
+.grade-course .grade-part:not(:has(.grade-ratio)) > :first-child:not(.no-mark) {
+  color: var(--ratio);
+}
+.grade-ratio {
+  display: inline-block;
+  padding: 2px 6px;
+  font-weight: 550;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ratio);
+  background: color-mix(in srgb, var(--ratio) 12%, transparent);
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.assessment-table thead th:is(:nth-child(2), :nth-child(3)) {
+  width: clamp(54px, 8vw, 130px);
+}
+.assessment-table thead th:nth-child(4) {
+  width: clamp(148px, 19vw, 230px);
+}
+.assessment-table thead th:nth-child(5) {
+  width: clamp(78px, 10vw, 124px);
+}
+.grade-view .assessment-table tbody th label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.grade-view .assessment-table tbody th label small {
+  display: block;
+  font-size: 11px;
+}
+.grade-view input[type='checkbox'] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+}
+.grade-view tbody .omitted > * {
+  color: var(--quiet);
+}
+.grade-view .assessment-table td:last-child {
+  font-weight: 580;
+}
+
+.grade-factor {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.grade-factor label,
+.grade-factor button {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  border-radius: 8px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.grade-factor label {
+  background: var(--wash);
+
+  gap: 3px;
+}
+.grade-factor label:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.grade-factor label:has([aria-invalid='true']) {
+  box-shadow: 0 0 0 2px var(--alert);
+}
+.grade-factor input {
+  width: 46px;
+  padding: 0;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.grade-factor button {
+  background: var(--faint);
+}
+.grade-factor button:hover,
+.grade-factor button[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--accent);
+}
+.grade-factor button:disabled,
+.grade-factor input:disabled {
+  opacity: 0.5;
+}
+.grade-view .assessment-table tbody :is(td, th[scope='row']) {
+  padding-block: 10px;
+}
+.grade-dialog {
+  width: 438px;
+  font-variant-numeric: tabular-nums;
+}
+.grade-dialog header {
+  padding: 21px 18px 17px 22px;
+  display: flex;
+  gap: 14px;
+  align-items: start;
+  justify-content: space-between;
+}
+.grade-dialog h2 {
+  font-weight: 600;
+  line-height: 1.4;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.grade-dialog header small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 5px;
+}
+.grade-dialog .main-scroll {
+  padding: 0 22px 22px;
+  scrollbar-gutter: auto;
+}
+.grade-detail-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  padding: 14px 18px;
+  background: var(--wash);
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
+}
+.grade-detail-metrics div {
+  display: grid;
+  gap: 2px;
+}
+.grade-detail-metrics strong {
+  font-size: 22px;
+  font-weight: 590;
+}
+.grade-components {
+  padding: 11px 0 0;
+}
+.grade-components > div,
+.grade-item,
+.grade-info {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px;
+}
+.grade-components .grade-part {
+  flex-direction: row-reverse;
+  font-weight: 550;
+  font-size: 15px;
+}
+.grade-dialog section {
+  margin: 12px 0 0;
+}
+.grade-dialog h3 {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 540;
+  margin-bottom: 5px;
+}
+.grade-item > .grade-ratio {
+  margin-left: auto;
+}
+.grade-item > .grade-ratio + strong {
+  margin-left: 0;
+  min-width: 28px;
+  text-align: right;
+}
+.grade-item > strong {
+  font-weight: 535;
+  margin-left: auto;
+}
+.grade-info {
+  justify-content: start;
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 880px) {
+  .grade-summary,
+  .grade-summary.evaluating {
+    gap: 18px;
+    padding-block: 18px 14px;
+  }
+  .grade-summary b {
+    font-size: 26px;
+  }
+  .grade-summary strong {
+    font-size: 19px;
+  }
+  .grade-view th,
+  .grade-view td {
+    padding-inline: 4px;
+  }
+  .grade-name {
+    font-size: 13px;
+  }
+  .grade-part {
+    gap: 4px;
+  }
+  .grade-ratio {
+    padding-inline: 5px;
+  }
+}
+#root:has(.deadline-island) .grade-view {
+  padding-bottom: 92px;
+  scroll-padding-bottom: 86px;
+}

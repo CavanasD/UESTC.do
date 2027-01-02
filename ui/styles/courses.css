@@ -196,8 +196,56 @@
 .exam-table small {
   margin-top: 3px;
 }
-.course-log .subhead {
-  margin: 14px 0;
+.course-pick {
+  padding: 16px var(--pad) 42px;
+  display: flex;
+  flex-direction: column;
+}
+#root:has(.deadline-island) .course-pick {
+  padding-bottom: 104px;
+}
+.course-pick > *:not(.empty) {
+  flex: none;
+}
+.course-pick .subhead {
+  justify-content: flex-start;
+  margin: 2px 0 10px;
+}
+.course-pick .link,
+.pick-row .quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pick-side .wish-add {
+  background: var(--active);
+  color: var(--accent);
+}
+.pick-side .wish-add:hover {
+  background: var(--action);
+  color: white;
+}
+.pick-row {
+  corner-shape: var(--curve, round);
+  transition: background 0.18s var(--ease);
+}
+.pick-row:hover {
+  background: var(--hover-light);
+}
+.pick-tags:empty {
+  display: none;
+}
+.pick-tags .tag.ok {
+  background: color-mix(in srgb, var(--green) 10%, var(--bg));
+}
+.pick-tags .tag.bad {
+  background: var(--danger-bg);
+}
+.pick-main strong {
+  overflow-wrap: anywhere;
+}
+.pick-side {
+  font-variant-numeric: tabular-nums;
 }
 .log-item {
   display: flex;
@@ -232,233 +280,115 @@
   }
 }
 
-.grade-panel {
-  min-height: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-.grade-view {
-  padding: 12px var(--pad) 36px;
-  scroll-padding-top: 98px;
-  font-variant-numeric: tabular-nums;
-}
-.grade-view table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0 2px;
-}
-.grade-view th,
-.grade-view td {
-  text-align: right;
-  padding: 12px 14px;
-  font-weight: 460;
-  transition: background-color 0.14s;
-}
-.grade-view th:first-child {
-  text-align: left;
-  width: 55%;
-  border-radius: 11px 0 0 11px;
-}
-.grade-view tr > :last-child {
-  border-radius: 0 11px 11px 0;
-}
-.grade-view thead th {
-  padding-block: 9px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.grade-view td:last-child {
-  font-weight: 600;
-}
-.grade-view tbody tr:not(.grade-term):hover > * {
-  background: var(--wash);
-}
-.grade-view .grade-term th:first-child {
-  border-radius: 10px;
-  padding: 7px 14px;
-  font-weight: 520;
-  font-size: 12px;
-  background: var(--wash);
-  color: var(--body);
-}
-.grade-term span {
-  margin-left: 12px;
-  color: var(--quiet);
-  font-size: 11.5px;
-}
-.grade-summary {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  box-shadow: 0 0 0 5px var(--bg);
+.course-pick .subhead {
   display: flex;
   align-items: center;
-  gap: clamp(16px, 4.2vw, 64px);
-  padding: 16px 22px;
-  background: linear-gradient(
-    110deg,
-    color-mix(in srgb, var(--accent) 10%, var(--bg)),
-    color-mix(in srgb, var(--accent) 4%, var(--bg))
-  );
-  border-radius: var(--group-radius);
-  corner-shape: var(--curve, round);
-  margin-bottom: 11px;
+  gap: 10px;
+  flex-wrap: wrap;
 }
-.grade-summary.evaluating {
-  gap: clamp(12px, 3.5vw, 44px);
+.course-pick .subhead h3 {
+  margin: 0;
 }
-.grade-summary > div:not(.grow) {
+.course-pick .course-search {
+  margin-left: auto;
+  width: min(260px, 100%);
+  height: 30px;
+  border-radius: 8px;
+  padding: 0 10px;
+  background: var(--wash);
+  color: var(--fg);
+}
+.course-pick .pick-list,
+.course-pick .wish-list {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--wash);
+}
+.pick-row.open {
+  background: color-mix(in srgb, var(--accent) 10%, var(--wash));
+}
+.pick-row.full .pick-main > small {
+  color: var(--quiet);
+}
+.pick-main {
   display: grid;
   gap: 3px;
+  min-width: 0;
+  flex: 1;
 }
-.grade-summary b {
-  color: var(--accent);
-  font-size: 26px;
-  line-height: 1.25;
-  letter-spacing: -0.55px;
-}
-.grade-summary strong {
-  font-size: 20px;
-  font-weight: 550;
-  line-height: 32px;
-}
-.grade-summary em {
-  font-style: normal;
-  color: var(--muted);
+.pick-main strong {
   font-size: 13px;
 }
-.grade-summary small {
-  font-size: 12px;
-}
-.grade-summary .grade-actions {
-  position: relative;
-  justify-items: end;
-  align-items: center;
-}
-.grade-actions button {
-  height: 31px;
-  border-radius: 10px;
-  color: var(--accent);
-  background: var(--active);
-}
-.grade-actions button:hover {
-  background: color-mix(in srgb, var(--accent) 17%, var(--bg));
-}
-.grade-actions button svg {
-  width: 15px;
-  height: 15px;
-}
-.grade-actions small {
-  font-size: 11px;
+.pick-main small {
   color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.grade-actions > .spin {
-  position: absolute;
-  right: calc(100% + 8px);
-}
-.grade-tools,
-.grade-warning {
+.pick-title {
   display: flex;
-  align-items: center;
-  color: var(--muted);
+  align-items: baseline;
   gap: 8px;
-  padding: 0 8px;
-  font-size: 12px;
-  animation: page-in 0.2s var(--ease);
+  min-width: 0;
 }
-.grade-warning {
-  margin-bottom: 8px;
-  padding: 6px 14px;
-  border-radius: 12px;
-  background: var(--wash);
+.pick-title small {
+  min-width: 0;
 }
-.grade-warning .link {
-  margin-left: auto;
-  font-size: 12px;
+.pick-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
-.grade-view .assessment-table th:first-child {
-  width: 38%;
+.pick-tags .tag {
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+  background: var(--faint);
+  color: var(--muted);
 }
-.grade-view tbody th label {
+.pick-tags .tag.ok,
+.pick-side .ok {
+  color: var(--green);
+}
+.pick-tags .tag.bad,
+.pick-side .bad {
+  color: var(--alert);
+}
+.pick-side {
   display: flex;
   align-items: center;
-  gap: 12px;
-}
-.grade-view tbody th label small {
-  display: block;
-  font-size: 11px;
-}
-.grade-view input[type='checkbox'] {
+  gap: 8px;
   flex: none;
-  width: 15px;
-  height: 15px;
-  margin: 0;
-  cursor: pointer;
+  font-size: 12px;
 }
-.grade-view tbody .omitted {
-  color: var(--quiet);
-}
-.grade-factor {
+.pick-side button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-}
-.grade-factor label,
-.grade-factor button {
-  display: flex;
-  align-items: center;
+  gap: 4px;
   height: 28px;
-  border-radius: 8px;
-  padding: 0 8px;
-  color: var(--muted);
+  border-radius: 7px;
+  padding: 0 9px;
   font-size: 12px;
 }
-.grade-factor label {
-  background: var(--wash);
-
-  gap: 3px;
-}
-.grade-factor label:focus-within {
-  box-shadow: 0 0 0 2px var(--accent);
-}
-.grade-factor label:has([aria-invalid='true']) {
-  box-shadow: 0 0 0 2px var(--alert);
-}
-.grade-factor input {
-  width: 46px;
-  padding: 0;
-  color: var(--fg);
-  font-variant-numeric: tabular-nums;
-  outline: none;
-}
-.grade-factor button {
-  background: var(--faint);
-}
-.grade-factor button:hover,
-.grade-factor button[aria-pressed='true'] {
-  background: var(--active);
-  color: var(--accent);
-}
-.grade-factor button:disabled,
-.grade-factor input:disabled {
-  opacity: 0.5;
-}
-.grade-view .assessment-table td,
-.grade-view .assessment-table th {
-  padding-block: 11px;
-}
-@media (max-width: 860px) {
-  .grade-summary,
-  .grade-summary.evaluating {
-    padding: 12px;
-    gap: 12px;
+@media (max-width: 700px) {
+  .pick-row {
+    align-items: flex-start;
+    flex-direction: column;
   }
-  .grade-view th,
-  .grade-view td {
-    padding-inline: 8px;
+  .pick-side {
+    width: 100%;
+    justify-content: space-between;
   }
-  .grade-view .assessment-table th:first-child {
-    width: 32%;
+  .course-pick .course-search {
+    margin-left: 0;
+    width: 100%;
   }
 }

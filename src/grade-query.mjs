@@ -57,3 +57,11 @@ export async function readGradeHistory(school, active, onGradePage = false) {
   if (!active()) return []
   throw Error(switched ? '历年成绩加载超时' : '历年成绩暂时无法读取')
 }
+
+// Only request semesters the personal report actually lists, or the term the
+// student opened. Never re-label a server fallback as the requested semester.
+export async function readSemesterGrades(school, key) {
+  const page = await school.send('semesterGrades', { key }).catch(() => null)
+  if (!Array.isArray(page?.tables)) return []
+  return readTables(page.tables).grades.filter((row) => gradeTerm(row[3]) === key)
+}

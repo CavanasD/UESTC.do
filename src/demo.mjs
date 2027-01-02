@@ -6,13 +6,69 @@ export function demoGrades(db, book) {
   const previous = db.get('availableTerms').find((key) => key < term)
   void book.record(
     [
-      ['计算机网络', '91', 'a', term, '3.0', '3.9'],
-      ['数据结构与算法', '87', 'b', term, '4.0', '3.6'],
+      [
+        '计算机网络',
+        '91',
+        'a',
+        term,
+        '3.0',
+        '3.9',
+        '专业必修',
+        {
+          code: 'CS301',
+          usual: '94',
+          final: '89',
+          usualWeight: 40,
+          finalWeight: 60,
+          items: [
+            { name: '课堂练习', score: '95', weight: 20 },
+            { name: '课程作业', score: '90', weight: 30 },
+            { name: '网络实验', score: '96', weight: 50 },
+          ],
+        },
+      ],
+      [
+        '数据结构与算法',
+        '87',
+        'b',
+        term,
+        '4.0',
+        '3.6',
+        '',
+        { usual: '94', final: '84', usualWeight: 30, finalWeight: 70 },
+      ],
       ['程序设计实验', '优秀', 'c', term, '1.0', '4.0'],
-      ['大学英语', '85', 'd', term, '2.0', '3.5'],
-      ['算法设计（图灵班）', '92', 'e', previous, '3.0', '4.0'],
-      ['程序设计', '89', 'f', previous, '4.0', '3.8', '挑战性课程'],
-      ['大学物理', '84', 'g', previous, '3.5', '3.4'],
+      [
+        '大学英语',
+        '85',
+        'd',
+        term,
+        '2.0',
+        '3.5',
+        '',
+        { usual: '88', final: '82', usualWeight: 50, finalWeight: 50 },
+      ],
+      [
+        '算法设计（图灵班）',
+        '92',
+        'e',
+        previous,
+        '3.0',
+        '4.0',
+        '',
+        { usual: '95', final: '90', usualWeight: 40, finalWeight: 60 },
+      ],
+      [
+        '程序设计',
+        '89',
+        'f',
+        previous,
+        '4.0',
+        '3.8',
+        '挑战性课程',
+        { usual: '93', final: '85', usualWeight: 50, finalWeight: 50 },
+      ],
+      ['大学物理', '84', 'g', previous, '3.5', '3.4', '', { usual: '84', final: '84' }],
     ],
     term,
   )
@@ -136,4 +192,28 @@ export function seedDemo(db) {
       examTerm: term,
       seat: '16',
     })
+}
+
+export function demoCatalog(semester) {
+  const title = '通识选修'
+  return {
+    status: 'ok',
+    platforms: [{ id: 1, title, semester }],
+    lessons: [
+      ['工业设计导论', '何老师', 3, 2, 38, '品学楼 A203'],
+      ['摄影与视觉表达', '李老师', 1, 1, 26, '立人楼 B106'],
+      ['现代音乐赏析', '陈老师', 4, 5, 40, '品学楼 C403'],
+    ].map(([name, teachers, weekDay, startUnit, sc, rooms], i) => ({
+      id: i + 1,
+      name,
+      teachers,
+      campus: '清水河',
+      code: 'GE20' + i,
+      profileId: 1,
+      profileName: title,
+      credits: 2,
+      seats: { sc, lc: 40 },
+      arrange: [{ weekDay, startUnit, endUnit: startUnit + 1, weekStateText: '1–16 周', rooms }],
+    })),
+  }
 }

@@ -1,5 +1,5 @@
-import { GradeBook } from './grades.mjs'
-import { readGradeHistory } from './grade-query.mjs'
+import { GradeBook, gradeTerm } from './grades.mjs'
+import { readGradeHistory, readSemesterGrades } from './grade-query.mjs'
 import { timetableTerm } from './term-reader.mjs'
 import { validTerm } from './terms.mjs'
 import {
@@ -320,6 +320,7 @@ export class Academic {
   constructor(db, changed, alert, school, storage) {
     Object.assign(this, { db, changed, alert, school })
     this.grades = new GradeBook(db, storage)
+    this.semesterChecks = new Map()
     school.onAuthorized = async () => {
       this.signingIn = false
       const v = this.version
@@ -385,22 +386,67 @@ export class Academic {
     this.browsing = null
     this.historyJob = null
     this.historyAt = 0
+    this.semesterChecks.clear()
   }
-  async loadHistory(force = false) {
+  // Secondary read-only views share the school worker. Let full sync, login and
+  // prior requests finish before opening another page in that worker.
+  async withSchool(read) {
+    const version = this.version
+    const active = () => version === this.version && !this.signingIn && !this.school.identity?.busy
+    while (active() && (this.running || this.browsing))
+      await (this.running || this.browsing).catch(() => {})
+    if (!active() || this.needsLogin()) return null
+    const job = (async () => {
+      const state = await this.school.send('home')
+      if (!active()) return null
+      const issue = this.requireAccess(state)
+      if (issue) throw Error(issue)
+      if (state !== 'ready') throw Error('教务暂时无法访问')
+      const result = await read(this.school, active)
+      return active() ? result : null
+    })().finally(async () => {
+      if (this.browsing !== job) return
+      if (this.school.child) await this.school.send('stop').catch(() => {})
+      if (this.browsing === job) this.browsing = null
+    })
+    this.browsing = job
+    return job
+  }
+  detail(term, id) {
+    return this.grades.detail(term, id, (key) =>
+      this.withSchool((school) => school.send('gradeDetail', { key })),
+    )
+  }
+  recentSemester(key) {
+    return Date.now() - (this.semesterChecks.get(key) || 0) < 15 * 60000
+  }
+  async loadHistory(force = false, term) {
     if (this.historyJob) return this.historyJob
     const version = this.version
     const active = () => version === this.version && !this.signingIn && !this.school.identity?.busy
     if (this.running) await this.running
-    if (this.browsing) await this.browsing.catch(() => {})
+    while (this.browsing) await this.browsing.catch(() => {})
     if (!active() || this.needsLogin()) return
-    if (!force && Date.now() - (this.historyAt || 0) < 15 * 60000) return
+    if (
+      !force &&
+      (!term || this.recentSemester(term)) &&
+      Date.now() - (this.historyAt || 0) < 15 * 60000
+    )
+      return
     if (this.historyJob) return this.historyJob
     const job = readGradeHistory(this.school, active)
+      .catch(async (error) => {
+        if (!active()) return []
+        const key = term || currentTerm(this.db)
+        await this.recordHistory([], active, key, true)
+        if (!term || !this.recentSemester(key)) throw error
+        return []
+      })
       .then(async (entries) => {
         if (!active()) return
         const issue = this.requireAccess(entries)
         if (issue) throw Error(issue)
-        await this.recordHistory(entries, active)
+        if (entries.length) await this.recordHistory(entries, active, term, force)
       })
       .finally(async () => {
         if (this.historyJob !== job) return
@@ -412,10 +458,32 @@ export class Academic {
     this.browsing = this.historyJob = job
     return job
   }
-  async recordHistory(entries, active) {
-    if (!entries.length || !active()) return
-    await this.grades.record(entries, currentTerm(this.db))
-    if (!active()) return
+  async recordHistory(entries, active, term, force = false) {
+    if (!Array.isArray(entries) || !active()) return
+    const current = currentTerm(this.db)
+    const keys = new Set([
+      term || current,
+      ...entries.map((row) => gradeTerm(row[3])).filter(Boolean),
+    ])
+    const all = [...entries]
+    for (const key of keys) {
+      if (!active()) return
+      if (
+        !validTerm(key) ||
+        (!force && this.recentSemester(key)) ||
+        (term && term !== key && this.semesterChecks.has(key))
+      )
+        continue
+      const rows = await readSemesterGrades(this.school, key)
+      if (!active()) return
+      if (rows.length) {
+        all.push(...rows)
+        this.semesterChecks.set(key, Date.now())
+      }
+    }
+    if (!all.length || !active()) return
+    await this.grades.record(all, current, { partial: true })
+    if (!active() || !entries.length) return
     this.historyAt = Date.now()
     if (this.grades.current.size && [...this.grades.current.values()].every((s) => s.saved))
       this.db.set('gradeHistoryAt', this.historyAt)
@@ -436,7 +504,13 @@ export class Academic {
   authorized() {
     const state = this.status()
     if (!state.enabled || state.expired || state.verification) {
-      this.db.set('eams', { ...state, enabled: true, expired: false, verification: false, problem: '' })
+      this.db.set('eams', {
+        ...state,
+        enabled: true,
+        expired: false,
+        verification: false,
+        problem: '',
+      })
       this.changed()
     }
     return this.sync(true)
@@ -444,7 +518,8 @@ export class Academic {
   sync(force = false) {
     const state = this.status()
     if (
-      this.signingIn || this.school.identity?.busy ||
+      this.signingIn ||
+      this.school.identity?.busy ||
       !state.enabled ||
       ((state.expired || state.verification) && !force) ||
       (!force && Date.now() - (state.attempt || 0) < 15 * 60000)
@@ -482,7 +557,7 @@ export class Academic {
     if (this.signingIn || school.identity?.busy || this.needsLogin())
       throw Error('请先登录教务系统')
     if (this.running) await this.running
-    if (this.browsing) await this.browsing.catch(() => {})
+    while (this.browsing) await this.browsing.catch(() => {})
     const current = () => v === this.version && db.get('viewTerm') === key
     if (!current()) return
     const scan = async (view = 'tables') =>
@@ -635,7 +710,8 @@ export class Academic {
       if (found.has('成绩') && !grades.size && !db.get('grades')) db.set('grades', {})
       const entries = [...grades.values()]
       const response = grades.size ? gradeChanges(db, entries) : ''
-      if (entries.length) void this.grades.record(entries, currentTerm(db))
+      if (entries.length) await this.grades.record(entries, currentTerm(db), { partial: true })
+      if (!valid()) return
       const score = Number(response.match(/发现 (\d+)/)?.[1] || 0)
       const missing = Object.keys(modules).filter((k) => !found.has(k))
       missing.push(...missedExams)
@@ -658,12 +734,18 @@ export class Academic {
         )
       // Keep historical marks out of the current-term change feed. This
       // also primes offline evaluation after the first successful sign-in.
-      if (found.has('成绩') && !this.historyAt && valid()) {
+      if (found.has('成绩') && valid()) {
+        const term = currentTerm(db)
         try {
-          const history = await readGradeHistory(this.school, valid, true)
-          await this.recordHistory(history, valid)
+          if (!this.historyAt) {
+            const history = await readGradeHistory(this.school, valid, true)
+            await this.recordHistory(history, valid)
+          } else {
+            await this.recordHistory([], valid, term, true)
+          }
         } catch {
-          // An unavailable history tab can be retried from the grade view.
+          // Preserve the captured semester even if the history tab is unavailable.
+          if (valid()) await this.recordHistory([], valid, term)
         }
       }
     } finally {

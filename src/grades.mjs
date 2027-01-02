@@ -1,3 +1,4 @@
+import { mark } from './grade-fields.mjs'
 import { validTerm } from './terms.mjs'
 import { digest } from './keys.mjs'
 import { factorValue } from './grade-evaluation.mjs'
@@ -14,26 +15,67 @@ export function gradeTerm(label) {
   return match[1] + '-' + (Number(match[2]) || ' 一二三'.indexOf(match[2]))
 }
 
-// EAMS publishes the final result, credits, and grade point as independent
-// fields. Preserve nonnumeric grades and leave missing fields blank.
+const courseName = (row) => row.course.normalize('NFKC').replace(/\s/g, '')
+const compatible = (a, b) =>
+  (!a.code || !b.code || a.code === b.code) &&
+  (!a.section || !b.section || a.section === b.section) &&
+  (!a.credits || !b.credits || Number(a.credits) === Number(b.credits)) &&
+  ((a.code && a.code === b.code) || courseName(a) === courseName(b))
+const sameMark = (a, b) => a === b || (a && b && Number(a) === Number(b))
+
+// A history report can omit points, an ordinary semester table can omit
+// coursework, and a student may already have coursework before the final mark.
+function combine(before, row) {
+  if (!before) return row
+  const changed = before.score && row.score && !sameMark(before.score, row.score)
+  const next = {
+    ...before,
+    ...row,
+    credits: row.credits || before.credits,
+    score: row.score || before.score,
+    points: row.points || (!changed && before.points) || '',
+  }
+  if (changed && !row.final) delete next.final
+  if (
+    (row.lesson && before.lesson !== row.lesson) ||
+    (row.usual && !sameMark(before.usual, row.usual))
+  ) {
+    delete next.items
+    delete next.detailAt
+  }
+  return next
+}
 export function bySemester(entries, current) {
   const terms = new Map()
-  for (const [course, score, id, label, credits, points, category] of entries) {
-    if (!course || !score || score.length > 20 || ['-', '未录入', '暂无'].includes(score)) continue
+  for (const [course, raw, id, label, credits, points, category, parts = {}] of entries) {
+    const score = mark(raw)
+    if (!course || (!score && !mark(parts.usual) && !mark(parts.final))) continue
     const term = label ? gradeTerm(label) : current
     if (!validTerm(term)) continue
     if (!terms.has(term)) terms.set(term, new Map())
-    terms.get(term).set(id || course, {
+    const rows = terms.get(term)
+    const row = {
       course,
-      credits: (credits || '').slice(0, 12),
-      points: (points || '').slice(0, 12),
+      credits: mark(credits).slice(0, 12),
+      points: mark(points).slice(0, 12),
       score,
       ...(category && { category: category.slice(0, 48) }),
-    })
+      ...parts,
+    }
+    let key = id || course
+    if (rows.has(key) && !compatible(rows.get(key), row))
+      key += '@' + (row.section || row.code || rows.size)
+    if (!rows.has(key)) {
+      const matches = [...rows].filter(
+        ([, prior]) =>
+          compatible(prior, row) &&
+          (row.code || prior.code || row.section || prior.section || !score || !prior.score),
+      )
+      if (matches.length === 1) key = matches[0][0]
+    }
+    rows.set(key, combine(rows.get(key), row))
   }
   for (const rows of terms.values()) {
-    // Course names alone can collide within a term. Keep the previous
-    // preference keys for unique names, and disambiguate by EAMS course ID.
     const names = new Map()
     for (const [id, row] of rows) {
       const name = courseName(row)
@@ -49,7 +91,32 @@ export function bySemester(entries, current) {
   return terms
 }
 
-const courseName = (row) => row.course.normalize('NFKC').replace(/\s/g, '')
+function mergedRows(incoming, previous, partial) {
+  const remaining = new Set(previous)
+  const output = incoming.map((row) => {
+    const matches = [...remaining].filter((old) => compatible(row, old))
+    const prior =
+      matches.find((old) => row.identity && row.identity === old.identity) ||
+      (matches.length === 1 &&
+        incoming.filter((x) => compatible(x, matches[0])).length === 1 &&
+        matches[0])
+    if (!prior) return row
+    remaining.delete(prior)
+    return combine(prior, row)
+  })
+  if (partial) output.push(...remaining)
+  return output
+}
+
+function identify(rows, term) {
+  const occurrences = new Map()
+  return rows.map((row) => {
+    const name = courseName(row)
+    const index = occurrences.get(name) || 0
+    occurrences.set(name, index + 1)
+    return { ...row, id: digest(JSON.stringify([term, name, row.identity ?? index])) }
+  })
+}
 
 // Read only the semesters requested by the grades view. The evaluation
 // preferences have no access to the original score or the change index.
@@ -65,11 +132,23 @@ export class GradeBook {
       ...new Set([...this.current.keys(), ...Object.keys(this.db.get('gradeSheets', {}))]),
     ].filter(validTerm)
   }
-  record(entries, current) {
+  async record(entries, current, { partial = false } = {}) {
+    const version = this.generation
+    const entriesByTerm = bySemester(entries, current)
+    const load = [...entriesByTerm.keys()].filter(
+      (term) => !this.current.has(term) && this.db.get('gradeSheets', {})[term],
+    )
+    for (const term of load) {
+      await this.read(term).catch(() => null)
+      if (version !== this.generation) return
+    }
+
     const writes = []
-    for (const [term, rows] of bySemester(entries, current)) {
+    for (const [term, rows] of entriesByTerm) {
       const previous = this.current.get(term)
-      const json = JSON.stringify([...rows.values()])
+      const json = JSON.stringify(
+        mergedRows([...rows.values()], previous ? JSON.parse(previous.json) : [], partial),
+      )
       const snapshot = previous?.json === json ? previous : { json, at: Date.now() }
       this.current.set(term, snapshot)
       // A temporarily locked system store may become available on the next sync.
@@ -120,6 +199,34 @@ export class GradeBook {
     }
     return { at: snapshot.at, rows: JSON.parse(snapshot.json) }
   }
+  async detail(term, id, load) {
+    const generation = this.generation
+    const sheet = await this.read(term)
+    if (!sheet || generation !== this.generation) return null
+    const snapshot = this.current.get(term)
+    const index = identify(sheet.rows, term).findIndex((item) => item.id === id)
+    const row = sheet.rows[index]
+    if (!row?.lesson) return null
+    const view = () => ({
+      items: row.items || [],
+      usualWeight: row.usualWeight,
+      finalWeight: row.finalWeight,
+    })
+    if (row.detailAt && Date.now() - row.detailAt < 3600000) return view()
+    const data = await load(row.lesson)
+    if (generation !== this.generation || snapshot !== this.current.get(term)) return null
+    if (!Array.isArray(data?.items)) return row.detailAt ? view() : null
+    for (const field of ['usualWeight', 'finalWeight']) {
+      const n = data[field]
+      if (Number.isFinite(n) && n >= 0 && n <= 100) row[field] = n
+    }
+    row.items = data.items.slice(0, 40)
+    row.detailAt = Date.now()
+    const updated = { at: sheet.at, json: JSON.stringify(sheet.rows) }
+    this.current.set(term, updated)
+    if (this.storage) await this.save(term, updated).catch(() => {})
+    return view()
+  }
   async report(term, scope = 'term') {
     if (!validTerm(term) || !['term', 'year', 'all'].includes(scope)) throw Error('请选择学期')
     const generation = this.generation
@@ -138,13 +245,8 @@ export class GradeBook {
       if (generation !== this.generation) return null
       if (!sheet) continue
       at = Math.max(at, sheet.at)
-      const occurrences = new Map()
-      for (const row of sheet.rows) {
-        const name = courseName(row)
-        const index = occurrences.get(name) || 0
-        occurrences.set(name, index + 1)
-        const id = digest(JSON.stringify([key, name, row.identity ?? index]))
-        rows.push({ ...row, term: key, id, choice: choices[id] })
+      for (const { lesson, detailAt, id, ...row } of identify(sheet.rows, key)) {
+        rows.push({ ...row, term: key, id, choice: choices[id], hasDetails: !!lesson })
       }
     }
     return rows.length ? { rows, at } : null
