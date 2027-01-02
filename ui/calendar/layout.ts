@@ -1,6 +1,42 @@
 import type { AppState, Task } from '../types'
-import { atMinutes, endOf, isDone, isFixed, isPast, ordered, rank } from '../model'
+import { atMinutes, endOf, groupBy, isDone, isFixed, isPast, ordered, rank } from '../model'
 import { stamp } from '../../src/dates.mjs'
+
+// Timeline geometry depends only on the presence of a second line.
+// Index whole days so scrolling keeps a steady thumb and intact day headers.
+export const agendaLineHeight = (task: Task) => (task.place ? 64 : 44)
+export function agendaLayout(tasks: Task[], start: string) {
+  let height = 0
+  const days = groupBy(tasks, (t) => t.due.slice(0, 10)).map(([date, rows]) => {
+    const top = height
+    // Only consecutive cutoffs share a label. Simultaneous appointments
+    // still need their own time range and conflict indicator.
+    const slots: Task[][] = []
+    let content = 0
+    for (const task of rows) {
+      const slot = slots.at(-1)
+      if (task.deadlineOnly && slot?.[0].deadlineOnly && slot[0].due === task.due) slot.push(task)
+      else slots.push([task])
+      content += agendaLineHeight(task)
+    }
+    // Two 13px insets and a divider surround the taller of the date and events.
+    const size = 27 + Math.max(48, content)
+    height += size
+    return { date, slots, top, size }
+  })
+  const pivot = days.find((row) => row.date >= start)
+  function indexAt(y: number) {
+    let lo = 0,
+      hi = days.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (days[mid].top + days[mid].size <= y) lo = mid + 1
+      else hi = mid
+    }
+    return lo
+  }
+  return { days, height, startAt: pivot?.top ?? height, empty: !pivot, indexAt }
+}
 
 // Keep exams and urgent deadlines visible when the month cell overflows.
 // The expanded list and the rows within the cell still read chronologically.
