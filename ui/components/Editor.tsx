@@ -20,6 +20,7 @@ import {
 import { defaults, date, stamp, when, shift } from '../../src/dates.mjs'
 import {
   useCampus,
+  courseAdvice,
   examRules,
   relative,
   timeSpan,
@@ -550,7 +551,11 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
             </div>
           )}
           {(!fresh || v.source) && <SourceInfo task={v} />}
-          {v.learning && <p className="minor">{v.learning.reason}</p>}
+          {v.learning && (
+            <p className="minor">
+              {(unchanged && courseAdvice(plan?.courseEnds)) || v.learning.reason}
+            </p>
+          )}
           {error && (
             <p role="alert" className="alert">
               {error}
