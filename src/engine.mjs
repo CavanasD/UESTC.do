@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { courseNameKey } from './course-name.mjs'
+import { courseEndDates } from './learning/course-end.mjs'
 
 export const binaryName = 'agenda-worker' + (process.platform === 'win32' ? '.exe' : '')
 
@@ -83,7 +84,7 @@ export class Engine {
 }
 export const defaultEngine = new Engine()
 
-export function facts(tasks) {
+export function facts(tasks, endsById) {
   return tasks.map(
     ({
       id,
@@ -107,6 +108,7 @@ export function facts(tasks) {
     }) => ({
       id,
       course: courseNameKey(course),
+      courseEnds: endsById?.get(id),
       title,
       kind,
       state,
@@ -134,7 +136,7 @@ export async function planFor(store, tasks) {
     JSON.stringify(routine || {}) + ':' + store.revision + ':' + Math.floor(Date.now() / 60000)
   if (store.schedule?.revision !== revision) {
     const job = store.engine
-      .run({ tasks: facts(tasks), plan: true, routine })
+      .run({ tasks: facts(tasks, courseEndDates(store, tasks)), plan: true, routine })
       .then((r) => Object.fromEntries(r.plan.map((p) => [p.id, p])))
     store.schedule = { job, revision }
     job.catch(() => {
