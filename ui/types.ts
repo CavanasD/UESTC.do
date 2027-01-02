@@ -97,7 +97,11 @@ export type Term = {
   lessons: Lesson[]
 }
 export type Group = { id: string; name: string; course?: string }
-export type Profile = { id: string; name: string; qq: string; custom: string; paired: boolean }
+export type Profile = { id: string; name: string; qq: string; custom: string; paired: boolean
+  avatarAt:number
+  frame:'auto'|'none'|'ginkgo'|'orbit'|'aurora'
+  framed:boolean
+}
 export type AIConfig = {
   base: string
   protocol: string

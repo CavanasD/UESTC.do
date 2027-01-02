@@ -42,7 +42,7 @@ else
 
 async function main() {
   const root = app.getPath('userData')
-  const profiles = new Profiles(root, demo)
+  const profiles = new Profiles(root, demo, nativeImage)
   const bridge = new Component(join(root, 'components'), [
     join(__dirname, componentFile),
     ...(app.isPackaged ? [] : [join(app.getAppPath(), '.private', componentFile)]),
@@ -115,7 +115,14 @@ async function main() {
     if (!demo) {
       if (name === 'newProfile') return activate(profiles.create(x))
       if (name === 'switchProfile') return activate(x)
-      if (name === 'editProfile') return profiles.update(x)
+      if (name === 'editProfile') {
+        profiles.update(x)
+        void current.updateAvatar()
+        return
+      }
+      if (name === 'avatar') return profiles.avatars.read(x)
+      if (name === 'frame') return profiles.avatars.style(profiles.id, x)
+      if (name === 'refreshAvatar') return current.updateAvatar(undefined, true)
     }
     const live = current
     const result = await live.invoke(name, x)
