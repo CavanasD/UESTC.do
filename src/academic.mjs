@@ -332,6 +332,7 @@ export class Academic {
   // A background trip to IDAS during a QR sign-in can replace the pending
   // sign-in flow. Give the visible window exclusive use until it returns.
   async login(returnToApp = false) {
+    if (this.school.identity?.focus()) return
     if (!this.signingIn) {
       this.signingIn = true
       if (this.running || this.browsing) this.stopQueries()
@@ -360,7 +361,7 @@ export class Academic {
   }
   stopQueries() {
     this.version++
-    if (this.school.child) void this.school.send('stop').catch(() => {})
+    if (this.school.child || this.school.identity) void this.school.send('stop').catch(() => {})
     this.running = null
     this.browsing = null
     this.historyJob = null
@@ -369,7 +370,7 @@ export class Academic {
   async loadHistory(force = false) {
     if (this.historyJob) return this.historyJob
     const version = this.version
-    const active = () => version === this.version && !this.signingIn
+    const active = () => version === this.version && !this.signingIn && !this.school.identity?.busy
     if (this.running) await this.running
     if (this.browsing) await this.browsing.catch(() => {})
     if (!active() || !this.status().enabled || this.status().expired) return
@@ -430,9 +431,9 @@ export class Academic {
   sync(force = false) {
     const state = this.status()
     if (
-      this.signingIn ||
+      this.signingIn || this.school.identity?.busy ||
       !state.enabled ||
-      state.expired ||
+      (state.expired && !force) ||
       (!force && Date.now() - (state.attempt || 0) < 15 * 60000)
     )
       return
@@ -465,7 +466,7 @@ export class Academic {
     this.changed()
     if (!fetchClasses || (db.get('courseCache', {})[key] && !force)) return
     const v = this.version
-    if (this.signingIn || !this.status().enabled || this.status().expired)
+    if (this.signingIn || school.identity?.busy || !this.status().enabled || this.status().expired)
       throw Error('请先登录教务系统')
     if (this.running) await this.running
     if (this.browsing) await this.browsing.catch(() => {})
@@ -588,7 +589,7 @@ export class Academic {
           expired: true,
           problem: '学校要求重新认证，已有日程仍保留',
         })
-        this.alert('教务登录已过期', '登录后继续同步课表和成绩', {
+        if (!before.expired) this.alert('教务登录已过期', '登录后继续同步课表和成绩', {
           kind: 'login',
           site: '成电教务',
         })

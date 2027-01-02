@@ -1,18 +1,16 @@
-import { campusList, campusTerm } from './campus-links.mjs'
+import { campusPageURL, campusTerm } from './campus-links.mjs'
 
 // Shared between the desktop's isolated world and the optional companion.
 // Only the dashboard, enrolled courses and homework list have readers.
-export function readCampus(doc, listOf, termOf) {
-  const { origin, pathname, hash, href, username, password } = new URL(doc.location.href)
+export function readCampus(doc, pageOf, termOf) {
   const page = { ready: false, course: '', rows: [], courses: [] }
-  if (
-    !doc.body ||
-    origin !== 'https://mooc2.uestc.edu.cn' ||
-    username ||
-    password ||
-    (hash && hash !== '#/')
-  )
-    return page
+  const href = pageOf(doc.location.href)
+  if (!doc.body || !href) return page
+  const { pathname } = new URL(href)
+  const listOf = (url) => {
+    const list = pageOf(url, true)
+    return list.includes('/course/') ? list : ''
+  }
   const all = (root, selector) => Array.from(root?.querySelectorAll(selector) || [])
   const visible = (el) =>
     !!el?.getClientRects().length &&
@@ -73,7 +71,7 @@ export function readCampus(doc, listOf, termOf) {
     const cards = home ? '.visited-course' : '.semester-list .course'
     for (const el of all(doc, cards).filter(visible).slice(0, 200)) {
       const anchor = el.querySelector(home ? 'a[href]' : '.course-name a[href]')
-      const list = listOf(anchor?.href, true)
+      const list = listOf(anchor?.href)
       const name = get(el, '.course-name')
       if (!list || !name) continue
       const label = get(el, '.course-academic-year-semester')
@@ -120,7 +118,7 @@ export function readCampus(doc, listOf, termOf) {
         get(item, '.notification-summary,.notification-estimate-main-content') || text(item)
       const end = summary.lastIndexOf(title)
       const due = end < 0 ? '' : deadline(summary.slice(end + title.length))
-      if (due) add(course, title, due, '', listOf(links[0].href, true) || courseLink(course))
+      if (due) add(course, title, due, '', listOf(links[0].href) || courseLink(course))
     }
     for (const el of all(
       doc,
@@ -140,7 +138,7 @@ export function readCampus(doc, listOf, termOf) {
     return page
   }
 
-  const list = listOf(href)
+  const list = href
   if (!list || !visible(doc.querySelector('.course-toolbar.homework'))) return page
   const course = get(doc, '.course-name-header .course-name,a.course-name')
   page.course = course
@@ -191,7 +189,7 @@ export const campusScript =
   '(' +
   readCampus.toString() +
   ')(document,' +
-  campusList.toString() +
+  campusPageURL.toString() +
   ',' +
   campusTerm.toString() +
   ')'

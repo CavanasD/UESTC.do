@@ -1,5 +1,5 @@
 import { deriveKey, seal, unseal } from './crypto.mjs'
-import { vaultSites } from './sites.mjs'
+import { schoolSites, vaultSites } from './sites.mjs'
 import { rateMaster } from './strength.mjs'
 
 const recordName = 'passwordVault'
@@ -10,7 +10,22 @@ const reject = (message) => {
 }
 const valid = (value, n) =>
   typeof value === 'string' && value.length > 0 && value.length <= n && !/[\0\r\n]/.test(value)
-const promptSites = (entries) => vaultSites.filter((site) => entries[site]?.auto === true)
+// One explicit choice governs both IDAS services. An older per-site fill
+// permission never grants permission to submit a form automatically.
+const schoolAccount = (entries) =>
+  schoolSites.includes(entries.idas) && entries[entries.idas]?.auto === true ? entries.idas : ''
+const promptSites = (entries) => {
+  const sites = vaultSites.filter((site) => entries[site]?.auto === true)
+  if (schoolAccount(entries)) sites.push('IDAS')
+  return sites
+}
+function credentials(entries, site, automatic) {
+  const shared = schoolSites.includes(site) && schoolAccount(entries)
+  if (automatic && !shared) return null
+  const entry = entries[shared || site]
+  if (entry?.auto !== true) return null
+  return { username: entry.username, password: entry.password }
+}
 
 // This object belongs to one workspace. Its public command interface only
 // returns lock state and site names. Filling is an internal, single-site call.
@@ -75,7 +90,7 @@ export class Vault {
     const entries = unlocked ? this.#read(record) : {}
     const sites = vaultSites
       .filter((site) => Object.hasOwn(entries, site))
-      .map((site) => ({ site, auto: entries[site].auto }))
+      .map((site) => ({ site, auto: entries[site].auto, idas: schoolAccount(entries) === site }))
     const { device } = this
     const enabled = device?.sessionOnly
       ? !!this.#session || entries.sessionUnlock === device.kind
@@ -266,11 +281,22 @@ export class Vault {
       const username = typeof data.username === 'string' ? data.username.trim() : ''
       if (!valid(username, 256) || !valid(data.password, 2048)) reject('请检查账号和密码')
       entries[site] = { username, password: data.password, auto: auto === true }
+    } else if (
+      op === 'idas' &&
+      schoolSites.includes(site) &&
+      entries[site] &&
+      typeof data.enabled === 'boolean'
+    ) {
+      if (data.enabled) {
+        entries.idas = site
+        entries[site].auto = true
+      } else if (entries.idas === site) delete entries.idas
     } else if (op === 'remove') {
       delete entries[site]
     } else if (op === 'auto' && entries[site] && typeof auto === 'boolean') {
       entries[site].auto = auto
     } else reject('操作无效')
+    if (!schoolAccount(entries) || (op === 'save' && entries.idas === site)) delete entries.idas
     const next = seal(this.profile, this.#material, entries)
     if (record.device) next.device = { ...record.device, prompts: promptSites(entries) }
     this.db.set(recordName, next)
@@ -302,15 +328,23 @@ export class Vault {
       this.#busy = false
     }
   }
-  fill(site, deliver) {
+  fill(site, deliver, automatic = false) {
     if (!this.#live() || !vaultSites.includes(site)) return false
-    const entry = this.#read(this.db.get(recordName))[site]
-    if (!entry?.auto) return false
-    return deliver({ username: entry.username, password: entry.password })
+    const data = credentials(this.#read(this.db.get(recordName)), site, automatic)
+    return data ? deliver(data) : false
   }
-  // Internal only, invoked by an isolated login view after a trusted click.
-  // The prompt preference is a hint. Only the authenticated entry may
-  // authorize filling, and a one-off approval never unlocks Settings.
+  #prompts(record) {
+    const hints = this.device?.sessionOnly ? this.#sessionSites : record?.device?.prompts
+    return Array.isArray(hints) ? hints : []
+  }
+  canSignIn() {
+    if (this.#closed || this.#busy) return false
+    const record = this.db.get(recordName)
+    if (this.#live()) return !!schoolAccount(this.#read(record))
+    return !!this.device && this.#prompts(record).includes('IDAS')
+  }
+  // A prompt hint only selects whether to show device verification. Always
+  // recheck the authenticated preferences before releasing any fields.
   async requestFill(site, context) {
     if (
       this.#closed ||
@@ -321,11 +355,14 @@ export class Vault {
       context.signal.aborted
     )
       return null
-    if (this.#live()) return this.fill(site, (entry) => entry) || null
+    const automatic = context.automatic === true
+    if (automatic && !schoolSites.includes(site)) return null
+    if (this.#live()) return this.fill(site, (entry) => entry, automatic) || null
     const record = this.db.get(recordName)
     if (!record || !this.device) return null
-    const prompts = this.device.sessionOnly ? this.#sessionSites : record.device?.prompts
-    if (!Array.isArray(prompts) || !prompts.includes(site)) return null
+    const prompts = this.#prompts(record)
+    const shared = schoolSites.includes(site) && prompts.includes('IDAS')
+    if (!shared && (automatic || !prompts.includes(site))) return null
     const version = this.#version
     this.#busy = true
     let material
@@ -333,9 +370,7 @@ export class Vault {
       material = await this.#recover(record, context)
       if (context.ready && !(await context.ready())) return null
       if (version !== this.#version || this.#closed || context.signal.aborted) return null
-      const entry = unseal(this.profile, material, record)[site]
-      if (entry?.auto !== true) return null
-      return { username: entry.username, password: entry.password }
+      return credentials(unseal(this.profile, material, record), site, automatic)
     } catch {
       return null
     } finally {

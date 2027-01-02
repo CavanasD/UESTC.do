@@ -10,6 +10,7 @@ import { ElectronSchool } from './school-electron.mjs'
 import { Academic } from './academic.mjs'
 import { WeQ } from './weq.mjs'
 import { Portals } from './portal.mjs'
+import { campusMooc } from './learning/campus-links.mjs'
 import { courseList } from './learning/links.mjs'
 import { BrowserBridge } from './learning/bridge.mjs'
 import { advanceLearning, learningState, upgradeAssignments } from './learning/sync.mjs'
@@ -76,19 +77,19 @@ export class Workspace {
     )
     upgradeAssignments(db)
     this.organizer = new Organizer(db, safeStorage, this.active, this.changed)
-    this.study = new Portals(db, this.changed, id, this.notify)
+    this.school = new ElectronSchool(temporary || demo, id)
+    const { identity } = this.school
+    this.study = new Portals(db, this.changed, id, this.notify, identity)
+    this.college = webkit ? new School(helper, temporary || demo, id) : null
     this.courseEndAlerts = new CourseEndAlerts(db, this.notify)
     this.browser = new BrowserBridge(db, this.changed)
-    this.school = webkit
-      ? new School(helper, temporary || demo, id)
-      : new ElectronSchool(temporary || demo, id)
     if (!demo) {
       this.school.vault = this.vault
       this.study.vault = this.vault
     }
     this.notices = new Subscriptions(
       db,
-      webkit ? (list) => this.school.send('notices', { list }) : readCollege,
+      this.college ? (list) => this.college.send('notices', { list }) : readCollege,
       this.changed,
       (n) => this.inboxAlert(n),
     )
@@ -105,6 +106,35 @@ export class Workspace {
       this.school,
       demo ? null : safeStorage,
     )
+    const campus = this.study.follows.get(campusMooc)
+    campus.suspended = () => identity.busy
+    // An interactive sign-in owns IDAS until the target service accepts it.
+    // Then retry the other connected service through its own official entry.
+    let interruptedSchool, interruptedCampus
+    identity.interrupt = () => {
+      interruptedSchool = !!this.academic.running
+      interruptedCampus = !!campus.job
+      if (this.academic.running || this.academic.browsing) this.academic.stopQueries()
+      campus.stop()
+    }
+    identity.resume = (site, authorized) => {
+      if (!this.active() || this.signingOut) return
+      const academic = this.academic.status()
+      const info = campus.info()
+      if (
+        site === campusMooc &&
+        academic.enabled &&
+        (interruptedSchool || (authorized && academic.expired))
+      )
+        void this.academic.sync(true)
+      if (
+        site !== campusMooc &&
+        info.connected &&
+        info.enabled &&
+        (interruptedCampus || (authorized && (info.login || info.failed)))
+      )
+        void campus.refresh(true)
+    }
     if (demo) demoGrades(db, this.academic.grades)
     this.weq = new WeQ(db, bridge, this.changed, (n) => this.inboxAlert(n), safeStorage)
     this.weq.onIdentity = (account, identity) => {
@@ -279,7 +309,7 @@ export class Workspace {
       this.update(),
       this.updateAvatar(),
       this.academic.sync(true),
-      this.study.refresh(),
+      this.study.refresh(true),
       this.notices.refresh(),
       this.tick(),
       qq ? weq.poll() : null,
@@ -313,8 +343,26 @@ export class Workspace {
     this.academic.stop()
     this.school.onEvent = this.school.onAuthorized = null
     this.school.close()
+    this.school.identity.dispose()
+    this.college?.close()
     this.engine.close()
     this.db.db.close()
+  }
+  async signOutSchool() {
+    if (this.signingOut) return
+    this.signingOut = true
+    try {
+      this.academic.reset()
+      this.schoolEvent = ''
+      await Promise.all([
+        this.study.clear(campusMooc),
+        this.school.send('clear'),
+        this.college?.send('clear'),
+      ])
+    } finally {
+      this.signingOut = false
+      this.changed()
+    }
   }
   async invoke(name, x) {
     const { db, demo } = this

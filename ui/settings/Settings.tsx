@@ -453,14 +453,14 @@ function Academic() {
               </button>
               <button
                 className="primary danger"
-                onClick={() => run('clear', '成电教务', '已退出教务')}
+                onClick={() => run('clear', '成电教务', '已退出统一认证')}
               >
-                确认退出
+                退出教务和成电慕课
               </button>
             </>
           ) : (
             <button className="quiet alert" onClick={() => confirm(true)}>
-              退出登录
+              退出统一认证
             </button>
           )}
         </div>
