@@ -30,6 +30,8 @@ export type Decision = {
   reasons: string[]
   related?: string
   ambiguous?: boolean
+  weekdayConflict?: boolean
+  alternateDay?: string
 }
 export type Task = {
   id: string

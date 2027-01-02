@@ -23,6 +23,7 @@ import {
   courseAdvice,
   examRules,
   relative,
+  weekDay,
   timeSpan,
   clock,
   endOf,
@@ -48,6 +49,7 @@ const remindLabel = (v: number) =>
         ? v / 60 + ' 小时前'
         : v + ' 分钟前'
 const kinds = Object.keys(defaults)
+const examKinds = kinds.flatMap((k) => (k === '考试' ? [k, '线上考试'] : [k]))
 
 function ClassInfo({ initial, onClose }: { initial: Task; onClose: () => void }) {
   const { goto, edit } = useCampus()
@@ -134,6 +136,11 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
   const hasClock = v.due?.length === 16
   const day = v.due?.slice(0, 10) || ''
   const schedule = !!v.ends || isFixed(v)
+  const allowOnline = !v.learning && !v.source?.startsWith('成电教务')
+  const checkDate = !!initial.decision?.weekdayConflict
+  const alternate = initial.decision?.alternateDay
+  const dates =
+    alternate && initial.due ? [initial.due.slice(0, 10), alternate] : [date(), shift(date(), 1)]
   const plan = !fresh && s.plan?.[initial.id]
   const suggested = plan?.blocks?.[0]
   const unchanged =
@@ -142,6 +149,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
     initial.title === v.title &&
     initial.course === v.course &&
     initial.kind === v.kind &&
+    !!initial.deadlineOnly === !!v.deadlineOnly &&
     initial.notes === v.notes &&
     initial.place === v.place &&
     !!initial.important === !!v.important &&
@@ -165,12 +173,14 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
     if (schedule && newDate.length === 16 && !next.ends) next.ends = endOf(next)
     change({ due: newDate, ends: next.ends })
   }
-  const changeKind = (name: string) => {
+  const changeKind = (value: string) => {
     if (v.parentId) return
-    const data = { ...v, kind: name, ends: '' }
+    const name = value === '线上考试' ? '考试' : value
+    const deadlineOnly = allowOnline ? value === '线上考试' : v.deadlineOnly
+    const data = { ...v, kind: name, ends: '', deadlineOnly }
     const ends = isFixed(data) && hasClock ? v.ends || endOf(data) : ''
     if (name !== '课程') weekly(1)
-    change({ kind: name, ends, reminders: [...defaults[name]] })
+    change({ kind: name, ends, deadlineOnly, reminders: [...defaults[name]] })
   }
   useEffect(() => {
     if (!auto || !fresh || v.title.trim().length < 3) {
@@ -182,7 +192,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
     const timer = setTimeout(async () => {
       try {
         const result = await window.campus.invoke('analyze', { text: v.title, course: v.course })
-        if (!stopped) suggest(result[0]?.due ? result[0] : null)
+        if (!stopped) suggest(result[0]?.due && !result[0].weekdayConflict ? result[0] : null)
       } catch {}
     }, 240)
     return () => {
@@ -193,12 +203,15 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
   const apply = () => {
     if (!tip) return
     const kind = tip.kind === '待办' && v.kind !== '待办' ? v.kind : tip.kind
-    const scheduled = { due: tip.due, kind }
+    const deadlineOnly =
+      kind === '考试' && !tip.end && (tip.deadlineOnly || (tip.kind === '待办' && v.deadlineOnly))
+    const scheduled = { due: tip.due, kind, deadlineOnly }
     const previous = retime(v, tip.due)
     change({
       title: tip.title || v.title,
       due: tip.due,
       kind,
+      deadlineOnly,
       ends: tip.end || (isFixed(scheduled) ? previous.ends || endOf(scheduled) : ''),
       place: tip.place || v.place,
       reminders: kind === v.kind ? v.reminders : [...defaults[kind]],
@@ -222,7 +235,14 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
       const data = { ...v, reminders: hasClock ? v.reminders : [], ends: v.ends || '' }
       await run(
         repeat > 1 ? 'repeat' : 'save',
-        { data, count: repeat, every, accept: inbox, source: fresh ? initial.source : undefined },
+        {
+          data,
+          count: repeat,
+          every,
+          accept: inbox,
+          confirmDate: checkDate,
+          source: fresh ? initial.source : undefined,
+        },
         inbox ? '已加入待办' : fresh ? '已添加' : '已保存',
         true,
       )
@@ -257,9 +277,9 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
           ) : (
             <Select
               className={'kind-picker ' + tint(v)}
-              options={kinds}
+              options={allowOnline ? examKinds : kinds}
               label="事项类型"
-              value={v.kind}
+              value={allowOnline && v.kind === '考试' && v.deadlineOnly ? '线上考试' : v.kind}
               onChange={changeKind}
             />
           )}
@@ -298,6 +318,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
               </Button>
             </div>
           )}
+          {checkDate && <div className="smart-line minor flag">原文的日期与星期不符</div>}
           <div className="field date-field">
             <CalendarDays />
             <input
@@ -312,14 +333,17 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                 )
               }
             />
-            {['今天', '明天'].map((d, i) => (
+            {dates.map((d) => (
               <button
                 type="button"
                 key={d}
-                className={'tiny' + (day === shift(date(), i) ? ' selected' : '')}
-                onClick={() => changeDate(shift(date(), i) + (hasClock ? 'T' + clock(v.due) : ''))}
+                className={'tiny' + (day === d ? ' selected' : '')}
+                aria-pressed={day === d}
+                onClick={() => changeDate(d + (hasClock ? 'T' + clock(v.due) : ''))}
               >
-                {d}
+                {alternate
+                  ? Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) + ' ' + weekDay(d)
+                  : relative(d)}
               </button>
             ))}
             <div className="grow" />
@@ -339,6 +363,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                   value={clock(v.due)}
                   onChange={(e) => changeDate(e.target.value ? day + 'T' + e.target.value : day)}
                 />
+                {v.deadlineOnly && <span className="minor">截止</span>}
                 {v.ends ? (
                   <>
                     <span>至</span>

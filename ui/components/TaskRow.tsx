@@ -240,6 +240,7 @@ export function TaskRow({
                 course: t.course,
                 place: t.place,
                 kind: t.kind,
+                deadlineOnly: t.kind === '考试' && t.deadlineOnly,
                 due: t.due,
                 notes: t.notes,
                 reminders: t.reminders,
