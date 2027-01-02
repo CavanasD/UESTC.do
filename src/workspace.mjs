@@ -27,6 +27,7 @@ import { date } from './dates.mjs'
 import { deadlineLabel } from './attention.mjs'
 
 const mac = process.platform === 'darwin'
+const continuousCorners = mac && parseInt(process.getSystemVersion(), 10) >= 26
 const binary = (name) => join(app.isPackaged ? process.resourcesPath : __dirname, name)
 const temporary = !app.isPackaged && !!process.env.UESTC_TEST_DATA
 const helper = binary('CampusSchool')
@@ -157,6 +158,7 @@ export class Workspace {
       profiles: this.profiles.all(),
       preferences: this.preferences(),
       platform: process.platform,
+      continuousCorners,
       demo: this.demo,
       version: app.getVersion(),
       tasks,

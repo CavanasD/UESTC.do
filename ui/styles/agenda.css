@@ -97,7 +97,8 @@
 .page-content > .task-section,
 .tasks-layout .task-section {
   padding: 10px 16px 6px;
-  border-radius: 16px;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
   background: light-dark(#f7f9fc, #22242b);
   box-shadow: 0 2px 12px #18243605;
   animation: page-in 0.19s var(--ease);
@@ -347,7 +348,8 @@
 .today-side {
   margin: 16px 16px 16px 0;
   background: var(--wash);
-  border-radius: 16px;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
   box-shadow: 0 3px 18px #19203405;
   padding: 16px clamp(14px, 1.4vw, 23px) 22px;
   overflow-y: auto;
@@ -669,7 +671,8 @@
 }
 .inbox-list {
   margin: 4px 0 12px 12px;
-  border-radius: 16px;
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
   background: var(--wash);
   display: flex;
   flex-direction: column;
