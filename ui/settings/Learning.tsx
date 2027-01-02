@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Globe2, ArrowUpRight, ChevronRight, FolderOpen, RefreshCw } from 'lucide-react'
 import { useCampus, syncTime } from '../model'
+import { termLabel } from '../../src/terms.mjs'
 import { Switch, Spinner } from '../components/controls'
 
 export function Platforms({ browser }: { browser: () => void }) {
-  const { s, run } = useCampus()
+  const { s, run, notify } = useCampus()
   const [ask, confirm] = useState('')
   return (
     <>
@@ -12,10 +13,24 @@ export function Platforms({ browser }: { browser: () => void }) {
         <h2>学习平台</h2>
       </div>
       {Object.entries(s.learning).map(([site, info]) => {
-        const list = s.tasks.filter((t) => t.learning?.site === site)
+        const follow = info.follow
+        const term = follow?.term
+        const courses = info.courses.filter((c) => !term || c.term === term)
+        const list = s.tasks.filter(
+          (t) => t.learning?.site === site && (!term || t.learning.term === term),
+        )
         const done = list.filter((t) => t.state === 'done').length
-        const follow = site === '中国大学 MOOC' ? s.mooc : null
         const appLogin = follow?.login || info.appLogin
+        const sync = async () => {
+          try {
+            const result = await run('moocSync', { site })
+            if (!result) return
+            if (result.login) notify(site + '需要重新登录', 'error')
+            else if (result.mismatch) notify('慕课学期与当前学期不符', 'error')
+            else if (result.failed) notify(site + ' · 部分列表未同步', 'error')
+            else notify(site + '已同步')
+          } catch {}
+        }
         return (
           <section key={site}>
             <div className="setting-row">
@@ -27,15 +42,24 @@ export function Platforms({ browser }: { browser: () => void }) {
                     : info.browserLogin
                       ? '浏览器需重新登录'
                       : [
-                          info.last ? syncTime(info.last) : '待连接',
+                          term && (info.connected || info.last)
+                            ? termLabel(term).replace(' 学年 · ', ' ')
+                            : '',
+                          follow?.busy
+                            ? '同步中'
+                            : info.last
+                              ? syncTime(info.last)
+                              : info.connected
+                                ? '已连接'
+                                : '待连接',
                           info.via === 'browser' ? '浏览器' : '',
                         ]
                           .filter(Boolean)
                           .join(' · ')}
                 </small>
               </div>
-              {follow?.connected && !!follow.count && !appLogin && (
-                <button className="quiet" disabled={follow.busy} onClick={() => run('moocSync')}>
+              {follow?.connected && !appLogin && (
+                <button className="quiet" disabled={follow.busy} onClick={sync}>
                   {follow.busy ? <Spinner /> : <RefreshCw />}同步
                 </button>
               )}
@@ -58,11 +82,13 @@ export function Platforms({ browser }: { browser: () => void }) {
                 ))}
               </div>
             )}
-            {info.courses.length > 0 && (
+            {courses.length > 0 && (
               <details>
-                <summary>课程进度 · {info.courses.length}</summary>
-                {info.courses.map((c) => (
-                  <div className="course-progress" key={c.term + c.name}>
+                <summary>
+                  {term ? '本学期课程' : '课程进度'} · {courses.length}
+                </summary>
+                {courses.map((c) => (
+                  <div className="course-progress" key={c.term + (c.list || c.name)}>
                     <span>{c.name}</span>
                     {c.total ? (
                       <>
@@ -72,22 +98,28 @@ export function Platforms({ browser }: { browser: () => void }) {
                         </small>
                       </>
                     ) : (
-                      <small>{c.closed ? '已结课' : c.ends + ' 结课'}</small>
+                      <small>{c.closed ? '已结课' : c.ends ? c.ends + ' 结课' : ''}</small>
                     )}
                   </div>
                 ))}
               </details>
             )}
-            {follow?.connected && !!follow.count && (
+            {follow?.connected && (
               <div className="setting-row">
                 <div>
-                  <strong>每小时更新 · {follow.count} 门课</strong>
-                  {!!follow.failed && !follow.login && <small>部分列表加载失败</small>}
+                  <strong>
+                    每小时同步{!term && follow.count > 0 ? ' · ' + follow.count + ' 门课' : ''}
+                  </strong>
+                  {!!follow.failed && !follow.login && (
+                    <small className="alert">
+                      {follow.mismatch ? '平台学期与当前学期不符' : '部分列表未同步'}
+                    </small>
+                  )}
                 </div>
                 <Switch
-                  label="自动更新慕课"
+                  label={site + '自动更新'}
                   value={!!follow.enabled}
-                  onChange={(on) => run('moocFollow', on)}
+                  onChange={(on) => run('moocFollow', { site, enabled: on })}
                 />
               </div>
             )}
