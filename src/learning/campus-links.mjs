@@ -9,9 +9,9 @@ export function campusPageURL(raw, fromCourse = false) {
   if (typeof raw !== 'string' || raw.length > 4096 || !URL.canParse(raw)) return ''
   const url = new URL(raw)
   if (url.origin !== 'https://mooc2.uestc.edu.cn' || url.username || url.password) return ''
-  // The web app adds the current page to its hash after the list loads.
-  // Persist only the list itself so the next scan starts on page one.
-  if (url.hash && !/^#\/(?:\?pageIndex=\d{1,5})?$/.test(url.hash)) return ''
+  // Direct links use #/?pageIndex=… while the in-site menu uses #?pageIndex=….
+  // Store the list root so the next scan always starts on page one.
+  if (url.hash && !/^#\/?(?:\?pageIndex=\d{1,5})?$/.test(url.hash)) return ''
   if (['/user/index', '/user/courses'].includes(url.pathname))
     return url.origin + url.pathname + '#/'
   const match = url.pathname.match(/^\/course\/([1-9]\d{0,15})\/(content|homework)\/?$/)
