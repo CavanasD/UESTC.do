@@ -6,6 +6,7 @@ import { queries, scanScript } from '../src/academic.mjs'
 import { hiddenWeChatCode, identityCode, statusCode } from '../src/school-status.mjs'
 import { listScript } from '../src/notices/reader.mjs'
 import { computingLists } from '../src/notices/catalog.mjs'
+import { transcriptCode } from '../src/transcript.mjs'
 // Compile the fixed menu readers into WebKit's host. IPC accepts only operation names.
 export function buildSchool(output, fixture = false) {
   const dir = mkdtempSync(join(tmpdir(), 'school-reader-'))
@@ -22,6 +23,7 @@ export function buildSchool(output, fixture = false) {
       .replace('/*STATUS*/', () => Buffer.from(statusCode).toString('base64'))
       .replace('/*IDENTITY*/', () => Buffer.from(identityCode).toString('base64'))
       .replace('/*WECHAT*/', () => Buffer.from(hiddenWeChatCode).toString('base64'))
+      .replace('/*TRANSCRIPT*/', () => Buffer.from(transcriptCode).toString('base64'))
       .replace('/*LISTS*/', () => computingLists.map((url) => JSON.stringify(url)).join(','))
       .replace('/*LINKS*/', () => Buffer.from(listScript).toString('base64'))
     writeFileSync(source, code)
