@@ -23,6 +23,25 @@ const timeout = setTimeout(() => {
   app.exit(1)
 }, 90000)
 timeout.unref()
+async function duplicateLogin(school) {
+  const home = EAMS + '/home.action'
+  let visits = 0,
+    persistent = false
+  school.partition.protocol.handle('https', (request) => {
+    assert.equal(request.url, home)
+    const notice = ++visits === 1 || persistent
+    return new Response(notice ? '<h1>请勿重复登录</h1>' : '<div class="welcome_bar">教务</div>', {
+      headers: { 'Content-Type': 'text/html;charset=utf-8' },
+    })
+  })
+  assert.equal(await school.send('home'), 'ready')
+  assert.equal(visits, 2)
+  persistent = true
+  assert.equal(await school.send('home'), 'unavailable')
+  assert.equal(visits, 4)
+  await school.send('stop')
+  school.partition.protocol.unhandle('https')
+}
 async function coursework(school) {
   let switched = false
   const root = EAMS + '/teach/grade/usual/usual-grade-std'
@@ -78,6 +97,7 @@ async function testPortable() {
   ])
     assert.ok(!schoolPage(url))
   const school = new ElectronSchool(true)
+  await duplicateLogin(school)
   await coursework(school)
   let current, first
   school.partition.protocol.handle('https', (request) => {

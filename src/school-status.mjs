@@ -27,12 +27,26 @@ function pageStatus() {
       return 'retryLogin'
     return seen.has('数字身份') && seen.size >= 3 ? 'dashboard' : 'login'
   }
-  return location.origin === 'https://eams.uestc.edu.cn' &&
-    /^\/eams(?:\/|$)/.test(location.pathname) &&
+  if (location.origin !== 'https://eams.uestc.edu.cn' || !/^\/eams(?:\/|$)/.test(location.pathname))
+    return 'unknown'
+  if (
     !/(?:login|logout|authserver)/i.test(location.pathname) &&
     document.querySelector('.welcome_bar,a.subMenu[mytitle],a.childMenu[mytitle]')
-    ? 'ready'
-    : 'unknown'
+  )
+    return 'ready'
+  // IDAS may have already established access when EAMS renders a duplicate
+  // login notice. Returning to the home page must still pass the ready check.
+  const notice = (document.title + '\n' + (document.body?.innerText || '').slice(0, 1500)).replace(
+    /\s/g,
+    '',
+  )
+  if (
+    /(?:重复登[录陆]|(?:用户|账号|帐号|您|你)已(?:经)?(?:在(?:其他|其它|别处|另一个)(?:地方|浏览器|设备|地点|终端)?)?登[录陆]|已(?:经)?登[录陆]过)/.test(
+      notice,
+    )
+  )
+    return 'duplicate'
+  return 'unknown'
 }
 export const statusCode = '(' + pageStatus.toString() + ')()'
 

@@ -71,6 +71,8 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
   var retried = false
   var failedLogin = false
   var workerReturnCount = 0
+  private var resumed = false
+  private var workerResumed = false
   var version = 0
   var code = 0
   var bgCode = 0
@@ -148,6 +150,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
   func startSignIn(_ url: URL) {
     failedLogin = false
     verifying = false
+    resumed = false
     announced = false
     status.stringValue = "成电教务"
     browser?.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
@@ -327,7 +330,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
         failedLogin = true
         status.stringValue = "浏览器验证未完成，点教务首页重试"
         send(["event": "verification"])
-      } else if !fallback {
+      } else if !fallback && !resumed {
         fallback = true
         goAuth()
       } else {
@@ -342,6 +345,15 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     verifying = true
     status.stringValue = "学校正在验证浏览器"
     send(["event": "verifying"])
+  }
+  func resumeHome(_ web: WKWebView) {
+    #if SCHOOL_TEST
+      if let fixture {
+        web.loadHTMLString(fixture, baseURL: home)
+        return
+      }
+    #endif
+    web.load(URLRequest(url: home, cachePolicy: .reloadIgnoringLocalCacheData))
   }
   func checkDashboard(_ web: WKWebView, _ v: Int, _ attempts: Int) {
     let active = { [weak self, weak web] in
@@ -413,6 +425,17 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
       }
       if case .success(let value) = result, value as? String == "verification" {
         self.waitForVerification()
+      } else if case .success(let value) = result, value as? String == "duplicate" {
+        if self.resumed {
+          self.failedLogin = true
+          self.status.stringValue = "教务仍提示重复登录，请稍后重试"
+          send(["event": "unavailable"])
+          return
+        }
+        self.resumed = true
+        self.status.stringValue = "正在返回教务首页"
+        send(["event": "returning"])
+        self.resumeHome(web)
       } else if case .success(let value) = result, value as? String == "ready" {
         self.announced = true
         self.verifying = false
@@ -504,6 +527,7 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
     case "home":
       stop()
       workerReturnCount = 0
+      workerResumed = false
       let w = makeView()
       worker = w
       #if SCHOOL_TEST
@@ -584,6 +608,16 @@ private final class School: NSObject, WKNavigationDelegate, NSWindowDelegate, WK
           if !w.isLoading, url == w.url, case .success(let value) = result {
             if value as? String == "verification" {
               reply("verification")
+              return
+            }
+            if value as? String == "duplicate" {
+              guard !self.workerResumed else {
+                reply("unavailable")
+                return
+              }
+              self.workerResumed = true
+              self.resumeHome(w)
+              retry()
               return
             }
             if value as? String == "ready" {
