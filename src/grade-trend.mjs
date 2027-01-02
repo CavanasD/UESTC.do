@@ -4,11 +4,13 @@ const cutoffs = [60, 70, 80, 90, 101]
 
 // Short terms count toward the transcript but do not predict a regular term.
 // Keep actual semester spacing when a term has no posted marks.
-function forecast(terms) {
+function forecast(terms, latest) {
   const sample = terms.filter((t) => !t.term.endsWith('-3') && t.mean != null).slice(-6)
   if (sample.length < 3) return null
   const ordinal = (term) => Number(term.slice(0, 4)) * 2 + Number(term.at(-1)) - 1
-  const next = ordinal(sample.at(-1).term) + 1
+  // A term with only coursework or letter grades is still an observed term.
+  // The next regular term after summer is the same as after spring.
+  const next = ordinal(latest) + (latest.endsWith('-3') ? 0 : 1)
   const weight = sample.reduce((n, t) => n + t.credits, 0)
   const average = (value) => sample.reduce((n, t) => n + t.credits * value(t), 0) / weight
   const x = average((t) => ordinal(t.term))
@@ -30,7 +32,8 @@ export function gradeTrend(sheets, complete) {
     gpaTotal = 0,
     count = 0
   const terms = []
-  for (const term of [...sheets.keys()].sort()) {
+  const semesters = [...sheets.keys()].sort()
+  for (const term of semesters) {
     const rows = sheets.get(term)
     const marks = weightedAverage(rows)
     const points = weightedPoints(rows)
@@ -64,6 +67,6 @@ export function gradeTrend(sheets, complete) {
     count,
     credits,
     mean: credits ? total / credits : null,
-    forecast: complete ? forecast(terms) : null,
+    forecast: complete ? forecast(terms, semesters.at(-1)) : null,
   }
 }

@@ -267,8 +267,12 @@ export class GradeBook {
       // A locked older sheet must not prevent viewing the current semester.
       const sheet = await this.read(key).catch(() => null)
       if (generation !== this.generation) return null
-      if (!sheet) complete = false
-      else sheets.set(key, sheet.rows)
+      if (!sheet) {
+        // In-memory sheets come first. Stop asking the OS for access after a denial.
+        complete = false
+        break
+      }
+      sheets.set(key, sheet.rows)
     }
     if (!sheets.size) return null
     return { rows, at: report?.at ?? 0, overview: gradeTrend(sheets, complete) }
