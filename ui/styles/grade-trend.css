@@ -1,0 +1,193 @@
+.modal.grade-trend {
+  width: 654px;
+  font-variant-numeric: tabular-nums;
+}
+.grade-trend header,
+.trend-readout,
+.trend-key,
+.trend-bottom h3 {
+  display: flex;
+  align-items: center;
+}
+.grade-trend header {
+  gap: 14px;
+  flex: none;
+  padding: 18px 16px 14px 24px;
+}
+.grade-trend h2 {
+  font-size: 16px;
+}
+.grade-trend .tabs {
+  height: 30px;
+}
+.grade-trend .main-scroll {
+  padding: 4px 24px 24px;
+  scrollbar-gutter: auto;
+}
+.trend-readout {
+  gap: 12px;
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.grade-trend small,
+.trend-bottom p {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 420;
+}
+.trend-key {
+  color: var(--muted);
+  font-size: 12px;
+  gap: 6px;
+  font-weight: 440;
+}
+.trend-key::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.grade-trend .overall {
+  --accent: color-mix(in srgb, var(--muted) 84%, var(--paper));
+}
+.trend-key b {
+  min-width: 42px;
+  font-weight: 620;
+  color: var(--fg);
+  font-size: 15px;
+}
+.trend-plot {
+  position: relative;
+  margin: 8px 0 18px;
+  animation: page-in 0.22s var(--ease);
+}
+.trend-plot > button {
+  position: absolute;
+  inset-block: 0;
+  transform: translateX(-50%);
+  border-radius: 7px;
+}
+.trend-plot > svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.trend-plot text {
+  fill: var(--muted);
+  font-size: 11px;
+}
+.trend-grid {
+  stroke: var(--guide);
+}
+.trend-guide {
+  stroke: color-mix(in srgb, var(--accent) 30%, transparent);
+  stroke-dasharray: 3 4;
+}
+.trend-path,
+.trend-projection line {
+  stroke: var(--accent);
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.trend-path.overall {
+  stroke-width: 1.6;
+}
+.trend-dot {
+  fill: var(--accent);
+  stroke: var(--paper);
+  stroke-width: 1.6;
+}
+.trend-plot .halo {
+  fill: var(--active);
+  fill-opacity: 0.8;
+}
+.trend-plot .chosen text,
+.trend-projection text {
+  fill: var(--accent);
+  font-weight: 630;
+}
+.trend-projection line {
+  stroke-dasharray: 4 6;
+  stroke-width: 2;
+  opacity: 0.75;
+}
+.trend-projection circle {
+  stroke: var(--accent);
+  stroke-width: 2;
+  fill: var(--paper);
+}
+.trend-bottom {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 12px;
+}
+.trend-bottom section {
+  border-radius: var(--group-radius);
+  corner-shape: var(--curve, round);
+  padding: 14px 17px;
+  background: var(--wash);
+}
+.trend-bottom h3 {
+  justify-content: space-between;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 580;
+}
+.grade-bands {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: 94px;
+  gap: 6px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
+}
+.grade-bands div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+.grade-bands b {
+  font-size: 12px;
+  font-weight: 570;
+  color: var(--body);
+}
+.grade-bands i {
+  width: min(34px, 80%);
+  min-height: 2px;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--accent);
+  opacity: 0.76;
+  transform-origin: bottom;
+  animation: bar-in 0.38s var(--ease);
+}
+@keyframes bar-in {
+  from {
+    transform: scaleY(0);
+  }
+}
+.trend-forecast {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.trend-forecast b {
+  color: var(--accent);
+  font-size: 28px;
+  letter-spacing: -0.5px;
+  font-weight: 620;
+  line-height: 1.4;
+}
+.trend-bottom p {
+  margin: 0;
+  line-height: 1.6;
+}
+.trend-forecast h3 + p {
+  margin: auto 0;
+}
