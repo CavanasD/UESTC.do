@@ -279,7 +279,7 @@ export function Inbox() {
           </button>
         )}
       </Header>
-      <div className="inbox-layout">
+      <main className="page inbox-layout">
         <section className="inbox-list">
           <div className="line-tabs">
             {['待确认', '变更', '历史'].map((x) => (
@@ -373,7 +373,7 @@ export function Inbox() {
             {query ? '未找到匹配项' : history ? '暂无历史消息' : '已处理完毕'}
           </Empty>
         )}
-      </div>
+      </main>
     </>
   )
 }

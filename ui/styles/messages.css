@@ -1,6 +1,6 @@
 .toast-stack {
   position: fixed;
-  inset: calc(var(--gap-pane) + var(--header) + 6px) calc(var(--gap-pane) + 12px) auto auto;
+  inset: calc(var(--header) + 12px) calc(var(--gap-pane) + 12px) auto auto;
   margin: 0;
   padding: 0;
   border: 0;
