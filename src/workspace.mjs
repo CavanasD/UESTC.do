@@ -70,6 +70,7 @@ export class Workspace {
     )
     this.browser.onNotices = (list, links, active) => this.notices.receive(list, links, active)
     this.school.onEvent = (event) => {
+      if (['closed', 'unavailable', 'viewing'].includes(event)) this.academic.signingIn = false
       this.schoolEvent = event
       this.changed()
     }
@@ -299,8 +300,23 @@ export class Workspace {
         db.set('preferences', prefs)
         return prefs
       }
-      case 'grades':
-        return this.academic.grades.read(x)
+      case 'grades': {
+        const { term, scope = 'term', force } = typeof x === 'string' ? { term: x } : x
+        const { academic } = this
+        const cache = await academic.grades.report(term, scope)
+        if (demo || !this.active() || (cache && !force && scope === 'term')) return cache
+        if (!academic.status().enabled || academic.status().expired) return cache
+        try {
+          await academic.loadHistory(!!force)
+          if (!this.active()) return null
+          return await academic.grades.report(term, scope)
+        } catch (e) {
+          if (cache) return { ...cache, warning: e.message }
+          throw e
+        }
+      }
+      case 'gradeWeights':
+        return this.academic.grades.configure(x)
       case 'viewTerm':
         if (demo && !db.get('courseCache', {})[x.key]) throw Error('体验版提供两个学期')
         return this.academic.viewTerm(x.key, !!x.force && !demo, x.fetchClasses !== false)
@@ -323,7 +339,7 @@ export class Workspace {
             x,
           )
         )
-          return this.school.send('login')
+          return this.academic.login()
         if (
           !URL.canParse(x) ||
           new URL(x).protocol !== 'https:' ||

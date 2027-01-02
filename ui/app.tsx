@@ -324,6 +324,7 @@ function App() {
         if (
           ![
             'grades',
+            'gradeWeights',
             'models',
             'testAI',
             'directory',

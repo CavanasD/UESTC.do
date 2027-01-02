@@ -9,11 +9,15 @@ function pageStatus() {
   if (location.origin === 'https://idas.uestc.edu.cn') {
     const labels = new Set(['数字身份', '账号安全', '认证记录', '偏好设置', '最近访问应用'])
     const seen = new Set()
+    let failed = false
     for (const item of document.querySelectorAll('a,span,li,h1,h2,h3,h4,p,button,div')) {
       if (item.childElementCount || !item.getClientRects().length) continue
       const label = item.textContent.trim()
       if (labels.has(label)) seen.add(label)
+      if (label === '绑定失败' || label === '授权失败') failed = true
     }
+    if (failed && /授权失败[，,]\s*请返回认证登录页重试/.test(document.body?.innerText || ''))
+      return 'retryLogin'
     return seen.has('数字身份') && seen.size >= 3 ? 'dashboard' : 'login'
   }
   return location.origin === 'https://eams.uestc.edu.cn' &&
@@ -37,7 +41,8 @@ function waitForDashboard(read) {
       if (timer) return
       timer = setTimeout(() => {
         timer = null
-        if (read() === 'dashboard') finish('dashboard')
+        const status = read()
+        if (status === 'dashboard' || status === 'retryLogin') finish(status)
       }, 120)
     })
     const end = setTimeout(() => finish(read()), 30000)
