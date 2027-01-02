@@ -12,7 +12,7 @@
 
 ## 运行
 
-使用 Node.js 24+，macOS 另需 Xcode 命令行工具。
+使用 Node.js 24+，macOS 另需 Xcode 命令行工具。首次构建自动下载 [Lithium](https://github.com/DevUESTCdo/lithium_release/releases)。
 
 ```sh
 npm ci

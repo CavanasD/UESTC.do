@@ -1,0 +1,9 @@
+{
+  "version": "0.1.0",
+  "sha256": "517ca9c28a1693eb2adbd8b6a5ceb942d7b6824e4426e35682781962f993fcb8",
+  "publicKey": {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "X-SMD1sH99uOiOvtqF9VfcqAdZfRORXAFg_iDrBecp8"
+  }
+}

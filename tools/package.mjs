@@ -1,5 +1,5 @@
 import { unlockBinary } from '../src/vault/device.mjs'
-import { binaryName } from '../src/engine.mjs'
+import { binaryName } from '../src/updates/lithium.mjs'
 import { target } from './targets.mjs'
 import { packager } from '@electron/packager'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'

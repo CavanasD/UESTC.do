@@ -7,7 +7,7 @@ import { Resvg } from '@resvg/resvg-js'
 import { componentFile } from '../src/component.mjs'
 rmSync('build', { recursive: true, force: true })
 mkdirSync('build')
-await import('./core.mjs')
+await import('./lithium.mjs')
 const { mac } = target()
 if (mac) {
   buildSchool('build/CampusSchool')

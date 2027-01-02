@@ -10,7 +10,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "native": "node tools/publish.mjs",
+    "native": "node tools/lithium.mjs",
+    "native:weq": "node tools/publish.mjs",
     "build": "node tools/build.mjs",
     "start": "npm run build && electron .",
     "test": "node --test tests/*.test.mjs",
@@ -21,8 +22,8 @@
     "test:portals": "npm run build && node tests/portals.mjs",
     "test:academic": "npm run build && node tests/academic.mjs",
     "test:academic:portable": "electron tests/academic-electron.mjs",
-    "core": "node tools/core.mjs",
-    "pretest": "npm run core",
+    "core": "npm run native",
+    "pretest": "npm run native",
     "demo": "npm run build && electron . --demo"
   },
   "devDependencies": {
