@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { webKitLogin } from './vault/device.mjs'
 
 export class School {
   constructor(path, temporary = false, profile = 'local') {
@@ -8,6 +9,26 @@ export class School {
     this.temporary = temporary
     this.next = 0
     this.pending = new Map()
+  }
+  #fill
+  #cancelFill() {
+    this.#fill?.controller.abort()
+    this.#fill = null
+  }
+  async #fillLogin(child, request) {
+    this.#cancelFill()
+    const controller = new AbortController()
+    this.#fill = { request, controller }
+    let data
+    try {
+      data = await this.vault?.requestFill('成电教务', {
+        owner: webKitLogin,
+        signal: controller.signal,
+      })
+    } catch {}
+    if (controller.signal.aborted || child !== this.child || !child.stdin.writable) return
+    this.#fill = null
+    await this.send('fillLogin', { request, data }).catch(() => {})
   }
   open() {
     if (this.child) return
@@ -22,6 +43,7 @@ export class School {
     this.child = child
     const closed = () => {
       if (this.child !== child) return
+      this.#cancelFill()
       this.child = null
       for (const p of this.pending.values()) p.reject(Error('教务窗口已退出，请重新打开'))
       this.pending.clear()
@@ -38,12 +60,11 @@ export class School {
         return
       }
       if (msg.event === 'fillLogin') {
-        if (!Number.isSafeInteger(msg.request)) return
-        let data
-        try {
-          data = this.vault?.fill('成电教务', (entry) => entry)
-        } catch {}
-        void this.send('fillLogin', { request: msg.request, data }).catch(() => {})
+        if (Number.isSafeInteger(msg.request)) void this.#fillLogin(child, msg.request)
+        return
+      }
+      if (msg.event === 'cancelFill') {
+        if (this.#fill?.request === msg.request) this.#cancelFill()
         return
       }
       if (msg.event) {
@@ -71,6 +92,7 @@ export class School {
     }
   }
   close() {
+    this.#cancelFill()
     this.child?.stdin.end()
   }
 }

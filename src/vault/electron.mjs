@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import { loginSite } from './sites.mjs'
 
 export function fillPreferences(site) {
@@ -36,20 +37,47 @@ function permittedFrame(web, frame, site) {
 // This handler lives on a single foreground login view. There is no global
 // IPC handler for fetching an entry, and the caller cannot specify a site.
 export function bindLogin(web, win, site, vault) {
-  web.ipc.handle('fill-login', ({ sender, senderFrame }) => {
+  web.ipc.handle('fill-login', async ({ sender, senderFrame }) => {
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    const navigate = (event) => {
+      if (event.isMainFrame || event.frame === senderFrame) cancel()
+    }
+    const focused = () =>
+      !controller.signal.aborted &&
+      !win.isDestroyed() &&
+      !web.isDestroyed() &&
+      win.isVisible() &&
+      win.isFocused() &&
+      web.isFocused() &&
+      permittedFrame(web, senderFrame, site)
     try {
-      if (
-        sender !== web ||
-        win.isDestroyed() ||
-        !win.isVisible() ||
-        !win.isFocused() ||
-        !web.isFocused() ||
-        !permittedFrame(web, senderFrame, site)
-      )
-        return null
-      return vault.fill(site, (data) => data) || null
+      if (sender !== web || !focused()) return null
+      const start = senderFrame.url
+      web.on('did-start-navigation', navigate)
+      web.once('destroyed', cancel)
+      web.once('render-process-gone', cancel)
+      win.once('hide', cancel)
+      win.once('closed', cancel)
+      const data = await vault.requestFill(site, {
+        owner: win,
+        signal: controller.signal,
+        // The OS may restore focus a few frames after dismissing its sheet.
+        ready: async () => {
+          for (let i = 0; i < 12 && !focused(); i++)
+            await wait(40, undefined, { signal: controller.signal })
+          return focused() && senderFrame.url === start
+        },
+      })
+      return data && focused() && senderFrame.url === start ? data : null
     } catch {
       return null
+    } finally {
+      web.off('did-start-navigation', navigate)
+      web.off('destroyed', cancel)
+      web.off('render-process-gone', cancel)
+      win.off('hide', cancel)
+      win.off('closed', cancel)
     }
   })
 }

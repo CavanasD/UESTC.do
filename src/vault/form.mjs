@@ -2,8 +2,10 @@
 // A trusted click on a visible empty login pair is the only fill gesture.
 export function installFill(site, identify, request) {
   if (!site || (site === '中国大学 MOOC') !== (top !== window)) return
+  const school = ['input#username[name=username]', 'input#password[type=password]']
   const selectors = {
-    成电教务: ['input#username[name=username]', 'input#password[type=password]'],
+    成电教务: school,
+    成电慕课: school,
     学习通: ['input#phone', 'input#pwd[type=password]'],
     雨课堂: ['input[name=loginname]', 'input[type=password][name=password]'],
     '中国大学 MOOC': [
@@ -75,11 +77,13 @@ export function installFill(site, identify, request) {
       if (!event.isTrusted || pending || !(event.target instanceof HTMLInputElement)) return
       const fields = locate(event.target)
       if (!fields) return
+      const start = location.href
       pending = true
       try {
         const data = await request()
+        if (!data || start !== location.href) return
         const current = locate(event.target)
-        if (!data || !current || current.some((el, i) => el !== fields[i])) return
+        if (!current || current.some((el, i) => el !== fields[i])) return
         const [account, pass] = current
         if (site === '中国大学 MOOC' && (account.type === 'tel') !== /^\+?\d+$/.test(data.username))
           return

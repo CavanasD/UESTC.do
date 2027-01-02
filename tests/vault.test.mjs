@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { Vault } from '../src/vault/index.mjs'
+import { loginSite } from '../src/vault/sites.mjs'
 
 test('密码库只在当前用户解锁并启用相应平台时填充', async () => {
   const original = randomBytes(24).toString('base64url')
@@ -69,7 +70,7 @@ test('快捷解锁按用户生效，编辑账号保留授权，改密和锁定�
         key = Buffer.from(bytes)
         return randomBytes(64)
       }
-      assert.equal(op, 'unlock')
+      assert(['unlock', 'fill'].includes(op))
       if (pending) await pending(signal)
       return Buffer.from(key)
     },
@@ -91,8 +92,30 @@ test('快捷解锁按用户生效，编辑账号保留授权，改密和锁定�
   assert(!(await vault.command('status')).unlocked)
   pending = null
   assert.equal((await vault.command('unlockDevice')).sites.length, 1)
+  await vault.command('auto', { site: '学习通', auto: true })
+  vault.lock()
+  const view = new AbortController()
+  const context = { owner: {}, signal: view.signal }
+  assert.equal(await vault.requestFill('成电教务', context), null)
+  assert.equal((await vault.requestFill('学习通', context)).username, 'test')
+  assert(!(await vault.command('status')).unlocked)
+  pending = (signal) => new Promise((resolve) => signal.addEventListener('abort', resolve))
+  const fill = vault.requestFill('学习通', context)
+  view.abort()
+  assert.equal(await fill, null)
+  pending = null
+  await vault.command('unlockDevice')
   await vault.command('change', { previous: master, master: randomBytes(24).toString('hex') })
   vault.lock()
   await assert.rejects(vault.command('unlockDevice'))
   assert(!record.device)
+})
+
+test('学校认证按服务区分教务与成电慕课', () => {
+  const login = 'https://idas.uestc.edu.cn/authserver/login?service='
+  const callback = 'https://mooc2.uestc.edu.cn:8643/auth/realms/uestc/broker/cas-client/endpoint'
+  assert.equal(loginSite(login + encodeURIComponent(callback + '?state=sample')), '成电慕课')
+  assert.equal(loginSite(login + 'https://eams.uestc.edu.cn/eams/login.action'), '成电教务')
+  assert.equal(loginSite(login + callback + '/other'), '')
+  assert.equal(loginSite(login + callback + '&service=' + callback), '')
 })
