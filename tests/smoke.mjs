@@ -41,6 +41,11 @@ async function check(demo) {
     await page.locator('.shell').waitFor()
     if (demo) {
       await nav('课表')
+      await click('慕课')
+      await page.locator('.mooc-card .mooc-all').first().click()
+      await page.locator('.mooc-sheet .mooc-task').first().waitFor()
+      await page.keyboard.press('Escape')
+      await page.locator('.mooc-sheet').waitFor({ state: 'hidden' })
       await click('考试')
       await page.locator('.line-tabs button').filter({ hasText: '期末考试' }).click()
       assert.equal(await page.locator('.exam-table button').count(), 3)

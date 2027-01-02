@@ -30,7 +30,7 @@ export function moocTerms(s: AppState) {
 }
 
 const titleKey = (name: string) => (name || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase()
-const section = (list: string) => list.split('#')[0]
+const section = (list: string) => list.split('#')[0].replace('/?', '?')
 
 // Keep the school's section id and the MOOC term id. A SPOC's examlist and
 // testlist belong on one card. An older overview may have only the exact title.
@@ -38,18 +38,48 @@ export function moocCourses(s: AppState, term: string, today: string) {
   const cards: MoocCourse[] = []
   for (const site of moocSites) {
     const info = s.learning[site]
-    const byList = new Map<string, MoocCourse>()
-    const byName = new Map<string, MoocCourse | null>()
-    const add = (name: string, list: string) => {
+    const groups = new Map<string, MoocCourse>()
+    const byName = new Map<string, string | null>()
+    const missed = new Set(info?.follow?.missed?.map(section))
+    // Resolve list identities before grouping. A title-only task must not be
+    // assigned to whichever of two identically named sections arrived first.
+    const index = (name: string, href?: string) => {
+      const list = courseList(site, href)
       const title = titleKey(name)
+      if (list && title) {
+        const previous = byName.get(title)
+        if (previous === undefined) byName.set(title, list)
+        else if (previous && section(previous) !== section(list)) byName.set(title, null)
+      }
+      return list
+    }
+    const courses = (info?.courses || [])
+      .filter((c) => c.term === term)
+      .map((c) => ({ c, link: index(c.name, c.list) }))
+    const tasks = s.tasks
+      .filter(
+        (t) =>
+          t.learning?.site === site &&
+          t.learning.term === term &&
+          (isActive(s, t) ||
+            isDone(s, t) ||
+            ['expired', 'ended', 'archived'].includes(stateOf(s, t))),
+      )
+      .map((t) => ({ t, link: index(t.course, t.learning.list || t.link) }))
+    const groupFor = (name: string, link: string) => {
+      const title = titleKey(name)
+      const list = link || byName.get(title) || ''
+      const key = section(list) || 'title:' + title
+      const existing = groups.get(key)
+      if (existing) return existing
       const course: MoocCourse = {
-        id: [term, site, section(list) || title].join('|'),
+        id: [term, site, key].join('|'),
         site,
         name: name || '未标注课程',
         list,
         ends: '',
         closed: false,
-        missed: !!info?.follow?.missed?.includes(list),
+        missed: !!list && missed.has(key),
         tasks: [],
         pending: [],
         submitted: 0,
@@ -57,33 +87,19 @@ export function moocCourses(s: AppState, term: string, today: string) {
         expired: 0,
       }
       cards.push(course)
-      if (list) byList.set(section(list), course)
-      byName.set(title, byName.has(title) ? null : course)
+      groups.set(key, course)
       return course
     }
-    for (const c of info?.courses || []) {
-      if (c.term !== term) continue
-      const list = courseList(site, c.list)
-      const found = list ? byList.get(section(list)) : byName.get(titleKey(c.name))
-      const card = found || add(c.name, list)
+    for (const { c, link } of courses) {
+      const card = groupFor(c.name, link)
       card.ends = c.ends
       card.closed = c.closed || !!(c.ends && c.ends < today)
       if (c.total > 0 && c.done != null && c.done >= 0 && c.done <= c.total)
         card.learned = { done: c.done, total: c.total }
     }
-    for (const t of s.tasks) {
-      if (t.learning?.site !== site || t.learning.term !== term) continue
+    for (const { t, link } of tasks) {
       const status = stateOf(s, t)
-      if (!isActive(s, t) && !isDone(s, t) && !['expired', 'ended', 'archived'].includes(status))
-        continue
-      const list = courseList(site, t.learning.list || t.link)
-      const match = byName.get(titleKey(t.course))
-      const sameTitle = match && (!list || !match.list) ? match : null
-      const card = byList.get(section(list)) || sameTitle || add(t.course, list)
-      if (!card.list && list) {
-        card.list = list
-        byList.set(section(list), card)
-      }
+      const card = groupFor(t.course, link)
       card.tasks.push(t)
       if (isActive(s, t)) card.pending.push(t)
       else if (status === 'submitted') card.submitted++
