@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Globe2, ArrowUpRight, ChevronRight, FolderOpen, RefreshCw } from 'lucide-react'
 import { useCampus, syncTime } from '../model'
+import { campusMooc } from '../../src/learning/campus-links.mjs'
 import { termLabel } from '../../src/terms.mjs'
 import { Switch, Spinner } from '../components/controls'
 
@@ -132,16 +133,16 @@ export function Platforms({ browser }: { browser: () => void }) {
                   <button
                     className="primary danger"
                     onClick={() => {
-                      run('clear', site, '已退出')
+                      run('clear', site, site === campusMooc ? '已退出统一认证' : '已退出')
                       confirm('')
                     }}
                   >
-                    确认退出
+                    {site === campusMooc ? '退出教务和成电慕课' : '确认退出'}
                   </button>
                 </div>
               ) : (
                 <button className="quiet" onClick={() => confirm(site)}>
-                  退出登录
+                  {site === campusMooc ? '退出统一认证' : '退出登录'}
                 </button>
               ))}
           </section>

@@ -1,9 +1,9 @@
 import { bindLogin, fillPreferences } from './vault/electron.mjs'
-import { BrowserWindow, session } from 'electron'
+import { BrowserWindow } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { EAMS, SCHOOL_AUTH, isEamsPage } from './eams.mjs'
 import { validTerm } from './terms.mjs'
-import { bindSchoolIdentity } from './school-identity.mjs'
+import { SchoolIdentity } from './school-identity.mjs'
 import { identityCode, statusCode } from './school-status.mjs'
 import { queries, scanScript } from './academic.mjs'
 import { transcriptCode } from './transcript.mjs'
@@ -46,18 +46,11 @@ async function evaluate(view, code, timeoutMs = 3000) {
   }
 }
 
-// Login and background sync share exactly one school partition, independent of all other sources.
 export class ElectronSchool {
   constructor(temporary = false, profile = 'local') {
-    const suffix = profile === 'local' ? '' : '-' + profile
-    this.partition = session.fromPartition(
-      (temporary ? 'school-test' : 'persist:uestc-eams') + suffix,
-    )
-    this.partition.setPermissionCheckHandler(() => false)
-    bindSchoolIdentity(this.partition, () => this.browser?.win.webContents.id)
-    this.partition.setPermissionRequestHandler((_web, _permission, reply) => reply(false))
-    if (!this.partition.listenerCount('will-download'))
-      this.partition.on('will-download', (e) => e.preventDefault())
+    this.identity = new SchoolIdentity(temporary, profile)
+    this.partition = this.identity.session
+    this.generation = 0
   }
   get child() {
     return !!(this.browser || this.worker)
@@ -87,6 +80,7 @@ export class ElectronSchool {
     win.on('page-title-updated', (e) => e.preventDefault())
     win.on('closed', () => {
       view.seq++
+      if (visible) this.identity.finish(web)
       if (this.browser === view) {
         this.browser = null
         if (!view.announced) this.onEvent?.('closed')
@@ -130,6 +124,7 @@ export class ElectronSchool {
     })
   }
   signal(event, title) {
+    if (event === 'unavailable' && this.browser) this.identity.finish(this.browser.win.webContents)
     this.browser?.win.setTitle('成电教务 · ' + title)
     this.onEvent?.(event)
   }
@@ -157,6 +152,7 @@ export class ElectronSchool {
     }
     const idas = site.origin === identity
     if (idas) {
+      this.identity.begin('成电教务', view.win, view.win.webContents)
       view.announced = false
       this.onEvent?.('authentication')
     }
@@ -185,6 +181,7 @@ export class ElectronSchool {
       if (isEamsPage(url) && state === 'ready') {
         if (!view.announced) {
           view.announced = true
+          this.identity.finish(view.win.webContents, true)
           this.signal('authorized', '正在同步')
           void this.onAuthorized?.()
           if (view.returnToApp && current()) view.win.destroy()
@@ -217,6 +214,14 @@ export class ElectronSchool {
       if (state === 'dashboard') {
         if (!this.returnHome(view)) return 'unavailable'
         loginSince = 0
+      } else if (
+        new URL(url).origin === campus &&
+        (state === 'login' || /\/login(?:\.|$)/.test(new URL(url).pathname)) &&
+        !view.fallback
+      ) {
+        view.fallback = true
+        this.load(view, SCHOOL_AUTH)
+        loginSince = 0
       } else if (state === 'login') {
         loginSince ||= Date.now()
         if (Date.now() - loginSince >= 4500) return 'expired'
@@ -228,6 +233,8 @@ export class ElectronSchool {
     switch (op) {
       case 'login': {
         const view = (this.browser ??= this.makeView(true))
+        if (!view.announced || params.returnToApp)
+          this.identity.begin('成电教务', view.win, view.win.webContents)
         view.returnToApp ||= params.returnToApp === true
         view.win.show()
         view.win.focus()
@@ -242,8 +249,10 @@ export class ElectronSchool {
         } else if (view.announced) this.onEvent?.('viewing')
         break
       }
-      case 'home':
-        return this.home()
+      case 'home': {
+        const generation = this.generation
+        return this.identity.navigate(() => generation === this.generation && this.home())
+      }
       case 'transcript':
         if (!this.worker || !isEamsPage(this.worker.win.webContents.getURL())) return null
         return evaluate(this.worker, transcriptCode, 13000)
@@ -264,6 +273,7 @@ export class ElectronSchool {
           )
         break
       case 'stop':
+        this.generation++
         this.worker?.win.destroy()
         break
       case 'close':
@@ -271,7 +281,7 @@ export class ElectronSchool {
         break
       case 'clear':
         this.close()
-        await this.partition.clearData()
+        await this.identity.clear()
         break
       default:
         return false
@@ -279,6 +289,7 @@ export class ElectronSchool {
     return true
   }
   close() {
+    this.generation++
     this.worker?.win.destroy()
     this.browser?.win.destroy()
   }
