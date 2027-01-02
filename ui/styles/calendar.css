@@ -278,6 +278,7 @@
 }
 .time-cursor {
   position: absolute;
+  z-index: 3;
   inset-inline: 3px;
   height: 1px;
   display: flex;
@@ -285,6 +286,9 @@
   pointer-events: none;
   background: var(--accent);
   transition: top 90ms var(--ease);
+}
+.time-cursor.midnight {
+  align-items: flex-start;
 }
 .time-cursor time {
   padding: 1px 5px;
