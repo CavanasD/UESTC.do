@@ -272,7 +272,6 @@ export function Courses() {
       open(null)
     } catch {}
   }
-  const shown = !!table && tab === '课程'
   const elections =
     tab === '选课'
       ? s.tasks.filter(
@@ -299,7 +298,6 @@ export function Courses() {
     <>
       <Header
         title={tab === '课程' ? '课表' : tab}
-        create={tab !== '成绩' && tab !== '选课'}
         syncAction={
           <Button
             label={
@@ -341,18 +339,15 @@ export function Courses() {
         )}
         <Tabs
           label="课表视图"
+          className="course-tabs"
           value={tab}
           onChange={(next) => {
+            open(null)
             if (next !== '成绩') setAssessment(null)
             select(next)
           }}
           items={['课程', '考试', '选课', '成绩']}
         />
-        {shown && !s.demo && (
-          <Button label="学期设置" onClick={(e) => open(menu ? null : e.currentTarget)}>
-            <Settings2 />
-          </Button>
-        )}
       </Header>
       <main className="page">
         {menu && (
@@ -444,6 +439,15 @@ export function Courses() {
               <span>
                 {new Set(lessons.map((l) => l.course)).size} 门 · 本周 {rows.length} 次课
               </span>
+              {!s.demo && (
+                <Button
+                  label="学期设置"
+                  aria-expanded={!!menu}
+                  onClick={(e) => open(menu ? null : e.currentTarget)}
+                >
+                  <Settings2 />
+                </Button>
+              )}
               <Button label="在日历中查看" onClick={() => goto('日历', week)}>
                 <CalendarDays />
               </Button>

@@ -1,8 +1,22 @@
 .term-select {
-  max-width: min(30vw, 245px);
+  width: 214px;
   background: var(--hover-light);
   border-radius: 11px;
   height: 32px;
+}
+.term-select select {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.tabs.course-tabs button {
+  width: 50px;
+  padding-inline: 0;
+}
+.course-tabs button:active:not(:disabled) {
+  transform: none;
+}
+.course-tabs i {
+  pointer-events: none;
 }
 .week-pager {
   height: 48px;
@@ -273,7 +287,10 @@
     font-size: 11px;
   }
   .term-select {
-    max-width: 204px;
+    width: 204px;
+  }
+  .tabs.course-tabs button {
+    width: 43px;
   }
   .week-pager {
     gap: 8px;
