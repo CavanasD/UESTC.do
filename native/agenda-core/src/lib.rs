@@ -89,6 +89,8 @@ pub struct Decision {
     pub(crate) revision: Option<time::Revision>,
     pub ambiguous: bool,
     pub weekday_conflict: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub alternate_day: String,
     pub stale: bool,
 }
 

@@ -39,16 +39,25 @@ pub(crate) fn is_past(
     due: &str,
     end: &str,
     deadline_only: bool,
+    alternate_day: &str,
     now: NaiveDateTime,
 ) -> bool {
     let Some(start) = read(due) else { return false };
+    // A disputed notice stays in the inbox until both possible dates pass.
+    let extra = if alternate_day.is_empty() {
+        Duration::zero()
+    } else {
+        read(alternate_day)
+            .map(|other| other.date().max(start.date()) - start.date())
+            .unwrap_or_default()
+    };
     if due.len() == 10 {
-        return start.date() < now.date();
+        return start.date() + extra < now.date();
     }
     if !deadline_only && (matches!(kind, "课程" | "考试" | "日程") || !end.is_empty()) {
-        return event_end(kind, start, end, 0) <= now;
+        return event_end(kind, start, end, 0) + extra <= now;
     }
-    start < now
+    start + extra < now
 }
 
 pub(crate) fn fmt(t: NaiveDateTime) -> String {
@@ -124,6 +133,7 @@ pub struct Timing {
     pub end: String,
     pub unclear: bool,
     pub weekday_conflict: bool,
+    pub alternate_day: String,
     pub evidence: bool,
 }
 pub(crate) fn num(s: &str) -> u32 {
@@ -376,6 +386,7 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
     let s = part.map_or(input, |m| &input[m.end()..]);
     let mut out = Timing::default();
     let mut dates: Vec<(usize, usize, NaiveDate, i32)> = Vec::new();
+    let mut alternative = None;
     for c in DAY.captures_iter(s) {
         let v = c.get(0).unwrap();
         if !boundary(s, v.start(), v.end()) || s[..v.start()].ends_with('第') {
@@ -396,15 +407,28 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
                     .trim_matches([' ', '（', '(', ',', '，'])
                     .is_empty()
                 {
-                    let was_weekday = DAY
-                        .captures(&s[start..end])
-                        .is_some_and(|x| x.get(6).is_some());
+                    let prev = DAY.captures(&s[start..end]);
+                    let was_weekday = prev.as_ref().is_some_and(|x| x.get(6).is_some());
                     if was_weekday != c.get(6).is_some() {
-                        if previous.weekday() != d.weekday() {
+                        let (date, weekday, anchored) = if was_weekday {
+                            (d, previous, prev.is_some_and(|x| x.get(5).is_some()))
+                        } else {
+                            (previous, d, c.get(5).is_some())
+                        };
+                        if date.weekday() != weekday.weekday() {
                             out.unclear = true;
                             out.weekday_conflict = true;
+                            // Explicit “下周” is relative to the message. A bare
+                            // weekday refers to the nearest such day to the date.
+                            let delta = i64::from(weekday.weekday().number_from_monday())
+                                - i64::from(date.weekday().number_from_monday());
+                            let other = if anchored {
+                                weekday
+                            } else {
+                                date + Duration::days((delta + 3).rem_euclid(7) - 3)
+                            };
+                            alternative = Some((date, other));
                         }
-                        let date = if was_weekday { d } else { previous };
                         *last = (start, v.end(), date, rank(s, start, v.end()));
                         continue;
                     }
@@ -490,6 +514,7 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
         {
             out.unclear |= prev.unclear;
             out.weekday_conflict |= prev.weekday_conflict;
+            out.alternate_day = prev.alternate_day;
             dates.push((0, 0, dt.date(), 0));
         }
     }
@@ -610,6 +635,12 @@ fn parse_part(input: &str, at: NaiveDateTime, depth: u8) -> Timing {
         if out.due.is_empty() {
             out.due = date.to_string()
         }
+    }
+    if let Some((printed, other)) = alternative
+        && day == Some(printed)
+        && let Some(at) = read(&out.due)
+    {
+        out.alternate_day = (other + (at.date() - printed)).to_string();
     }
     out.evidence = !out.due.is_empty();
     out

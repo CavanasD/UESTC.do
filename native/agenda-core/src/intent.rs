@@ -322,6 +322,7 @@ pub fn extract(m: &Message, at: NaiveDateTime, now: NaiveDateTime) -> Vec<Decisi
             end: timing.end,
             ambiguous: timing.unclear,
             weekday_conflict: timing.weekday_conflict,
+            alternate_day: timing.alternate_day,
             ..Default::default()
         }];
     }
@@ -502,7 +503,14 @@ fn one(
         return None;
     }
     let signature = normalize(&title).trim_start_matches('交').to_owned();
-    let stale = time::is_past(kind, &timing.due, &timing.end, deadline_only, now);
+    let stale = time::is_past(
+        kind,
+        &timing.due,
+        &timing.end,
+        deadline_only,
+        &timing.alternate_day,
+        now,
+    );
     let ambiguous = timing.unclear
         || question
         || (action != "cancel" && timing.due.is_empty())
@@ -526,6 +534,7 @@ fn one(
         signature,
         revision,
         weekday_conflict: timing.weekday_conflict,
+        alternate_day: timing.alternate_day,
         ambiguous,
         stale,
         ..Default::default()
