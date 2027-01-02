@@ -116,8 +116,8 @@
 .course-times > div {
   border-bottom: 1px solid var(--faint);
 }
-.course-day {
-  border-left: 1px solid var(--line);
+.course-day + .course-day {
+  border-left: 1px solid var(--faint);
 }
 .course-board .break {
   border-top: 2px solid var(--line);
@@ -160,9 +160,6 @@
   border-bottom: 1px solid var(--line);
   margin: 0 0 15px;
   min-height: 46px;
-}
-.exam-view .line-tabs button:last-child {
-  margin-left: auto;
 }
 .exam-table > div,
 .exam-table > button {

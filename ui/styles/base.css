@@ -1,8 +1,12 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#fff, #1c1d21);
-  --rail: light-dark(#f3f5f7, #15161a);
-  --subtle: light-dark(#f9fafb, #191a1e);
+  --canvas: light-dark(#eceff4, #101115);
+  --bg: light-dark(#fff, #1c1e23);
+  --rail: light-dark(#fafbfe, #1a1c21);
+  --subtle: light-dark(#f6f8fb, #191b20);
+  --rim: light-dark(#28365a0b, #f1f4ff0c);
+  --gap-pane: 7px;
+  --radius: 17px;
   --paper: light-dark(#fff, #24262b);
   --fg: light-dark(#21242b, #eceef2);
   --body: light-dark(#3c414a, #cbced6);
@@ -25,7 +29,7 @@
   --shadow: 0 12px 40px #10172b15, 0 3px 8px #141f3610;
   --ease: cubic-bezier(0.2, 0.78, 0.24, 1);
   --spring: cubic-bezier(0.22, 1.45, 0.45, 1);
-  --rail-w: 64px;
+  --rail-w: 56px;
   --header: 60px;
   --pad: clamp(20px, 2.65vw, 46px);
   --panel: clamp(264px, 26vw, 322px);
@@ -39,12 +43,12 @@
     'Noto Sans CJK SC',
     sans-serif;
   color: var(--fg);
-  background: var(--bg);
+  background: var(--canvas);
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
 :root[data-platform='darwin'] {
-  --rail-w: 72px;
+  --rail-w: 64px;
 }
 :root[data-theme='light'] {
   color-scheme: light;
@@ -72,6 +76,12 @@
 }
 .iris {
   --tint: light-dark(#555bce, #9fa9ff);
+}
+.cyan {
+  --tint: light-dark(#007ca1, #6ed8f7);
+}
+.berry {
+  --tint: light-dark(#bb487f, #f69ac7);
 }
 *:not(svg *) {
   box-sizing: border-box;
@@ -524,20 +534,30 @@ input:focus-visible:not([type='checkbox']),
 .shell {
   display: grid;
   height: 100%;
+  grid-template-rows: minmax(0, 1fr);
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  gap: var(--gap-pane);
+  padding: var(--gap-pane);
+  -webkit-app-region: drag;
+}
+.shell > .rail,
+.shell > .page {
+  border-radius: var(--radius);
+  box-shadow:
+    0 0 0 1px var(--rim),
+    0 1px 3px #19203406;
 }
 .rail {
   display: flex;
   flex-direction: column;
   align-items: center;
   background: var(--rail);
-  border-right: 1px solid var(--line);
   padding: 20px 0 15px;
   z-index: 4;
   -webkit-app-region: drag;
 }
 [data-platform='darwin'] .rail {
-  padding-top: 60px;
+  padding-top: 49px;
 }
 .account {
   display: flex;
@@ -696,6 +716,7 @@ input:focus-visible:not([type='checkbox']),
   background: var(--bg);
 }
 .page {
+  -webkit-app-region: no-drag;
   animation: page-in 0.22s var(--ease);
 }
 .bar {
