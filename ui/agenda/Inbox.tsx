@@ -26,6 +26,7 @@ import {
   displayKind,
   relative,
   monthDay,
+  weekDay,
   timeSpan,
   matches,
   labels,
@@ -55,6 +56,10 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
     (a.kind !== '考试' || t.kind !== '考试' || !!a.deadlineOnly === !!t.deadlineOnly)
   const linked = ref && compatible(ref)
   const checkDate = !!t.decision?.weekdayConflict
+  const other = t.decision?.alternateDay
+  const notes = t.decision?.reasons.filter((r) =>
+    ['时间不一致', '有多个相似事项', '按原时间推算', '后续补充', '重复通知'].includes(r),
+  )
   const change = t.decision?.action === 'cancel' ? '取消安排' : '更新安排'
   const submit = async () => {
     if (checkDate) return edit(t)
@@ -70,7 +75,9 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
   return (
     <section className="inbox-detail">
       <div className="detail-head">
-        <span className={'tag ' + tint(t)}>{displayKind(t)}</span>
+        <span className={'tag ' + tint(t)} title={t.decision?.reasons.join(' · ')}>
+          {displayKind(t)}
+        </span>
         <span>{origin(t)}</span>
         <div className="grow" />
         {!history && !s.demo && !exam && (
@@ -87,8 +94,13 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
         {t.due && (
           <p>
             <CalendarClock />
-            {relative(t.due)} {timeSpan(t)}
+            {checkDate ? monthDay(t.due) + ' ' + weekDay(t.due) : relative(t.due)} {timeSpan(t)}
             {t.deadlineOnly && ' 截止'}
+            {checkDate && (
+              <span className="minor flag">
+                {other ? '原文写的是' + weekDay(other) : '日期与星期不符'}
+              </span>
+            )}
           </p>
         )}
         {t.course && !exam && (
@@ -121,9 +133,9 @@ function Detail({ task: t, history }: { task: Task; history: boolean }) {
             <ChevronRight />
           </button>
         )}
-        {t.decision && (
+        {!!notes?.length && (
           <div className="reason-list">
-            {t.decision.reasons.slice(0, 5).map((r) => (
+            {notes.map((r) => (
               <span key={r}>{r}</span>
             ))}
           </div>
