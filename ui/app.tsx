@@ -309,6 +309,7 @@ function App() {
         if (
           ![
             'grades',
+            'gradeDetail',
             'gradeWeights',
             'models',
             'testAI',

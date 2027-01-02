@@ -425,7 +425,8 @@ export class Workspace {
         const { academic } = this
         const cache = await academic.grades.report(term, scope)
         if (!this.active()) return null
-        if (demo || (cache && !force && scope === 'term')) return cache
+        if (demo || (cache && !force && scope === 'term' && academic.recentSemester(term)))
+          return cache
         const cached = (message) => {
           if (!cache) return null
           const history = academic.historyAt || db.get('gradeHistoryAt')
@@ -441,9 +442,10 @@ export class Workspace {
         if (academic.needsLogin())
           return cached(academic.status().verification ? '等待浏览器验证' : '离线成绩')
         try {
-          await academic.loadHistory(!!force)
+          await academic.loadHistory(!!force, scope === 'term' ? term : undefined)
           if (!this.active()) return null
-          if (!academic.historyAt) return cached('等待同步')
+          if (!academic.historyAt && !(scope === 'term' && academic.recentSemester(term)))
+            return cached('等待同步')
           return await academic.grades.report(term, scope)
         } catch (e) {
           if (!this.active()) return null
@@ -451,6 +453,9 @@ export class Workspace {
           throw e
         }
       }
+      case 'gradeDetail':
+        if (demo) return null
+        return this.academic.detail(x.term, x.id)
       case 'gradeWeights':
         return this.academic.grades.configure(x)
       case 'viewTerm':

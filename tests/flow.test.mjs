@@ -332,3 +332,40 @@ test('学习进度以任务为单位更新，退回、延期、截止和重复�
   assert.equal(db.all().length, 1)
   db.db.close()
 })
+
+import { GradeBook } from '../src/grades.mjs'
+import { weightedAverage } from '../src/grade-evaluation.mjs'
+test('历年表、学期表与平时分按课程合并，未出总评的课不计均分', async () => {
+  const db = new Store()
+  const book = new GradeBook(db)
+  const headers = ['学年学期', '课程代码', '课程名称', '学分']
+  const a = ['2026-2027 1', 'A', '实验', '2']
+  const b = ['2026-2027 1', 'B', '实验', '1']
+  const { grades } = readTables([
+    [
+      [...headers, '最终', '期末成绩（60%）', '绩点'],
+      [...a, '88', '90', '3.8'],
+    ],
+    [
+      [...headers, '平时成绩', '比例'],
+      [...b, '0', ''],
+      [...a, '85', ''],
+    ],
+  ])
+  await book.record(grades, '2026-1')
+  await book.record([['实验', '88', 'a', '2026-1', '2', '—', '', { code: 'A' }]], '2026-1', {
+    partial: true,
+  })
+  const { rows } = await book.report('2026-1')
+  assert.deepEqual(
+    rows.map((r) => [r.score, r.usual, r.final, r.points]),
+    [
+      ['88', '85', '90', '3.8'],
+      ['', '0', undefined, ''],
+    ],
+  )
+  assert.equal(rows[0].finalWeight, 60)
+  assert.equal(rows[0].usualWeight, undefined)
+  assert.equal(weightedAverage(rows).mean, 88)
+  db.db.close()
+})

@@ -6,7 +6,7 @@ import { queries, scanScript } from '../src/academic.mjs'
 import { hiddenWeChatCode, identityCode, statusCode } from '../src/school-status.mjs'
 import { listScript } from '../src/notices/reader.mjs'
 import { computingLists } from '../src/notices/catalog.mjs'
-import { transcriptCode } from '../src/transcript.mjs'
+import { transcriptCode, semesterGradesCode, gradeDetailCode } from '../src/transcript.mjs'
 import { installFill } from '../src/vault/form.mjs'
 import { loginSite } from '../src/vault/sites.mjs'
 import { schoolSignIn } from '../src/vault/idas.mjs'
@@ -38,6 +38,8 @@ export function buildSchool(output, fixture = false) {
       .replace('/*IDENTITY*/', () => Buffer.from(identityCode).toString('base64'))
       .replace('/*WECHAT*/', () => Buffer.from(hiddenWeChatCode).toString('base64'))
       .replace('/*TRANSCRIPT*/', () => Buffer.from(transcriptCode).toString('base64'))
+      .replace('/*SEMESTER_GRADES*/', () => Buffer.from(semesterGradesCode).toString('base64'))
+      .replace('/*GRADE_DETAIL*/', () => Buffer.from(gradeDetailCode).toString('base64'))
       .replace('/*LISTS*/', () => computingLists.map((url) => JSON.stringify(url)).join(','))
       .replace('/*LINKS*/', () => Buffer.from(listScript).toString('base64'))
     writeFileSync(source, code)
