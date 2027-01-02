@@ -2,7 +2,7 @@ import { courseCard } from '../src/learning/links.mjs'
 import { visibleLearning } from '../src/learning/reader.mjs'
 import { inspectLearning } from '../src/learning/inspect.mjs'
 import { siteOf } from '../src/learning/sites.mjs'
-import { campusList, campusMooc, campusTerm } from '../src/learning/campus-links.mjs'
+import { campusPageURL, campusMooc, campusTerm } from '../src/learning/campus-links.mjs'
 import { readCampus } from '../src/learning/campus-reader.mjs'
 
 import { computingLists } from '../src/notices/catalog.mjs'
@@ -35,7 +35,7 @@ async function deliver() {
     if (legacy && !(await chrome.runtime.sendMessage({ type: 'paired' }))?.ok) return
     const page =
       site === campusMooc
-        ? readCampus(document, campusList, campusTerm)
+        ? readCampus(document, campusPageURL, campusTerm)
         : legacy
           ? await inspectLearning(document, site, visibleLearning, courseCard, opened)
           : visibleLearning(document, site, courseCard)

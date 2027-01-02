@@ -5,24 +5,23 @@ export const campusCourses = campusOrigin + '/user/courses#/'
 
 // Only these list routes may be revisited in the background. The SSO broker
 // and individual activity views are never accepted as assignment links.
-export function campusList(raw, fromCourse = false) {
+export function campusPageURL(raw, fromCourse = false) {
   if (typeof raw !== 'string' || raw.length > 4096 || !URL.canParse(raw)) return ''
   const url = new URL(raw)
   if (url.origin !== 'https://mooc2.uestc.edu.cn' || url.username || url.password) return ''
-  if (url.hash && url.hash !== '#/') return ''
+  // The web app adds the current page to its hash after the list loads.
+  // Persist only the list itself so the next scan starts on page one.
+  if (url.hash && !/^#\/(?:\?pageIndex=\d{1,5})?$/.test(url.hash)) return ''
+  if (['/user/index', '/user/courses'].includes(url.pathname))
+    return url.origin + url.pathname + '#/'
   const match = url.pathname.match(/^\/course\/([1-9]\d{0,15})\/(content|homework)\/?$/)
   if (!match || (match[2] === 'content' && !fromCourse)) return ''
   return url.origin + '/course/' + match[1] + '/homework#/'
 }
 
-export function campusPageURL(raw) {
-  if (!URL.canParse(raw)) return ''
-  const u = new URL(raw)
-  if (u.origin !== campusOrigin || u.username || u.password || (u.hash && u.hash !== '#/'))
-    return ''
-  if (u.pathname === '/user/index') return campusHome
-  if (u.pathname === '/user/courses') return campusCourses
-  return campusList(raw)
+export function campusList(raw, fromCourse = false) {
+  const page = campusPageURL(raw, fromCourse)
+  return page.includes('/course/') ? page : ''
 }
 
 export function campusAuth(raw) {

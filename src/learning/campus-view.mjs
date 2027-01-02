@@ -5,11 +5,10 @@ import { campusAuth, campusCourses, campusHome, campusPageURL } from './campus-l
 
 // This action runs only on the hidden enrolled-course or homework list.
 // Navigation stays on the same list, including during client-side pagination.
-function nextPage() {
+function nextPage(pageOf) {
   if (
-    location.origin !== 'https://mooc2.uestc.edu.cn' ||
+    !pageOf(location.href) ||
     !/^\/(?:user\/courses|course\/\d+\/homework)\/?$/.test(location.pathname) ||
-    (location.hash && location.hash !== '#/') ||
     document.querySelector('input[type=password]')
   )
     return false
@@ -21,11 +20,15 @@ function nextPage() {
   )
   if (next.length !== 1) return false
   const link = next[0].getAttribute('href')
-  if (link && !['#', '#/', 'javascript:void(0)', 'javascript:;'].includes(link)) return false
+  if (
+    link &&
+    !['#', '#/', 'javascript:void(0)', 'javascript:void(0);', 'javascript:;'].includes(link)
+  )
+    return false
   next[0].click()
   return true
 }
-const nextCode = '(' + nextPage.toString() + ')()'
+const nextCode = '(' + nextPage.toString() + ')(' + campusPageURL.toString() + ')'
 const deny = (e) => e.preventDefault()
 
 // A single short-lived view uses the same local partition as the login
