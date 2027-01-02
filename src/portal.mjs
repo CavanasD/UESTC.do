@@ -143,7 +143,7 @@ export class Portals {
       },
     })
     const web = view.webContents
-    if (this.vault) bindLogin(web, win, name, this.vault)
+    if (this.vault) bindLogin(web, win, name, this.vault, campus ? this.identity : null)
     const siteSession = web.session
     if (campus) this.identity.begin(name, win, web)
     siteSession.setPermissionRequestHandler((_a, _b, cb) => cb(false))

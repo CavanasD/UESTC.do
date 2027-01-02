@@ -1,6 +1,7 @@
 // Runs in an isolated content world. The login page gets no callable bridge.
-// A trusted click on a visible empty login pair is the only fill gesture.
-export function installFill(site, identify, request) {
+// Ordinary fill requires a trusted click. The optional IDAS path is available
+// only in a school sign-in window with a separate vault preference.
+export function installFill(site, identify, request, signIn) {
   if (!site || (site === '中国大学 MOOC') !== (top !== window)) return
   const school = ['input#username[name=username]', 'input#password[type=password]']
   const selectors = {
@@ -41,7 +42,7 @@ export function installFill(site, identify, request) {
     if (
       document.visibilityState !== 'visible' ||
       !document.hasFocus() ||
-      document.activeElement !== target ||
+      (target && document.activeElement !== target) ||
       identify(location.href) !== site
     )
       return null
@@ -49,7 +50,7 @@ export function installFill(site, identify, request) {
     if (
       !account ||
       !pass ||
-      (target !== account && target !== pass) ||
+      (target && target !== account && target !== pass) ||
       !['text', 'email', 'tel'].includes(account.type) ||
       account.form !== pass.form ||
       pass.autocomplete === 'new-password' ||
@@ -70,6 +71,16 @@ export function installFill(site, identify, request) {
     }
     return [account, pass]
   }
+  const populate = (fields, data) => {
+    fields[0].value = data.username
+    fields[1].value = data.password
+    for (const field of fields) {
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      field.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+  }
+  if (school === selectors[site] && signIn)
+    void signIn({ site, identify, request, find, locate, populate }).catch(() => {})
   let pending = false
   document.addEventListener(
     'click',
@@ -84,16 +95,11 @@ export function installFill(site, identify, request) {
         if (!data || start !== location.href) return
         const current = locate(event.target)
         if (!current || current.some((el, i) => el !== fields[i])) return
-        const [account, pass] = current
+        const [account] = current
         if (site === '中国大学 MOOC' && (account.type === 'tel') !== /^\+?\d+$/.test(data.username))
           return
         if (site === '雨课堂' && (account.type === 'email') !== data.username.includes('@')) return
-        account.value = data.username
-        pass.value = data.password
-        for (const field of current) {
-          field.dispatchEvent(new Event('input', { bubbles: true }))
-          field.dispatchEvent(new Event('change', { bubbles: true }))
-        }
+        populate(current, data)
       } catch {
       } finally {
         pending = false

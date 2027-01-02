@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   ChevronLeft,
   Fingerprint,
+  GraduationCap,
   ScanFace,
   KeyRound,
   LockKeyhole,
@@ -10,11 +11,11 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react'
-import { vaultSites } from '../../src/vault/sites.mjs'
+import { schoolSites, vaultSites } from '../../src/vault/sites.mjs'
 import { minimumLength, rateMaster } from '../../src/vault/strength.mjs'
 import type { VaultState } from '../types'
 import { useCampus } from '../model'
-import { Button, Switch, Spinner } from '../components/controls'
+import { Button, Select, Switch, Spinner } from '../components/controls'
 import '../styles/vault.css'
 
 type Entry = VaultState['sites'][number]
@@ -360,6 +361,9 @@ export function Vault() {
       if (pending.current) void window.campus.vault('lock')
     }
   }, [])
+  const accounts = state?.sites.filter((entry) => schoolSites.includes(entry.site)) || []
+  const selected = accounts.find((a) => a.idas)?.site || ''
+  const showDevice = state?.device && (state.device.available || state.device.enabled)
   return (
     <>
       <div className="section-title">
@@ -392,31 +396,68 @@ export function Vault() {
         />
       ) : (
         <>
-          {state.device && (state.device.available || state.device.enabled) && (
+          {(showDevice || accounts.length > 0) && (
             <section className="device-setting">
-              <div className="setting-row">
-                <div className="row">
-                  <DeviceIcon label={state.device.label} />
-                  <div>
-                    <strong>使用 {state.device.label} 解锁</strong>
-                    {!state.device.available ? (
-                      <small>设备验证暂不可用</small>
-                    ) : (
-                      <small>
-                        {state.device.sessionOnly
-                          ? '支持登录填充，重启后先用主密码解锁'
-                          : '密码库锁定时也可验证填充'}
-                      </small>
-                    )}
+              {state.device && showDevice && (
+                <div className="setting-row">
+                  <div className="row">
+                    <DeviceIcon label={state.device.label} />
+                    <div>
+                      <strong>使用 {state.device.label} 解锁</strong>
+                      {!state.device.available ? (
+                        <small>设备验证暂不可用</small>
+                      ) : (
+                        <small>
+                          {state.device.sessionOnly
+                            ? '支持登录填充，重启后先用主密码解锁'
+                            : '密码库锁定时也可验证填充'}
+                        </small>
+                      )}
+                    </div>
                   </div>
+                  <Switch
+                    label={state.device.label}
+                    value={state.device.enabled}
+                    disabled={busy}
+                    onChange={(on) => submit(on ? 'enableDevice' : 'disableDevice')}
+                  />
                 </div>
-                <Switch
-                  label={state.device.label}
-                  value={state.device.enabled}
-                  disabled={busy}
-                  onChange={(on) => submit(on ? 'enableDevice' : 'disableDevice')}
-                />
-              </div>
+              )}
+              {accounts.length > 0 && (
+                <div className="setting-row">
+                  <div className="row">
+                    <GraduationCap />
+                    <div>
+                      <strong>IDAS 自动登录</strong>
+                      <small>教务和成电慕课共用 · 7 天免登录</small>
+                    </div>
+                  </div>
+                  {accounts.length === 1 ? (
+                    <Switch
+                      label="IDAS 自动登录"
+                      value={!!selected}
+                      disabled={busy}
+                      onChange={(enabled) => submit('idas', { site: accounts[0].site, enabled })}
+                    />
+                  ) : (
+                    <Select
+                      label="IDAS 自动登录账号"
+                      value={selected}
+                      disabled={busy}
+                      onChange={(site) =>
+                        submit('idas', { site: site || selected, enabled: !!site })
+                      }
+                    >
+                      <option value="">关闭</option>
+                      {accounts.map(({ site }) => (
+                        <option key={site} value={site}>
+                          {site}账号
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </div>
+              )}
             </section>
           )}
           <section className="vault-list">
