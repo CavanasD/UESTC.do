@@ -65,14 +65,21 @@ export function AI() {
         if (!silent) notify('已获取 ' + models.length + ' 个模型')
       } else {
         put(result)
+        if (which === 'testAI' && !silent)
+          notify(
+            result.ok ? '连接成功' : result.problem || '连接失败',
+            result.ok ? 'success' : 'error',
+          )
         if (which === 'configureAI') {
           key.current.value = ''
           forget(false)
           if (!result.ok) enable(false)
-          notify(result.ok ? '已保存模型' : '配置已保存，连接异常')
+          notify(result.ok ? '已保存模型' : '配置已保存，连接异常', result.ok ? 'success' : 'error')
         }
       }
     } catch (e) {
+      if (request === revision.current && !silent && which !== 'configureAI')
+        notify(errorText(e), 'error')
       if (request === revision.current && (!silent || !config.model)) put({ problem: errorText(e) })
     } finally {
       if (request === revision.current) wait('')
