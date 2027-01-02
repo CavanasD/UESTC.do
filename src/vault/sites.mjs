@@ -1,4 +1,5 @@
-export const vaultSites = ['成电教务', '成电慕课', '学习通', '中国大学 MOOC', '雨课堂']
+export const schoolSites = ['成电教务', '成电慕课']
+export const vaultSites = [...schoolSites, '学习通', '中国大学 MOOC', '雨课堂']
 
 // Match login documents, not arbitrary pages under a provider's domain.
 // This function is also embedded verbatim in the macOS browser.
@@ -17,7 +18,7 @@ export function loginSite(raw) {
         return broker.origin === 'https://mooc2.uestc.edu.cn:8643' &&
           !broker.username &&
           !broker.password &&
-          !broker.hash &&
+          (!broker.hash || broker.hash === '#/') &&
           broker.pathname === '/auth/realms/uestc/broker/cas-client/endpoint'
           ? '成电慕课'
           : ''

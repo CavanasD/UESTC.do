@@ -76,7 +76,7 @@ export class ElectronSchool {
     })
     const view = { win, code: 0, seq: 0, returns: 0, announced: false }
     const web = win.webContents
-    if (visible && this.vault) bindLogin(web, win, '成电教务', this.vault)
+    if (visible && this.vault) bindLogin(web, win, '成电教务', this.vault, this.identity)
     win.on('page-title-updated', (e) => e.preventDefault())
     win.on('closed', () => {
       view.seq++
