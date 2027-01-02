@@ -1,4 +1,6 @@
 import { gradeDetails } from './grade-details.mjs'
+import { courseworkView } from './coursework.mjs'
+import { timetableTerm } from './term-reader.mjs'
 
 // These functions run in the school's isolated browser world. The host supplies
 // a fixed operation and a validated term or a lesson from the student's sheet.
@@ -62,7 +64,7 @@ function gradeTables(root) {
   return tables
 }
 
-async function transcript(operation, key, tables, details) {
+async function transcript(operation, key, tables, details, courseworkView, calendar) {
   const origin = 'https://eams.uestc.edu.cn'
   const person = '/eams/teach/grade/course/person'
   const usual = '/eams/teach/grade/usual/usual-grade-std'
@@ -71,7 +73,7 @@ async function transcript(operation, key, tables, details) {
     !location.pathname.startsWith('/eams/') ||
     document.querySelector('input[type=password]') ||
     !document.querySelector(
-      '.welcome_bar, a.subMenu[mytitle], a.childMenu[mytitle], #allSemesterScoreForm, #semesterGrade',
+      '.welcome_bar, a.subMenu[mytitle], a.childMenu[mytitle], #allSemesterScoreForm, #semesterGrade, form#usualIndexForm',
     )
   )
     return null
@@ -86,7 +88,10 @@ async function transcript(operation, key, tables, details) {
         headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: raw ? '*/*' : 'text/html' },
         ...(body && { method: 'POST', body: new URLSearchParams(body) }),
       })
-      if (!response.ok || (!raw && !response.headers.get('content-type')?.includes('text/html')))
+      if (
+        response.status !== 200 ||
+        (!raw && !response.headers.get('content-type')?.includes('text/html'))
+      )
         return null
       const text = await response.text()
       if (!text || text.length > 3000000) return null
@@ -117,6 +122,14 @@ async function transcript(operation, key, tables, details) {
     return report && { tables: tables(report) }
   }
   if (operation !== 'term' || !/^20\d\d-[123]$/.test(key)) return null
+
+  const rendered = courseworkView(key, calendar, tables)
+  if (rendered?.pending) return rendered
+  if (rendered?.missing) return { tables: [] }
+  if (rendered?.id) {
+    const main = await load(person + '!search.action?semesterId=' + rendered.id + '&projectType=')
+    return { tables: [...(main ? tables(main) : []), ...rendered.tables] }
+  }
 
   const valid = (value) => /^\d{1,9}$/.test(value)
   const query = '/eams/dataQuery.action'
@@ -192,7 +205,8 @@ function script(op) {
     ',"__GRADE_KEY__",' +
     gradeTables.toString() +
     ',' +
-    gradeDetails.toString() +
+    (op === 'detail' ? gradeDetails.toString() : 'null') +
+    (op === 'term' ? ',' + courseworkView.toString() + ',' + timetableTerm.toString() : '') +
     ').catch(()=>null)'
   )
 }

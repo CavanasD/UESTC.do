@@ -475,7 +475,7 @@ export class Academic {
         (term && term !== key && this.semesterChecks.has(key))
       )
         continue
-      const rows = await readSemesterGrades(this.school, key)
+      const rows = await readSemesterGrades(this.school, key, active)
       if (!active()) return
       if (rows.length) {
         all.push(...rows)

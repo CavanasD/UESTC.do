@@ -1,6 +1,5 @@
-// Executed in the isolated world. Select only a published timetable option,
-// never the registration, book-order or timetable-confirmation controls.
-export function timetableTerm(doc, wanted) {
+// Isolated school reader. Only interact with the calendar on the two read-only views.
+export function timetableTerm(doc, wanted, coursework = false) {
   const page = doc.location
   if (
     page.origin !== 'https://eams.uestc.edu.cn' ||
@@ -9,8 +8,11 @@ export function timetableTerm(doc, wanted) {
   )
     return null
   if (
-    !doc.querySelector('form[name="courseTableForm"],#manualArrangeCourseTable,#courseTableType') &&
-    !page.pathname.includes('courseTableForStd')
+    coursework
+      ? !doc.querySelector('form#usualIndexForm')
+      : !doc.querySelector(
+          'form[name="courseTableForm"],#manualArrangeCourseTable,#courseTableType',
+        ) && !page.pathname.includes('courseTableForStd')
   )
     return null
   const years = Array.from(doc.querySelectorAll('#semesterCalendar_yearTb td[index]')).filter(
@@ -21,7 +23,7 @@ export function timetableTerm(doc, wanted) {
   const selected = doc.querySelector('#semesterCalendar_target')
   const select = doc.querySelector('select[name="semester.id"]')
   const label = (s) => {
-    const parts = s?.match(/(20\d\d)\s*[-–]\s*20\d\d(?:学年)?\s*(?:第)?([123一二三])/)
+    const parts = s?.match(/(20\d\d)\s*[-–]\s*20\d\d(?:学年)?[\s-]*(?:第)?([123一二三])/)
     if (!parts) return ''
     return parts[1] + '-' + (Number(parts[2]) || ' 一二三'.indexOf(parts[2]))
   }
@@ -36,6 +38,13 @@ export function timetableTerm(doc, wanted) {
       label(doc.querySelector('input.calendar-text[title="学年学期"]')?.value)
   const id = selected?.value || select?.value
   if (!wanted) {
+    if (coursework)
+      return {
+        keys: available,
+        key: active,
+        id,
+        pending: !!doc.__previousGradeRow?.isConnected,
+      }
     const rendered = Array.from(doc.scripts)
       .map((s) => s.textContent.match(/(?:[?&]|\b)semester\.id=(\d+)(?:[&'"]|$)/)?.[1])
       .filter(Boolean)
@@ -49,9 +58,11 @@ export function timetableTerm(doc, wanted) {
   }
   if (!/^20\d\d-[123]$/.test(wanted) || !available.includes(wanted)) return false
   if (active === wanted) return true
-  doc.__previousCourseTable = doc.querySelector(
-    '#manualArrangeCourseTable, #contentDiv table,table[data-timetable]',
-  )
+  if (coursework) doc.__previousGradeRow = doc.querySelector('#contentDiv table tr:last-child')
+  else
+    doc.__previousCourseTable = doc.querySelector(
+      '#manualArrangeCourseTable, #contentDiv table,table[data-timetable]',
+    )
   if (select) {
     const next = options.find((o) => label(o.textContent) === wanted)
     if (!next) return false

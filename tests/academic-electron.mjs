@@ -43,17 +43,48 @@ async function duplicateLogin(school) {
   school.partition.protocol.unhandle('https')
 }
 async function coursework(school) {
-  let switched = false
+  let switched = false,
+    rendered = false
   const root = EAMS + '/teach/grade/usual/usual-grade-std'
   const form = (id) => `<form id="semesterForm"><input id="semesterBar10Semester"></form>
     <form id="usualIndexForm"><input name="semester.id" value="${id}"></form>`
   const column = (...cells) =>
     '<table>' + cells.map((cell) => '<tr><td>' + cell + '</td></tr>').join('') + '</table>'
+  const shell = `<div class="welcome_bar">教务</div>
+    <a mytitle="课程管理" onclick="entry.hidden=false">课程管理</a>
+    <a hidden id="entry" class="childMenu" href="${root}.action"
+       onclick="grades.hidden=false;return false">平时成绩查询</a>
+    <section id="grades" hidden>
+      <form id="semesterForm" method="post" action="${root}.action">
+        <select name="semester.id">
+          <option value="82">2098-2099 2</option><option value="81">2098-2099 1</option>
+        </select>
+        <input type="submit" value="切换学期">
+      </form>
+      <form id="usualIndexForm" action="${root}!search.action">
+        <input name="semester.id" value="82">
+      </form>
+      <div id="contentDiv"><table>
+        <tr><th>学年学期</th><th>课程名称</th><th>平时成绩</th></tr>
+        <tr><td>2098-2</td><td>实验</td><td>90</td></tr>
+      </table></div>
+    </section>
+    <script>
+      semesterForm.onsubmit = () => {
+        const id = semesterForm.querySelector('select').value
+        usualIndexForm.querySelector('input').value = id
+        if (id === '81') setTimeout(() => {
+          contentDiv.innerHTML = contentDiv.innerHTML.replace('2098-2','2098-1').replace('90','72')
+        }, 380)
+        return false
+      }
+    </script>`
   school.partition.protocol.handle('https', async (request) => {
     const page = (html) =>
       new Response(html, { headers: { 'Content-Type': 'text/html;charset=utf-8' } })
     const body = new URLSearchParams(await request.text())
-    if (request.url === EAMS + '/home.action') return page('<div class="welcome_bar">教务</div>')
+    if (request.url === EAMS + '/home.action')
+      return page(rendered ? shell : '<div class="welcome_bar">教务</div>')
     if (request.url === EAMS + '/dataQuery.action')
       return page(
         body.get('dataType') === 'projectId' ? '3' : '{id:81,schoolYear:"2098-2099",name:"1"}',
@@ -81,6 +112,15 @@ async function coursework(school) {
     { name: '课堂练习', score: '0' },
     { name: '测验', score: '76' },
   ])
+  await school.send('stop')
+  rendered = true
+  assert.equal(await school.send('home'), 'ready')
+  const changed = await readSemesterGrades(school, '2098-1')
+  assert.deepEqual(
+    changed.map((row) => row[7].usual),
+    ['72'],
+  )
+  assert.deepEqual(await readSemesterGrades(school, '2097-1'), [])
   await school.send('stop')
   school.partition.protocol.unhandle('https')
 }
