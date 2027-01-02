@@ -20,6 +20,30 @@ function official(input, hosts) {
   return null
 }
 
+// QQ's newPreview2 may be APNG. Only keep the animation for a bounded
+// square preview. Resizing via nativeImage would discard every later frame.
+function animatedPreview(bytes) {
+  if (bytes.length < 45 || bytes.toString('hex', 0, 8) !== '89504e470d0a1a0a') return false
+  const edge = bytes.readUInt32BE(16)
+  if (edge < 24 || edge > 768 || bytes.readUInt32BE(20) !== edge) return false
+  for (let pos = 8; pos + 12 <= bytes.length;) {
+    const length = bytes.readUInt32BE(pos)
+    if (pos + length + 12 > bytes.length) return false
+    const type = bytes.toString('ascii', pos + 4, pos + 8)
+    if (type === 'IDAT') return false
+    if (type === 'acTL' && length === 8) {
+      const frames = bytes.readUInt32BE(pos + 8)
+      return frames > 1 && frames <= 120 && frames * edge * edge <= 12_000_000
+    }
+    pos += length + 12
+  }
+  return false
+}
+
+function still(source, edge) {
+  return source.resize({ width: edge, height: edge, quality: 'best' }).toPNG()
+}
+
 async function thumbnail(url, image, frame = false) {
   if (!url) return null
   const response = await fetch(url, {
@@ -36,8 +60,8 @@ async function thumbnail(url, image, frame = false) {
   const { width, height } = source.getSize()
   if (source.isEmpty() || Math.min(width, height) < 24 || Math.max(width, height) > 2048)
     return null
-  const edge = Math.min(frame ? 240 : 144, width, height)
-  return source.resize({ width: edge, height: edge, quality: 'best' }).toPNG()
+  if (frame && new URL(url).hostname === 'tianquan.gtimg.cn' && animatedPreview(bytes)) return bytes
+  return still(source, Math.min(frame ? 240 : 144, width, height))
 }
 
 async function loadFrame(identity, image) {
@@ -69,7 +93,7 @@ export class Avatars {
       style TEXT NOT NULL DEFAULT 'auto', updated INTEGER DEFAULT 0
     )`)
   }
-  read(id) {
+  read(id, reduceMotion = false) {
     const row = this.db
       .prepare(
         `SELECT picture, pendant FROM portraits
@@ -78,7 +102,10 @@ export class Avatars {
       .get(id)
     const data = (bytes) =>
       bytes?.length ? 'data:image/png;base64,' + Buffer.from(bytes).toString('base64') : ''
-    return { picture: data(row?.picture), pendant: data(row?.pendant) }
+    let pendant = row?.pendant && Buffer.from(row.pendant)
+    if (reduceMotion && pendant && animatedPreview(pendant))
+      pendant = still(this.image.createFromBuffer(pendant), Math.min(240, pendant.readUInt32BE(16)))
+    return { picture: data(row?.picture), pendant: data(pendant) }
   }
   style(id, choice) {
     if (!['auto', 'none', 'ginkgo', 'orbit', 'aurora'].includes(choice))
