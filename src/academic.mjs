@@ -1,4 +1,5 @@
 import { GradeBook } from './grades.mjs'
+import { readGradeHistory } from './grade-query.mjs'
 import { timetableTerm } from './term-reader.mjs'
 import { validTerm } from './terms.mjs'
 import {
@@ -34,6 +35,8 @@ const manage = ['课程管理', '我的课程', '学生服务', '考试管理', 
 export const queries = {
   ...modules,
   menu: manage,
+  gradeMenu: ['成绩管理'],
+  allGrades: { history: true },
   tables: null,
   selectTerm: { term: '__UESTC_TERM__' },
   ...Object.fromEntries(examTypes.map((exam) => [exam, { exam }])),
@@ -49,6 +52,29 @@ function collect(labels, document, activityRows, getTerm) {
     return null
   if (labels?.term) return getTerm(document, labels.term)
   const clean = (s) => (s || '').replace(/\s+/g, '').trim()
+  if (labels?.history) {
+    const root =
+      document.querySelector('#allSemesterScoreForm') ||
+      (document.querySelector('#semesterGrade,form#allSemesterForm') && document.body)
+    if (!root) return false
+    const button = Array.from(root.querySelectorAll('a,button,td,span,div,[role=button]')).find(
+      (el) =>
+        el.getClientRects().length &&
+        clean(el.innerText) === '所有学期成绩' &&
+        !el.closest('form,[download]') &&
+        !el.querySelector('a,button,td,span,div,[role=button]'),
+    )
+    if (!button) return false
+    const link = button.closest('a')?.getAttribute('href')
+    if (link && !/^(?:#|javascript:)/i.test(link)) {
+      const url = new URL(link, document.baseURI)
+      if (url.origin !== location.origin || !url.pathname.startsWith('/eams/teach/grade/'))
+        return false
+    }
+    document.__uestcGradeTable = document.querySelector('#semesterGrade table')
+    button.click()
+    return true
+  }
   const select = document.querySelector('select[name="examType.id"]')
   const options = select ? Array.from(select.options).filter((o) => !o.disabled) : []
   if (labels?.exam) {
@@ -194,10 +220,17 @@ function collect(labels, document, activityRows, getTerm) {
           pending: !!document.__uestcPreviousExamRow?.isConnected,
         }
       : null
-  return { tables, closed, examMenu, termMenu: getTerm(document) }
+  return {
+    tables,
+    closed,
+    examMenu,
+    termMenu: getTerm(document),
+    gradePending: !!document.__uestcGradeTable?.isConnected,
+  }
 }
 function scanFrames(labels, read, activities, getTerm) {
   let closed = false
+  let gradePending = false
   let examMenu = null,
     termMenu = null
   const tables = [],
@@ -208,6 +241,7 @@ function scanFrames(labels, read, activities, getTerm) {
       const v = read(labels, doc, activities, getTerm)
       if (v === true) return true
       if (v?.closed) closed = true
+      if (v?.gradePending) gradePending = true
       if (v?.examMenu) examMenu = v.examMenu
       if (v?.termMenu?.key || v?.termMenu?.keys?.length) termMenu = v.termMenu
       if (v?.tables) tables.push(...v.tables)
@@ -218,7 +252,7 @@ function scanFrames(labels, read, activities, getTerm) {
       }
     } catch {}
   }
-  return labels ? false : { tables, closed, examMenu, termMenu }
+  return labels ? false : { tables, closed, examMenu, termMenu, gradePending }
 }
 export function scanScript(labels = null) {
   return (
@@ -278,6 +312,41 @@ export class Academic {
     if (this.school.child) void this.school.send('stop').catch(() => {})
     this.running = null
     this.browsing = null
+    this.historyJob = null
+    this.historyAt = 0
+  }
+  async loadHistory(force = false) {
+    if (this.historyJob) return this.historyJob
+    const version = this.version
+    const active = () => version === this.version && !this.signingIn
+    if (this.running) await this.running
+    if (this.browsing) await this.browsing.catch(() => {})
+    if (!active() || !this.status().enabled || this.status().expired) return
+    if (!force && Date.now() - (this.historyAt || 0) < 15 * 60000) return
+    if (this.historyJob) return this.historyJob
+    const job = readGradeHistory(this.school, active)
+      .then(async (entries) => {
+        if (!active()) return
+        if (entries === 'expired') {
+          this.db.set('eams', {
+            ...this.db.get('eams'),
+            expired: true,
+            problem: '学校要求重新认证',
+          })
+          throw Error('请重新登录教务系统')
+        }
+        await this.grades.record(entries, currentTerm(this.db))
+        if (active()) this.historyAt = Date.now()
+      })
+      .finally(async () => {
+        if (this.historyJob !== job) return
+        if (this.school.child) await this.school.send('stop').catch(() => {})
+        if (this.historyJob !== job) return
+        this.browsing = this.historyJob = null
+        this.changed()
+      })
+    this.browsing = this.historyJob = job
+    return job
   }
   stop() {
     this.signingIn = false
