@@ -153,7 +153,7 @@ async function main() {
   })
   const launchSchool = () =>
     current
-      .invoke('portal', '成电教务')
+      .invoke('loginAcademic')
       .catch(() => dialog.showErrorBox('教务登录', '无法打开教务窗口，请重试'))
   app.on('second-instance', (_event, args) => {
     show()

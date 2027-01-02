@@ -81,7 +81,10 @@ export class ElectronSchool {
     win.on('page-title-updated', (e) => e.preventDefault())
     win.on('closed', () => {
       view.seq++
-      if (this.browser === view) this.browser = null
+      if (this.browser === view) {
+        this.browser = null
+        if (!view.announced) this.onEvent?.('closed')
+      }
       if (this.worker === view) this.worker = null
     })
     const guard = (e) => {
@@ -162,8 +165,9 @@ export class ElectronSchool {
       if (isEamsPage(url) && state === 'ready') {
         if (!view.announced) {
           view.announced = true
-          this.signal('authorized', '登录成功，正在同步，可关闭窗口')
+          this.signal('authorized', '正在同步')
           void this.onAuthorized?.()
+          if (view.returnToApp && current()) view.win.destroy()
         }
         return
       }
@@ -202,16 +206,19 @@ export class ElectronSchool {
   }
   async send(op, params = {}) {
     switch (op) {
-      case 'login':
-        if (this.browser) {
-          this.browser.win.show()
-          this.browser.win.focus()
-          if (this.browser.code !== 200) this.load(this.browser, home)
-        } else {
-          this.browser = this.makeView(true)
-          this.load(this.browser, home)
+      case 'login': {
+        const view = (this.browser ??= this.makeView(true))
+        view.returnToApp = params.returnToApp === true
+        view.win.show()
+        view.win.focus()
+        if (view.code !== 200 || (view.announced && view.returnToApp)) {
+          view.announced = false
+          view.returns = 0
+          view.fallback = false
+          this.load(view, home)
         }
         break
+      }
       case 'home':
         return this.home()
       case 'scan':

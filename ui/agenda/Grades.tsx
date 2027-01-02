@@ -37,7 +37,7 @@ export function Grades({ term }: { term: string }) {
         icon={<GraduationCap />}
         action={
           login && (
-            <button className="primary" onClick={() => run('portal', '成电教务')}>
+            <button className="primary" onClick={() => run('loginAcademic')}>
               登录教务
             </button>
           )
