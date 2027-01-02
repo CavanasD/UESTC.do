@@ -12,7 +12,7 @@ export function courseEndDates(db, tasks) {
     if (!info?.due || !t.due || !t.course || !t.deadlineOnly || t.state !== 'open') continue
     const { site, term } = info
     if (!sites.has(site)) sites.set(site, db.get('learning:' + site, {}).courses || {})
-    const course = sites.get(site)[courseKey(site, t.course, term)]
+    const course = sites.get(site)[courseKey(site, t.course, term, info.list)]
     if (!course?.ends || course.ends >= info.due.slice(0, 10) || course.ends >= t.due.slice(0, 10))
       continue
     const list = courseList(site, info.list)

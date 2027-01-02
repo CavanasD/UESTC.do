@@ -4,6 +4,8 @@ import { alignRows } from './align.mjs'
 import { learningPage } from './records.mjs'
 import { preferredList } from './links.mjs'
 import { learningSites, sites } from './sites.mjs'
+import { campusMooc } from './campus-links.mjs'
+import { campusInput } from './campus-data.mjs'
 
 // Upgrade in place so links, occurrence IDs, receipts and edits survive.
 export function upgradeAssignments(db) {
@@ -49,6 +51,7 @@ export function syncLearning(db, site, input, options = {}) {
 }
 
 async function apply(db, site, input, { now = Date.now(), active = () => true, via = 'app' }) {
+  if (site === campusMooc) input = campusInput(db, input, now)
   const { rows, courses } = learningPage(site, input, now)
   const empty = { added: 0, updated: 0, total: 0, courses: 0 }
   if (!active() || (!rows.length && !Object.keys(courses).length)) return empty
@@ -195,13 +198,14 @@ async function apply(db, site, input, { now = Date.now(), active = () => true, v
   }
   throw Error('日程正在更新，请重试')
 }
-export function learningState(db) {
+export function learningState(db, follows, tasks) {
   return Object.fromEntries(
     learningSites.map((site) => {
       const info = db.get('learning:' + site, {})
       return [
         site,
         {
+          follow: follows?.get(site)?.state(tasks),
           last: info.last,
           via: info.via,
           connected: !!info.connected,

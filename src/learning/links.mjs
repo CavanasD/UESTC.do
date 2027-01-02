@@ -1,3 +1,5 @@
+import { campusList, campusMooc } from './campus-links.mjs'
+
 // Called on the visible anchors of the student's own course overview.
 export function courseCard(href) {
   if (!href || !URL.canParse(href)) return ''
@@ -27,6 +29,7 @@ export function preferredList(site, previous, next) {
 // Keep a course list address, never a task launch, submission or sign-in URL.
 // Rebuild links from academic identifiers instead of forwarding query strings.
 export function courseList(site, href) {
+  if (site === campusMooc) return campusList(href)
   if (typeof href !== 'string' || href.length > 4096 || !URL.canParse(href)) return ''
   const u = new URL(href)
   if (u.protocol !== 'https:' || u.port || u.username || u.password) return ''
