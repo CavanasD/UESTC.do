@@ -1,11 +1,10 @@
 /* Keep navigation centered and actions at the trailing edge. */
-.cal-page .bar {
+.bar.calendar-bar {
   position: relative;
   gap: 6px;
-  padding: 0 18px 0 24px;
   border: none;
 }
-.cal-page .bar h1 {
+.bar.calendar-bar h1 {
   font-size: 21px;
   font-weight: 600;
   letter-spacing: -0.7px;
@@ -58,20 +57,20 @@
 .date-panel .mini-head {
   margin-bottom: 4px;
 }
-.cal-page .bar .tabs {
+.bar.calendar-bar .tabs {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
   height: 30px;
 }
-.cal-page .bar .tabs button {
+.bar.calendar-bar .tabs button {
   padding: 0 16px;
   min-width: 45px;
 }
-.cal-page .bar .bar-actions {
+.bar.calendar-bar .bar-actions {
   gap: 4px;
 }
-.cal-page .bar .create {
+.bar.calendar-bar .create {
   background: none;
   color: var(--fg);
   width: 30px;
@@ -80,15 +79,15 @@
   padding: 0;
   margin: 0;
 }
-.cal-page .bar .create svg {
+.bar.calendar-bar .create svg {
   width: 20px;
   height: 20px;
 }
-.cal-page .bar .create:hover {
+.bar.calendar-bar .create:hover {
   background: var(--hover);
 }
-.cal-page .bar .create span,
-.cal-page .bar .refresh-btn {
+.bar.calendar-bar .create span,
+.bar.calendar-bar .refresh-btn {
   display: none;
 }
 .cal-jump {
@@ -947,21 +946,20 @@
   }
 }
 @media (max-width: 930px) {
-  .cal-page .bar {
+  .bar.calendar-bar {
     gap: 3px;
-    padding: 0 12px 0 17px;
   }
-  .cal-page .bar .tabs {
+  .bar.calendar-bar .tabs {
     position: relative;
     left: 0;
     transform: none;
     margin-right: 6px;
   }
-  .cal-page .bar .tabs button {
+  .bar.calendar-bar .tabs button {
     padding: 0 10px;
     min-width: 31px;
   }
-  .cal-page .bar h1 {
+  .bar.calendar-bar h1 {
     font-size: 15px;
   }
   .time-view {

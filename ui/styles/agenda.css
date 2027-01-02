@@ -559,7 +559,7 @@
 }
 .filters {
   justify-content: space-between;
-  padding: 0 calc(var(--pad) - 5px) 10px var(--pad);
+  padding: 12px calc(var(--pad) - 5px) 10px var(--pad);
   min-height: 46px;
   gap: 8px;
 }
@@ -671,7 +671,7 @@
   min-height: 0;
 }
 .inbox-list {
-  margin: 4px 0 12px 12px;
+  margin: 12px 0 12px 12px;
   border-radius: var(--group-radius);
   corner-shape: var(--curve, round);
   background: var(--wash);

@@ -189,7 +189,7 @@ export function Header({
     }
   }
   return (
-    <header className="bar">
+    <header className={view === '日历' ? 'bar calendar-bar' : 'bar'}>
       <h1>{title}</h1>
       {meta && <div className="bar-meta">{meta}</div>}
       {s.demo && <span className="demo-flag">体验</span>}
