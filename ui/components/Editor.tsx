@@ -23,6 +23,7 @@ import {
   courseAdvice,
   examRules,
   relative,
+  weekDay,
   timeSpan,
   clock,
   endOf,
@@ -137,6 +138,9 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
   const schedule = !!v.ends || isFixed(v)
   const allowOnline = !v.learning && !v.source?.startsWith('成电教务')
   const checkDate = !!initial.decision?.weekdayConflict
+  const alternate = initial.decision?.alternateDay
+  const dates =
+    alternate && initial.due ? [initial.due.slice(0, 10), alternate] : [date(), shift(date(), 1)]
   const plan = !fresh && s.plan?.[initial.id]
   const suggested = plan?.blocks?.[0]
   const unchanged =
@@ -314,7 +318,7 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
               </Button>
             </div>
           )}
-          {checkDate && <div className="smart-line">原文的日期与星期不符</div>}
+          {checkDate && <div className="smart-line minor flag">原文的日期与星期不符</div>}
           <div className="field date-field">
             <CalendarDays />
             <input
@@ -329,14 +333,17 @@ export function Editor({ initial, onClose }: { initial: Partial<Task>; onClose: 
                 )
               }
             />
-            {['今天', '明天'].map((d, i) => (
+            {dates.map((d) => (
               <button
                 type="button"
                 key={d}
-                className={'tiny' + (day === shift(date(), i) ? ' selected' : '')}
-                onClick={() => changeDate(shift(date(), i) + (hasClock ? 'T' + clock(v.due) : ''))}
+                className={'tiny' + (day === d ? ' selected' : '')}
+                aria-pressed={day === d}
+                onClick={() => changeDate(d + (hasClock ? 'T' + clock(v.due) : ''))}
               >
-                {d}
+                {alternate
+                  ? Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) + ' ' + weekDay(d)
+                  : relative(d)}
               </button>
             ))}
             <div className="grow" />

@@ -31,6 +31,7 @@ export type Decision = {
   related?: string
   ambiguous?: boolean
   weekdayConflict?: boolean
+  alternateDay?: string
 }
 export type Task = {
   id: string
