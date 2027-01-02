@@ -60,6 +60,7 @@ import './styles/base.css'
 import './styles/agenda.css'
 import './styles/calendar.css'
 import './styles/courses.css'
+import './styles/grades.css'
 
 import './styles/forms.css'
 import './styles/attention.css'

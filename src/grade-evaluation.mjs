@@ -40,3 +40,19 @@ export function weightedAverage(rows, choices = {}) {
   }
   return { mean: credits ? total / credits : null, credits, count, unavailable }
 }
+
+// Display a local, credit-weighted reference only for courses with a posted GPA.
+export function weightedPoints(rows) {
+  let points = 0,
+    credits = 0,
+    count = 0
+  for (const row of rows) {
+    if (!/^\d+(?:\.\d+)?$/.test(row.points) || !row.score) continue
+    const weight = Number(row.credits)
+    if (!Number.isFinite(weight) || weight <= 0) continue
+    credits += weight
+    points += Number(row.points) * weight
+    count++
+  }
+  return { mean: credits ? points / credits : null, count }
+}

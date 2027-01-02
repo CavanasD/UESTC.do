@@ -1,21 +1,29 @@
 import { useState, useEffect, useRef } from 'react'
-import { GraduationCap, RotateCcw, SlidersHorizontal, List, CloudOff } from 'lucide-react'
+import {
+  GraduationCap,
+  RotateCcw,
+  SlidersHorizontal,
+  List,
+  CloudOff,
+  ChevronRight,
+} from 'lucide-react'
 import { useCampus, syncTime, errorText, groupBy } from '../model'
 import { Empty, Spinner, Select, Button } from '../components/controls'
-import { numericGrade, factorValue, weightedAverage } from '../../src/grade-evaluation.mjs'
+import {
+  numericGrade,
+  factorValue,
+  weightedAverage,
+  weightedPoints,
+} from '../../src/grade-evaluation.mjs'
 import { termLabel } from '../../src/terms.mjs'
 
-type Rule = { factor: number; excluded: boolean }
-type Row = {
-  id: string
-  term: string
-  course: string
-  score: string
-  credits: string
-  points: string
-  category?: string
-  choice?: Rule
-}
+import {
+  GradePart,
+  GradeDetail,
+  type GradeRow as Row,
+  type Rule,
+  type Breakdown,
+} from './GradeDetail'
 type Sheet = { at: number; rows: Row[]; warning?: string; partial?: boolean }
 type Props = {
   evaluate: boolean
@@ -134,7 +142,13 @@ function GradeTable({
   loading: boolean
 }) {
   const { run } = useCampus()
-  const { rows } = sheet
+  const [open, select] = useState<string | null>(null)
+  const [details, remember] = useState<Record<string, Breakdown>>({})
+  const rows = sheet.rows.map((row) => (details[row.id] ? { ...row, ...details[row.id] } : row))
+  const current = rows.find((row) => row.id === open)
+  const gpa = weightedPoints(rows)
+  const weighted =
+    rows.filter((row) => row.usualWeight != null || row.finalWeight != null).length > 0
   const [choices, change] = useState<Record<string, Rule>>(() =>
     Object.fromEntries(rows.filter((r) => r.choice).map((r) => [r.id, r.choice])),
   )
@@ -170,6 +184,12 @@ function GradeTable({
               {scoreText(evaluate ? result.mean : original.mean)}
             </b>
           </div>
+          {!evaluate && gpa.count > 0 && (
+            <div title={'按学分加权 · ' + gpa.count + ' 门已公布绩点的课程'}>
+              <small>加权绩点</small>
+              <strong>{scoreText(gpa.mean)}</strong>
+            </div>
+          )}
           {evaluate && (
             <div>
               <small>原始均分</small>
@@ -214,13 +234,24 @@ function GradeTable({
           </Button>
         </div>
       )}
-      <table className={evaluate ? 'assessment-table' : ''}>
+      <table
+        className={
+          evaluate ? 'assessment-table' : 'transcript-table' + (weighted ? ' weighted' : '')
+        }
+      >
         <thead>
           <tr>
             <th scope="col">课程</th>
             <th scope="col">学分</th>
-            {!evaluate && <th scope="col">绩点</th>}
-            <th scope="col">成绩</th>
+            {!evaluate && (
+              <>
+                <th scope="col">平时</th>
+                <th scope="col">期末</th>
+                <th scope="col">绩点</th>
+              </>
+            )}
+            <th scope="col">总评</th>
+            {!evaluate && <th scope="col" aria-label="详情" />}
             {evaluate && (
               <>
                 <th scope="col">成绩系数</th>
@@ -233,7 +264,7 @@ function GradeTable({
           <tbody key={term}>
             {scope !== 'term' && (
               <tr className="grade-term">
-                <th scope="rowgroup" colSpan={evaluate ? 5 : 4}>
+                <th scope="rowgroup" colSpan={evaluate ? 5 : 7}>
                   {termLabel(term).replace(' 学年 · ', ' ')}
                   <span>{records.length} 门</span>
                 </th>
@@ -245,10 +276,14 @@ function GradeTable({
               const save = (v: Rule) => update([{ id: r.id, ...v }])
               const excluded = !value || rule.excluded
               return (
-                <tr key={r.id} className={evaluate && excluded ? 'omitted' : ''}>
+                <tr
+                  key={r.id}
+                  className={evaluate ? (excluded ? 'omitted' : '') : 'grade-course'}
+                  onClick={evaluate ? undefined : () => select(r.id)}
+                >
                   <th scope="row">
-                    <label>
-                      {evaluate && (
+                    {evaluate ? (
+                      <label>
                         <input
                           type="checkbox"
                           aria-label={'计入 ' + r.course}
@@ -256,25 +291,50 @@ function GradeTable({
                           disabled={!value}
                           onChange={(e) => save({ ...rule, excluded: !e.target.checked })}
                         />
-                      )}
-                      <span>
+                        <span>
+                          {r.course}
+                          {r.category && special(r) && !r.course.includes(r.category) && (
+                            <small className="accent">{r.category}</small>
+                          )}
+                        </span>
+                      </label>
+                    ) : (
+                      <button
+                        className="grade-name"
+                        aria-haspopup="dialog"
+                        aria-label={r.course + ' 成绩详情'}
+                      >
                         {r.course}
-                        {evaluate && r.category && special(r) && !r.course.includes(r.category) && (
-                          <small className="accent">{r.category}</small>
-                        )}
-                      </span>
-                    </label>
+                      </button>
+                    )}
                   </th>
                   <td>{r.credits || '—'}</td>
-                  {!evaluate && <td>{r.points || '—'}</td>}
-                  <td>{r.score}</td>
+                  {!evaluate && (
+                    <>
+                      <td>
+                        <GradePart field="usual" row={r} />
+                      </td>
+                      <td>
+                        <GradePart field="final" row={r} />
+                      </td>
+                      <td className={!r.points ? 'no-mark' : ''}>{r.points || '—'}</td>
+                    </>
+                  )}
+                  <td className="grade-result">{r.score || <small>待公布</small>}</td>
+                  {!evaluate && (
+                    <td>
+                      <ChevronRight size={14} />
+                    </td>
+                  )}
                   {evaluate && (
                     <>
                       <td>
                         {value ? (
                           <Factor row={r} rule={rule} save={save} />
                         ) : (
-                          <small>{Number(r.credits) > 0 ? '等级制' : '无学分'}</small>
+                          <small>
+                            {!r.score ? '待公布' : Number(r.credits) > 0 ? '等级制' : '无学分'}
+                          </small>
                         )}
                       </td>
                       <td className={!excluded && rule.factor !== 1 ? 'accent' : ''}>
@@ -288,6 +348,13 @@ function GradeTable({
           </tbody>
         ))}
       </table>
+      {current && !evaluate && (
+        <GradeDetail
+          row={current}
+          close={() => select(null)}
+          save={(detail) => remember((prev) => ({ ...prev, [current.id]: detail }))}
+        />
+      )}
     </>
   )
 }
