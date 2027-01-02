@@ -239,7 +239,7 @@
   flex-direction: column;
 }
 .grade-view {
-  padding: 3px var(--pad) 36px;
+  padding: 12px var(--pad) 36px;
   scroll-padding-top: 98px;
   font-variant-numeric: tabular-nums;
 }

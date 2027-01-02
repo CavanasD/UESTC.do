@@ -118,7 +118,7 @@ export function Tasks() {
           {selection ? <X /> : <ListChecks />}
         </Button>
       </Header>
-      <div className="tasks-layout">
+      <main className="page tasks-layout">
         <div className="filters">
           <div className="line-tabs">
             {Object.keys(groups).map((n) => (
@@ -268,7 +268,7 @@ export function Tasks() {
             </button>
           </footer>
         )}
-      </div>
+      </main>
     </>
   )
 }
